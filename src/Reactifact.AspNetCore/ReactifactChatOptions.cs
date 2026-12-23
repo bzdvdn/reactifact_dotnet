@@ -13,6 +13,9 @@ public sealed class ReactifactChatOptions
     /// <summary>Session store used to persist contexts between turns.</summary>
     public ISessionStore Store { get; init; } = new InMemorySessionStore();
 
+    /// <summary>Optional projection of run results into a JSON-serializable state payload for UIs.</summary>
+    public Func<RunResult, object?>? DataFactory { get; init; }
+
     /// <summary>
     /// Optional factory answering a pending human question: receives the user
     /// message and the expected answer type id; return the typed answer or null
@@ -36,7 +39,8 @@ public sealed record ChatReply(
     bool Waiting,
     string? PendingQuestion,
     string Hash,
-    RunOutcome Outcome);
+    RunOutcome Outcome,
+    object? Data = null);
 
 /// <summary>Response body for <c>GET /chat/history/{sessionId}</c>.</summary>
 public sealed record ChatHistory(string SessionId, IReadOnlyList<ArtifactResponse> Artifacts);

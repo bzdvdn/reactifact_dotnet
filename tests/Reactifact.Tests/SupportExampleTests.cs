@@ -1,0 +1,191 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Reactifact;
+using Reactifact.AI;
+using Reactifact.Support;
+
+namespace Reactifact.Tests;
+
+public class SupportExampleTests
+{
+    private static async Task<(Context Context, RunResult Result)> RunOnceAsync(
+        string text,
+        Application? app = null)
+    {
+        var application = app ?? SupportFlow.BuildApplication(traces: true);
+        var context = new Context();
+        context.Create(SupportChat.Seed(text));
+        var result = await application.RunAsync(context);
+        return (context, result);
+    }
+
+    [Fact]
+    public async Task Support_AutoRefund_Computes_Amount_Without_Model_And_Traces_Tool()
+    {
+        var (_, result) = await RunOnceAsync(
+            "My AeroPress arrived cracked. Order ORD-1042 — can I get a refund?");
+
+        Assert.Equal(RunOutcome.Completed, result.Outcome);
+        var reply = result.Require<Reply>().Data;
+        Assert.True(reply.Approved);
+        Assert.False(reply.NeedsApproval);
+        Assert.False(reply.Escalated);
+        Assert.Equal("ORD-1042", reply.OrderId);
+        Assert.Equal(89, reply.Amount);
+        Assert.Contains("$89.00", reply.Text);
+        Assert.Equal(["policy.md"], reply.Citations);
+        var tool = Assert.Single(result.Trace!.ToolCalls);
+        Assert.Equal("fetch_order", tool.Name);
+        Assert.True(tool.Succeeded);
+        Assert.Empty(result.Trace.LlmCalls);
+    }
+
+    [Fact]
+    public async Task Support_ManagerApproval_Pauses_And_Resumes_After_Resolution()
+    {
+        var app = SupportFlow.BuildApplication(traces: true);
+        var (context, first) = await RunOnceAsync("I'd like a refund for ORD-2087.", app);
+
+        Assert.Null(first.Latest<Reply>());
+        var pending = Assert.Single(context.PendingQuestions());
+        Assert.Equal(QuestionKind.Approval, pending.Data.Kind);
+        Assert.Equal(ArtifactTypes.IdOf<ApprovalDecision>(), pending.Data.AnswerTypeId);
+        Assert.Contains("$349.00", pending.Data.Question);
+        Assert.Equal("ORD-2087", pending.Data.Notes!["order_id"]);
+        Assert.Equal(349.0, pending.Data.Notes["amount"]);
+        var last = SupportChat.State(first) as Dictionary<string, object?>;
+        Assert.True((bool)last!["waiting"]!);
+
+        var parsed = Assert.IsType<ApprovalDecision>(
+            SupportChat.PendingAnswer("yes, approve it", pending.Data.AnswerTypeId));
+        Assert.True(parsed.Allows);
+        context.ResolveQuestion(pending.Id, parsed);
+        var second = await app.RunAsync(context);
+
+        var reply = second.Require<Reply>().Data;
+        Assert.True(reply.Approved);
+        Assert.True(reply.Escalated);
+        Assert.Equal(349, reply.Amount);
+        Assert.Contains("manager approved", reply.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("$349.00", reply.Text);
+        Assert.Empty(context.PendingQuestions());
+    }
+
+    [Fact]
+    public async Task Support_Manager_Denial_Produces_NotApproved_Reply()
+    {
+        var app = SupportFlow.BuildApplication();
+        var (context, _) = await RunOnceAsync("I'd like a refund for ORD-2087.", app);
+        var pending = Assert.Single(context.PendingQuestions());
+        var denied = Assert.IsType<ApprovalDecision>(
+            SupportChat.PendingAnswer("no, decline it", pending.Data.AnswerTypeId));
+        Assert.False(denied.Allows);
+        context.ResolveQuestion(pending.Id, denied);
+
+        var result = await app.RunAsync(context);
+
+        var reply = result.Require<Reply>().Data;
+        Assert.False(reply.Approved);
+        Assert.True(reply.Escalated);
+        Assert.Contains("did not approve", reply.Text);
+        Assert.Contains("no, decline it", reply.Text);
+    }
+
+    [Theory]
+    [InlineData("I want to return ORD-3301, it's been a while.", "outside the 30-day refund window")]
+    [InlineData("Can I refund ORD-4410?", "is in transit")]
+    [InlineData("Please refund ORD-9999.", "couldn't find order ORD-9999")]
+    [InlineData("I want my money back", "need an order id")]
+    public async Task Support_NonRefundable_Cases_Reply_Deterministically(string question, string expected)
+    {
+        var (_, result) = await RunOnceAsync(question);
+
+        var reply = result.Require<Reply>().Data;
+        Assert.False(reply.Approved);
+        Assert.False(reply.NeedsApproval);
+        Assert.Contains(expected, reply.Text);
+        Assert.Equal(0, reply.Amount);
+    }
+
+    [Fact]
+    public async Task Support_Optional_Llm_May_Rephrase_But_Cannot_Drop_Verified_Facts()
+    {
+        var good = new FakeLLMProvider();
+        good.Enqueue(LLMResponse.Text("Great news: your $89.00 refund for order ORD-1042 is approved.", "fake"));
+        var (_, goodResult) = await RunOnceAsync(
+            "Refund ORD-1042 please", SupportFlow.BuildApplication(provider: good, traces: true));
+        Assert.StartsWith("Great news", goodResult.Require<Reply>().Data.Text);
+        Assert.Single(goodResult.Trace!.LlmCalls);
+
+        var bad = new FakeLLMProvider();
+        bad.Enqueue(LLMResponse.Text("Refund ORD-1042 is approved.", "fake"));
+        var (_, badResult) = await RunOnceAsync(
+            "Refund ORD-1042 please", SupportFlow.BuildApplication(provider: bad, traces: true));
+        Assert.Contains("$89.00", badResult.Require<Reply>().Data.Text);
+    }
+
+    [Fact]
+    public void Support_PendingAnswer_Parses_Only_Approval_Answers()
+    {
+        var typeId = ArtifactTypes.IdOf<ApprovalDecision>();
+        Assert.Null(SupportChat.PendingAnswer("yes", "other"));
+        Assert.Null(SupportChat.PendingAnswer("maybe later", typeId));
+        Assert.True(Assert.IsType<ApprovalDecision>(SupportChat.PendingAnswer("approve", typeId)).Allows);
+        Assert.False(Assert.IsType<ApprovalDecision>(SupportChat.PendingAnswer("reject", typeId)).Allows);
+    }
+
+    [Fact]
+    public async Task Support_Web_Chat_And_Trace_Ui_Work_End_To_End()
+    {
+        await using var web = SupportServer.BuildWebApplication(url: "http://127.0.0.1:0");
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var home = await client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.OK, home.StatusCode);
+        Assert.Contains("Northstar Support", await home.Content.ReadAsStringAsync());
+
+        var first = await client.PostAsync("/chat", Json("{\"sessionId\":\"support-1\",\"message\":\"I'd like a refund for ORD-2087.\"}"));
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        using (var firstJson = JsonDocument.Parse(await first.Content.ReadAsStringAsync()))
+        {
+            Assert.True(firstJson.RootElement.GetProperty("waiting").GetBoolean());
+            Assert.Contains("Manager approval", firstJson.RootElement.GetProperty("pendingQuestion").GetString());
+            Assert.Equal(349, firstJson.RootElement.GetProperty("data").GetProperty("last").GetProperty("amount").GetDouble());
+            Assert.Equal("ORD-2087", firstJson.RootElement.GetProperty("data").GetProperty("last").GetProperty("order_id").GetString());
+        }
+
+        var history = await client.GetAsync("/chat/history/support-1");
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        using (var historyJson = JsonDocument.Parse(await history.Content.ReadAsStringAsync()))
+        {
+            Assert.Contains(
+                historyJson.RootElement.GetProperty("artifacts").EnumerateArray(),
+                artifact => artifact.GetProperty("type").GetString()!.EndsWith(".PendingQuestion", StringComparison.Ordinal));
+        }
+
+        var second = await client.PostAsync("/chat", Json("{\"sessionId\":\"support-1\",\"message\":\"yes, approve it\"}"));
+        using (var secondJson = JsonDocument.Parse(await second.Content.ReadAsStringAsync()))
+        {
+            Assert.False(secondJson.RootElement.GetProperty("waiting").GetBoolean());
+            Assert.Contains("$349.00", secondJson.RootElement.GetProperty("reply").GetString());
+            Assert.True(secondJson.RootElement.GetProperty("data").GetProperty("last").GetProperty("approved").GetBoolean());
+            Assert.True(secondJson.RootElement.GetProperty("data").GetProperty("last").GetProperty("escalated").GetBoolean());
+        }
+
+        var traces = await client.GetAsync("/traces");
+        using (var tracesJson = JsonDocument.Parse(await traces.Content.ReadAsStringAsync()))
+        {
+            Assert.True(tracesJson.RootElement.GetArrayLength() >= 2);
+        }
+        var ui = await client.GetAsync("/ui");
+        Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
+        Assert.Contains("Reactifact dashboard", await ui.Content.ReadAsStringAsync());
+        var health = await client.GetStringAsync("/health");
+        Assert.Contains("\"ok\":true", health);
+    }
+
+    private static StringContent Json(string json) =>
+        new(json, Encoding.UTF8, "application/json");
+}

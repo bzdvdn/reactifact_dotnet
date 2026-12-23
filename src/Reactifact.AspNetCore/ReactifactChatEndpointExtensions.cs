@@ -103,7 +103,8 @@ public static class ReactifactChatEndpointExtensions
                 waiting is not null,
                 waiting?.Data.Question,
                 result.Hash,
-                result.Outcome);
+                result.Outcome,
+                options.DataFactory?.Invoke(result));
             return Results.Json(reply, JsonDefaults.Options);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
