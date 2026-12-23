@@ -798,6 +798,33 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   компилятора для таких пропусков пока нет; analyzer для `[Tool]` — следующий
   шаг.
 
+## Уточнения v0.32: Chat engine и канонический web-контракт
+
+- **`Chat`/`ChatConfig`.** В ядре `Reactifact` добавлен `Chat`: `StreamAsync`
+  (`ChatEvent`: `Session` → `Status`/`Tool`… → `Message(ChatTurnResult)`),
+  `InvokeAsync`, `HistoryAsync`, `DeleteSessionAsync`/`DeleteSession`.
+  Движок поверх `Application`/`ISessionStore`: загружает сессию, возобновляет
+  `PendingQuestion` через `PendingAnswerFactory`, иначе создаёт seed через
+  `SeedFactory(message, sessionId)`, запускает `Application.RunAsync` с
+  `IProgress<ProgressEvent>`, сохраняет контекст, проецирует `DataFactory`/
+  `ReplyFactory`; ошибки turn-а деградируют в `FallbackReply` с `Data["error"]`.
+  Per-session `SemaphoreSlim` сериализует конкурентные ходы одной сессии.
+  Имя `ChatConfig` выбрано вместо `ChatOptions`, чтобы не конфликтовать с
+  `Microsoft.Extensions.AI.ChatOptions`.
+- **History.** `HistoryAsync` возвращает `HistoryFactory(context)`, либо
+  default-проекцию: `messages` (`user` для seed-типа, `assistant` для
+  остальных артефактов), `artifacts` (id/type/version/sha256/data),
+  `waiting`, `pendingQuestion`, `hash`.
+- **HTTP.** `MapReactifactChat` переведён на общий `Chat` engine; добавлены
+  canonical `POST /api/chat/stream` (`session`/`status`/`tool`/`message`/`error`,
+  тело `{message, session_id?}`), `POST /api/chat`, `GET/DELETE /api/runs/{sid}`
+  (+ `/runs/{sid}`); legacy `/chat`, `/chat/stream`, `/chat/history/{sid}`
+  сохранены. Веб-UI `Support`/`DevOps` переключены на canonical stream/history.
+- **Границы.** Нет полного Python `ChatMemory`/transcript/hooks и rich
+  per-turn request/invocation hooks; default history — эвристика по типам
+  артефактов (для доменных примеров задаётся `HistoryFactory`); нет
+  `POST /api/chat/clear` и heartbeat `: ping`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
