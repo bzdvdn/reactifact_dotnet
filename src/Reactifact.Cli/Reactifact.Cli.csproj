@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>reactifact</ToolCommandName>
+    <PackageId>Reactifact.Cli</PackageId>
+    <Version>0.11.0</Version>
+    <Description>Command-line adapter for Reactifact: run flows from an assembly, print contracts and inspect SQLite traces.</Description>
+    <Authors>bzdvdn</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <PackageTags>agents;flow;cli;tool</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\Reactifact.Sqlite\Reactifact.Sqlite.csproj" />
+  </ItemGroup>
+
+</Project>
