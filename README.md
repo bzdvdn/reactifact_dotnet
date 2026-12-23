@@ -5,12 +5,12 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.10` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.11` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
-> возможностями, `ScenarioLab`, eval, HTTP-адаптером ASP.NET Core и примером
-> `Reactifact.DevOps` со своими доменными классами и функциями. Демо из
-> Python-версии воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> возможностями, `ScenarioLab`, eval, HTTP-адаптером ASP.NET Core, CLI и
+> примером `Reactifact.DevOps` со своими доменными классами и функциями.
+> Демо из Python-версии воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -102,6 +102,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | ASP.NET Core адаптер | отдельный пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE progress + result/error), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`) |
 | Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()` |
+| CLI (`Reactifact.Cli`) | dotnet-tool `reactifact`: `run` (загрузка `Application`/`CompiledFlow`/`Flow` из сборки по `--assembly`/`--type`/`--member`, сид из `--seed`/`--seed-file`/stdin/`--context`, бюджет, `--json`, `--trace`), `contracts` (wiring JSON/`--mermaid`/`--describe`), `traces` (SQLite store: список/`--latest`/`--id`), `version`, `help` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
 | Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
 | Время | `Context(TimeProvider)` — тестируемые детерминированные метки времени |
@@ -565,6 +566,42 @@ return flow.BuildApplication(new RunConfig
 - **Слияние альтернатив = `AnyOf`.** Несколько специалистов производят один
   тип отчёта, `reply` будится любым из них без ручных `if`.
 
+### CLI (`reactifact`)
+
+```bash
+# собрать и установить локальным инструментом (или запускать через dotnet run)
+dotnet pack src/Reactifact.Cli -c Release -o nupkgs
+dotnet tool install --global --add-source nupkgs Reactifact.Cli
+
+# запустить flow из своей сборки с JSON-сидом
+reactifact run --assembly path/to/MyApp.dll --type MyApp.FlowHost --member BuildApp \
+  --seed '{"text":"hello"}' --json --trace
+
+# сид из файла/stdin или готовый сохранённый контекст
+reactifact run --assembly MyApp.dll --type MyApp.FlowHost --seed-file seed.json
+reactifact run --assembly MyApp.dll --type MyApp.FlowHost --context saved-context.json
+
+# контракты и трассы
+reactifact contracts --assembly MyApp.dll --type MyApp.FlowHost --member BuildFlow --mermaid
+reactifact traces --db traces.db --latest
+reactifact traces --db traces.db --id <trace-id>
+```
+
+- `--type` — полное или простое имя типа; `--member` — публичный статический
+  `Application`/`CompiledFlow`/`Flow` (свойство, поле или метод без аргументов).
+  Если `--member` не задан и кандидатов несколько, CLI выбирает единственный
+  член, возвращающий `Application`; иначе просит указать `--member`.
+- Сид: `--seed '<json>'`, `--seed-file <path>` или `--seed -` (stdin). Тип сида
+  берётся из единственного типа входа flow, иначе задайте `--seed-type`.
+  `--context <json>` запускает flow поверх сохранённого `Context` (удобно для
+  много-входовых приложений вроде демо).
+- `--max-runs`/`--max-iterations` переопределяют бюджет; `--json` печатает
+  машиночитаемый результат (`flow/outcome/hash/runs/.../artifacts/relations`),
+  `--trace` добавляет `trace`. Коды выхода: `0` — `Completed`, `3` — иной
+  исход, `2` — ошибка аргументов/входа, `1` — ошибка выполнения.
+- `traces --db <sqlite>` читает `SqliteTraceStore` (список, `--latest`,
+  `--id`).
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -636,12 +673,13 @@ src/Reactifact/
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
 src/Reactifact.AI/          FakeChatClient, ReplayChatClient, AgentTools, AgentChat
 src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, ArtifactResponse
+src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     131 тест: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     139 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы, наблюдаемость, композиция, персистентность,
                             SQLite, DI, outbox, AI, сценарии/golden, eval, HTTP,
-                            DevOps-пример, replay, PublicApi.approved.txt,
+                            CLI, DevOps-пример, replay, PublicApi.approved.txt,
                             демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
@@ -652,8 +690,8 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Адаптеры дальше**: CLI (`run`/`contracts`/`traces`), MCP-сервер,
-   чат-сессии с историей; OpenAPI-описание для HTTP-адаптера.
+1. **Адаптеры дальше**: MCP-сервер, чат-сессии с историей; OpenAPI-описание
+   для HTTP-адаптера.
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
 3. **Агентные возможности дальше**: streaming-ответы LLM и tool-call
@@ -676,6 +714,8 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - Live-progress синхронный (`IProgress<ProgressEvent>`), без собственной
   очереди/буферизации; исключения sink-а подавляются.
 - Метрик (`Meter`) пока нет.
+- CLI работает с уже собранной сборкой приложения (reflection-загрузка в
+  `AssemblyLoadContext.Default`); интерактивного REPL/чата и MCP пока нет.
 - HTTP-адаптер: `POST /run` и `/stream` засевают один артефакт (тип сида
   выводится, если у flow один тип входа, иначе задайте `SeedType`); нет
   аутентификации/авторизации/CORS/rate-limiting (это ответственность
@@ -741,8 +781,9 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 инструменты `Microsoft.Extensions.AI`, сценарии со стабами, инъекцией сбоев,
 агрегацией ожиданий и golden-снимками, детерминированные метрики/JSON-дифф/
 citations, датасеты и отчёты `EvalRunner`, ASP.NET Core endpoint'ы `/run`,
-`/stream` (SSE), `/contracts`, `/traces`, DevOps-пример с собственными
-доменными классами/функциями и DI, снимок публичного API и паритет демо.
+`/stream` (SSE), `/contracts`, `/traces`, CLI `run`/`contracts`/`traces`,
+DevOps-пример с собственными доменными классами/функциями и DI, снимок
+публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта

@@ -303,6 +303,32 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   AnyOf-привязки эмитят ребро на каждый порт-лист (с его `SourceNode` и
   типом), а `AnyOfTypes` содержит уникальные типы.
 
+## Уточнения v0.11: CLI-адаптер
+
+- **CLI как отдельный dotnet-tool `Reactifact.Cli`.** Команды: `run`,
+  `contracts`, `traces`, `version`, `help`. Приложение загружается из уже
+  собранной сборки: `--type` (полное/простое имя) и `--member` (публичный
+  статический `Application`/`CompiledFlow`/`Flow`); без `--member` CLI берёт
+  единственный `Application`-член, иначе требует явный выбор. Сборка ищется в
+  уже загруженных (`AssemblyLoadContext.Default`), иначе грузится по пути.
+- **Сид и контекст.** `--seed`, `--seed-file`, `--seed -` (stdin) создают
+  свежий `Context` через runtime-типизированный `Context.Create(object)`;
+  `--context` загружает сохранённый `ContextSerializer` JSON и позволяет
+  запускать много-входовые flow (демо) без искусственного `--seed-type`.
+  Тип сида выводится из `CompiledFlow.InputTypes`, если он один.
+- **Машиночитаемый вывод и коды выхода.** `--json` печатает
+  flow/outcome/hash/runs/iterations/errors/artifacts/relations, `--trace`
+  добавляет `RunTrace` (включает трассировку через `Application.WithTraces`).
+  Коды: 0 — `Completed`, 3 — иной исход, 2 — ошибка аргументов/входа,
+  1 — ошибка выполнения. `--max-runs`/`--max-iterations` переопределяют бюджет.
+- **Трассы из SQLite.** `traces --db <path>` читает `SqliteTraceStore`
+  (список, `--latest`, `--id`), поэтому `Reactifact.Cli` ссылается на
+  `Reactifact.Sqlite`; ядро остаётся без зависимостей.
+- **VS Code.** В репозитории есть `.vscode` (расширения C# Dev Kit/C#,
+  `dotnet.defaultSolution = Reactifact.sln`, задачи build/test/format/run,
+  запуск Demo/DevOps) и классический `Reactifact.sln` рядом с `.slnx` для
+  совместимости Roslyn/OmniSharp.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
