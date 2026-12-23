@@ -41,4 +41,29 @@ public sealed record RunTrace
 
     /// <summary>LLM chat calls made during the run, ordered by sequence.</summary>
     public IReadOnlyList<LlmCallSpan> LlmCalls { get; init; } = [];
+
+    /// <summary>Chat session id associated with this run, when known.</summary>
+    public string SessionId { get; init; } = "";
+
+    /// <summary>Workspace/tenant scope associated with this run, when known.</summary>
+    public string Scope { get; init; } = "";
+
+    /// <summary>Parent run id for subflows/branches, when known.</summary>
+    public string ParentRunId { get; init; } = "";
+
+    /// <summary>Pending question resumed by this run, when any.</summary>
+    public string ResumedQuestionId { get; init; } = "";
+
+    /// <summary>All pending questions resumed by this run.</summary>
+    public IReadOnlyList<string> ResumedQuestionIds { get; init; } = [];
+
+    /// <summary>Pending questions created during this run.</summary>
+    public IReadOnlyList<string> AskedQuestionIds { get; init; } = [];
+
+    /// <summary>Optional application metadata attached to the trace.</summary>
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>True when write-time trace limits truncated recorded data.</summary>
+    public bool TraceTruncated { get; init; }
 }

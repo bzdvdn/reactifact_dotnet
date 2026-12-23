@@ -16,6 +16,10 @@ public static class ReactifactTelemetry
 
     private static readonly AsyncLocal<TraceCollector?> ActiveCollector = new();
 
+    private sealed record ActiveNodeInfo(string Node, int Generation);
+
+    private static readonly AsyncLocal<ActiveNodeInfo?> ActiveNode = new();
+
     /// <summary>
     /// Records one tool invocation into the active run trace, when tool code
     /// executes inside a traced node. Does nothing outside a traced run.
@@ -27,9 +31,13 @@ public static class ReactifactTelemetry
         bool requiresApproval,
         bool succeeded,
         double durationMs,
-        string? error = null)
+        string? error = null,
+        DateTimeOffset? startedAt = null,
+        string? arguments = null,
+        string? output = null)
     {
         var collector = ActiveCollector.Value;
+        var node = ActiveNode.Value;
         collector?.AddToolCall(new ToolCallSpan
         {
             Name = name,
@@ -39,6 +47,11 @@ public static class ReactifactTelemetry
             Succeeded = succeeded,
             Error = error,
             DurationMs = durationMs,
+            Node = node?.Node,
+            Generation = node?.Generation,
+            StartedAt = startedAt ?? DateTimeOffset.UtcNow,
+            Arguments = arguments,
+            Output = output,
         });
     }
 
@@ -52,8 +65,16 @@ public static class ReactifactTelemetry
         long? completionTokens,
         bool succeeded,
         double durationMs,
-        string? error = null)
+        string? error = null,
+        string? provider = null,
+        string? response = null,
+        IReadOnlyList<LlmMessageTrace>? messages = null,
+        IReadOnlyList<string>? availableTools = null,
+        IReadOnlyList<LlmToolCallTrace>? toolCalls = null,
+        string? reasoning = null,
+        DateTimeOffset? startedAt = null)
     {
+        var node = ActiveNode.Value;
         ActiveCollector.Value?.AddLlmCall(new LlmCallSpan
         {
             Model = model,
@@ -62,23 +83,40 @@ public static class ReactifactTelemetry
             Succeeded = succeeded,
             Error = error,
             DurationMs = durationMs,
+            Node = node?.Node,
+            Generation = node?.Generation,
+            StartedAt = startedAt ?? DateTimeOffset.UtcNow,
+            Provider = provider,
+            Response = response,
+            Messages = messages ?? [],
+            AvailableTools = availableTools ?? [],
+            ToolCalls = toolCalls ?? [],
+            Reasoning = reasoning,
         });
     }
 
-    internal static IDisposable BeginTraceScope(TraceCollector? collector)
+    internal static IDisposable BeginTraceScope(TraceCollector? collector, string? node = null, int? generation = null)
     {
         if (collector is null)
         {
             return NoopDisposable.Instance;
         }
         var previous = ActiveCollector.Value;
+        var previousNode = ActiveNode.Value;
         ActiveCollector.Value = collector;
-        return new TraceScope(previous);
+        ActiveNode.Value = node is null
+            ? null
+            : new ActiveNodeInfo(node, generation ?? 0);
+        return new TraceScope(previous, previousNode);
     }
 
-    private sealed class TraceScope(TraceCollector? previous) : IDisposable
+    private sealed class TraceScope(TraceCollector? previous, ActiveNodeInfo? previousNode) : IDisposable
     {
-        public void Dispose() => ActiveCollector.Value = previous;
+        public void Dispose()
+        {
+            ActiveCollector.Value = previous;
+            ActiveNode.Value = previousNode;
+        }
     }
 
     private sealed class NoopDisposable : IDisposable

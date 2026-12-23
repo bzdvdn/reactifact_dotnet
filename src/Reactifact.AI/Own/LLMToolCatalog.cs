@@ -147,7 +147,9 @@ public sealed class LLMToolCatalog
                 cancellationToken).ConfigureAwait(false);
             activity?.SetTag("reactifact.tool.succeeded", true);
             ReactifactTelemetry.RecordToolCall(
-                tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, true, watch.Elapsed.TotalMilliseconds);
+                tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, true, watch.Elapsed.TotalMilliseconds,
+                arguments: argumentsJson,
+                output: result as string ?? JsonSerializer.Serialize(result, JsonDefaults.Options));
             return result;
         }
         catch (Exception ex)
@@ -156,7 +158,8 @@ public sealed class LLMToolCatalog
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             ReactifactTelemetry.RecordToolCall(
                 tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, false,
-                watch.Elapsed.TotalMilliseconds, ex.Message);
+                watch.Elapsed.TotalMilliseconds, ex.Message,
+                arguments: argumentsJson);
             throw;
         }
     }

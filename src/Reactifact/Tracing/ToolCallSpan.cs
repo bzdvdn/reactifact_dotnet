@@ -26,4 +26,19 @@ public sealed record ToolCallSpan
 
     /// <summary>Wall-clock duration of the tool invocation in milliseconds.</summary>
     public double DurationMs { get; init; }
+
+    /// <summary>Node name that executed the tool, when known.</summary>
+    public string? Node { get; init; }
+
+    /// <summary>Generation number that executed the tool, when known.</summary>
+    public int? Generation { get; init; }
+
+    /// <summary>Wall-clock start time of the tool invocation, when recorded.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>Raw JSON arguments passed to the tool, when recorded.</summary>
+    public string? Arguments { get; init; }
+
+    /// <summary>Serialized tool result, when recorded.</summary>
+    public string? Output { get; init; }
 }

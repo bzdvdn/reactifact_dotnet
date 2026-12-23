@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Extensions.AI;
 
 namespace Reactifact.AI;
@@ -60,7 +61,9 @@ public sealed class AgentTool
             var result = await Function.InvokeAsync(arguments, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("reactifact.tool.succeeded", true);
             ReactifactTelemetry.RecordToolCall(
-                Name, Group, Destructive, RequiresApproval, true, watch.Elapsed.TotalMilliseconds);
+                Name, Group, Destructive, RequiresApproval, true, watch.Elapsed.TotalMilliseconds,
+                arguments: arguments is null ? null : JsonSerializer.Serialize(arguments, JsonDefaults.Options),
+                output: result is string text ? text : result is null ? null : JsonSerializer.Serialize(result, JsonDefaults.Options));
             return result;
         }
         catch (Exception ex)
@@ -68,7 +71,8 @@ public sealed class AgentTool
             activity?.SetTag("reactifact.tool.succeeded", false);
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             ReactifactTelemetry.RecordToolCall(
-                Name, Group, Destructive, RequiresApproval, false, watch.Elapsed.TotalMilliseconds, ex.Message);
+                Name, Group, Destructive, RequiresApproval, false, watch.Elapsed.TotalMilliseconds, ex.Message,
+                arguments: arguments is null ? null : JsonSerializer.Serialize(arguments, JsonDefaults.Options));
             throw;
         }
     }

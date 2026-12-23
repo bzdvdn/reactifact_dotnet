@@ -19,11 +19,19 @@ public sealed class TracingLLMProvider(ILLMProvider inner) : ILLMProvider
     public async ValueTask<LLMResponse> CompleteAsync(LLMRequest request, CancellationToken cancellationToken = default)
     {
         using var activity = ReactifactTelemetry.Source.StartActivity("reactifact.llm");
+        var startedAt = DateTimeOffset.UtcNow;
         var watch = Stopwatch.StartNew();
+        var messages = request.Messages.Select(message => new LlmMessageTrace(
+            message.Role.ToString().ToLowerInvariant(),
+            message.Content,
+            message.Name,
+            message.ToolCallId)).ToArray();
+        var tools = request.Tools.Select(tool => tool.Name).ToArray();
         try
         {
             var response = await _inner.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
             var model = response.Model ?? request.Model;
+            var providerName = _inner.GetType().Name;
             activity?.SetTag("reactifact.llm.model", model);
             activity?.SetTag("reactifact.llm.succeeded", true);
             ReactifactTelemetry.RecordLlmCall(
@@ -31,7 +39,14 @@ public sealed class TracingLLMProvider(ILLMProvider inner) : ILLMProvider
                 response.Usage?.PromptTokens,
                 response.Usage?.CompletionTokens,
                 true,
-                watch.Elapsed.TotalMilliseconds);
+                watch.Elapsed.TotalMilliseconds,
+                provider: providerName,
+                response: response.Message.Content,
+                messages: messages,
+                availableTools: tools,
+                toolCalls: response.ToolCalls.Select(call => new LlmToolCallTrace(
+                    call.Id, call.Name, call.ArgumentsJson)).ToArray(),
+                startedAt: startedAt);
             return response;
         }
         catch (Exception ex)
@@ -40,7 +55,8 @@ public sealed class TracingLLMProvider(ILLMProvider inner) : ILLMProvider
             activity?.SetTag("reactifact.llm.succeeded", false);
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             ReactifactTelemetry.RecordLlmCall(
-                request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message);
+                request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message,
+                messages: messages, availableTools: tools, startedAt: startedAt);
             throw;
         }
     }

@@ -205,7 +205,9 @@ public sealed class Chat
                 context.Create(_options.SeedFactory(message, sessionId));
             }
             var progress = new WriterProgress(this, sessionId, writer);
-            var result = await _application
+            var runApplication = _application.WithResourceContext(
+                _application.ResourceContext with { SessionId = sessionId });
+            var result = await runApplication
                 .RunAsync(context, budget: null, progress: progress, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             if (_options.Memory is { } memory)

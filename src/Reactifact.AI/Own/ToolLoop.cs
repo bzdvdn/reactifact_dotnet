@@ -243,7 +243,8 @@ public static class ToolLoop
             var content = result as string ?? JsonSerializer.Serialize(result, JsonDefaults.Options);
             activity?.SetTag("reactifact.tool.succeeded", true);
             ReactifactTelemetry.RecordToolCall(
-                tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, true, watch.Elapsed.TotalMilliseconds);
+                tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, true, watch.Elapsed.TotalMilliseconds,
+                arguments: call.ArgumentsJson, output: content);
             return content;
         }
         catch (Exception ex)
@@ -252,7 +253,8 @@ public static class ToolLoop
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             ReactifactTelemetry.RecordToolCall(
                 tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, false,
-                watch.Elapsed.TotalMilliseconds, ex.Message);
+                watch.Elapsed.TotalMilliseconds, ex.Message,
+                arguments: call.ArgumentsJson);
             return "error: " + ex.Message;
         }
     }
@@ -263,7 +265,14 @@ public static class ToolLoop
         CancellationToken cancellationToken)
     {
         using var activity = ReactifactTelemetry.Source.StartActivity("reactifact.llm");
+        var startedAt = DateTimeOffset.UtcNow;
         var watch = Stopwatch.StartNew();
+        var messages = request.Messages.Select(message => new LlmMessageTrace(
+            message.Role.ToString().ToLowerInvariant(),
+            message.Content,
+            message.Name,
+            message.ToolCallId)).ToArray();
+        var tools = request.Tools.Select(tool => tool.Name).ToArray();
         try
         {
             var response = await provider.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
@@ -277,7 +286,14 @@ public static class ToolLoop
                     response.Usage?.PromptTokens,
                     response.Usage?.CompletionTokens,
                     true,
-                    watch.Elapsed.TotalMilliseconds);
+                    watch.Elapsed.TotalMilliseconds,
+                    provider: provider.GetType().Name,
+                    response: response.Message.Content,
+                    messages: messages,
+                    availableTools: tools,
+                    toolCalls: response.ToolCalls.Select(call => new LlmToolCallTrace(
+                        call.Id, call.Name, call.ArgumentsJson)).ToArray(),
+                    startedAt: startedAt);
             }
             return response;
         }
@@ -288,7 +304,8 @@ public static class ToolLoop
             if (provider is not TracingLLMProvider)
             {
                 ReactifactTelemetry.RecordLlmCall(
-                    request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message);
+                    request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message,
+                    messages: messages, availableTools: tools, startedAt: startedAt);
             }
             throw;
         }

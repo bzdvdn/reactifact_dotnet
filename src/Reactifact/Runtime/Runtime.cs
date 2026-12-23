@@ -26,7 +26,11 @@ internal sealed class NodeExecution
 /// The reactive runtime: generations drain events, match nodes, execute them
 /// against one snapshot, then commit their patches in deterministic work order.
 /// </summary>
-internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeResources? resources = null)
+internal sealed class Runtime(
+    CompiledFlow pipeline,
+    RunConfig config,
+    RuntimeResources? resources = null,
+    ResourceContext? resourceContext = null)
 {
     public async Task<RunStats> RunAsync(Context context, Budget? budget = null, int? maxIterations = null,
         CancellationToken cancellationToken = default, IProgress<ProgressEvent>? progress = null)
@@ -103,6 +107,14 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
             if (collector is not null)
             {
                 var trace = collector.Build(stats, ContextHashing.ContextHash(context));
+                if (resourceContext is not null)
+                {
+                    trace = trace with { SessionId = resourceContext.SessionId };
+                    if (resourceContext.Request.TryGetValue("scope", out var scope) && scope is not null)
+                    {
+                        trace = trace with { Scope = scope.ToString() ?? "" };
+                    }
+                }
                 stats.Trace = trace;
                 if (config.TraceStore is { } store)
                 {
@@ -473,6 +485,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
             var node = execution.Item.Node;
             var nodeWrites = writes[i];
             var wasCommitted = nodeWrites is { Count: > 0 };
+            var trigger = execution.Item.Trigger;
             spans?.Add(new NodeSpan
             {
                 Generation = state.Iterations,
@@ -480,9 +493,14 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
                 Node = node.Name,
                 Stage = node.Stage?.Name,
                 Priority = node.Priority,
-                Trigger = ToTraceEvent(execution.Item.Trigger),
-                Reads = ToReads(execution.Item.Inputs),
+                Trigger = ToTraceEvent(trigger),
+                EventArtifactType = ArtifactTypes.IdOf(trigger.ArtifactType),
+                EventArtifactId = trigger.ArtifactId,
+                Contract = ToContract(node),
+                Reads = ToReads(execution.Item.Inputs, context),
                 Writes = nodeWrites ?? Array.Empty<string>(),
+                WriteRefs = ToWriteRefs(nodeWrites, patches[i], context),
+                Relations = ToRelations(patches[i], context),
                 Committed = wasCommitted,
                 Succeeded = execution.Succeeded,
                 Isolated = !execution.Succeeded && state.Isolating,
@@ -545,7 +563,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
     private static TraceEvent ToTraceEvent(ArtifactEvent evt) =>
         new(evt.Type, ArtifactTypes.IdOf(evt.ArtifactType), evt.ArtifactId);
 
-    private static IReadOnlyList<ArtifactRef> ToReads(ResolvedInputs inputs)
+    private static IReadOnlyList<ArtifactRef> ToReads(ResolvedInputs inputs, Context context)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var refs = new List<ArtifactRef>();
@@ -553,10 +571,115 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
         {
             if (seen.Add(artifact.Id))
             {
-                refs.Add(new ArtifactRef(artifact.Id, ArtifactTypes.IdOf(artifact.DataType)));
+                refs.Add(ToRef(artifact, "read"));
             }
         }
         return refs;
+    }
+
+    private static ArtifactRef ToRef(IArtifact artifact, string opType) => new(
+        artifact.Id,
+        ArtifactTypes.IdOf(artifact.DataType))
+    {
+        Version = artifact.Version,
+        OpType = opType,
+        Data = PreviewData(artifact),
+    };
+
+    private static string PreviewData(IArtifact artifact)
+    {
+        const int maxChars = 4000;
+        try
+        {
+            var json = JsonSerializer.Serialize(artifact.Data, artifact.DataType, JsonDefaults.Options);
+            return json.Length <= maxChars ? json : json[..maxChars] + "…";
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    private static IReadOnlyList<ArtifactRef> ToWriteRefs(
+        IReadOnlyList<string>? writes,
+        Patch? patch,
+        Context context)
+    {
+        if (writes is not { Count: > 0 })
+        {
+            return [];
+        }
+        var opTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (patch is not null)
+        {
+            foreach (var operation in patch.Operations)
+            {
+                switch (operation)
+                {
+                    case CreateOperation create:
+                        opTypes[create.Id] = "create";
+                        break;
+                    case UpdateOperation update:
+                        opTypes[update.Id] = "update";
+                        break;
+                    case DeleteOperation delete:
+                        opTypes[delete.Id] = "delete";
+                        break;
+                }
+            }
+        }
+        var refs = new List<ArtifactRef>(writes.Count);
+        foreach (var id in writes)
+        {
+            var artifact = context.Get(id) ?? context.LastDeleted(id);
+            if (artifact is null)
+            {
+                continue;
+            }
+            refs.Add(ToRef(artifact, opTypes.TryGetValue(id, out var op) ? op : "write"));
+        }
+        return refs;
+    }
+
+    private static IReadOnlyList<TraceRelation> ToRelations(Patch? patch, Context context)
+    {
+        if (patch is null)
+        {
+            return [];
+        }
+        var relations = new List<TraceRelation>();
+        foreach (var operation in patch.Operations)
+        {
+            if (operation is not LinkOperation link)
+            {
+                continue;
+            }
+            var source = context.Get(link.SourceId) ?? context.LastDeleted(link.SourceId);
+            var target = context.Get(link.TargetId) ?? context.LastDeleted(link.TargetId);
+            relations.Add(new TraceRelation(
+                link.SourceId,
+                source is null ? "" : ArtifactTypes.IdOf(source.DataType),
+                link.Relation,
+                link.TargetId,
+                target is null ? "" : ArtifactTypes.IdOf(target.DataType)));
+        }
+        return relations;
+    }
+
+    private static NodeContractTrace ToContract(CompiledNode node)
+    {
+        var consumes = node.Bindings
+            .SelectMany(binding => binding.Value.State.AnyOfPorts is { } ports
+                ? ports.Select(port => port.ArtifactType)
+                : [binding.Value.State.ArtifactType])
+            .Select(ArtifactTypes.IdOf)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return new NodeContractTrace(
+            consumes,
+            ArtifactTypes.IdOf(node.OutputType),
+            [],
+            node.Priority);
     }
 
     private static List<WorkItem> MatchEvents(Context context, IReadOnlyList<ArtifactEvent> events,
@@ -776,7 +899,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
         var nodeContext = new NodeContext(
             state.Context, node, item.Trigger, item.Inputs, effects, token, state.Resources,
             progressEvent => Report(state, progressEvent), pipeline.Name, state.Iterations);
-        using var traceScope = ReactifactTelemetry.BeginTraceScope(state.Trace);
+        using var traceScope = ReactifactTelemetry.BeginTraceScope(state.Trace, node.Name, state.Iterations);
         try
         {
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)

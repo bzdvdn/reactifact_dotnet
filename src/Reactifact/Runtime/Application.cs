@@ -29,6 +29,9 @@ public sealed class Application
     /// <summary>The configuration this application was created with.</summary>
     public RunConfig Config => _config;
 
+    /// <summary>Per-run context passed to resource factories and trace metadata.</summary>
+    public ResourceContext ResourceContext => _resourceContext;
+
     /// <summary>The runtime resources attached to this application.</summary>
     public RuntimeResources Resources => _resources;
 
@@ -154,7 +157,7 @@ public sealed class Application
         }
         try
         {
-            var runtime = new Runtime(_pipeline, _config, effective);
+            var runtime = new Runtime(_pipeline, _config, effective, _resourceContext);
             var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken, progress: progress)
                 .ConfigureAwait(false);
             return new RunResult(context, stats);

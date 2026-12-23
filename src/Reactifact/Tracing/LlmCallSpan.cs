@@ -23,4 +23,31 @@ public sealed record LlmCallSpan
 
     /// <summary>Wall-clock duration of the call in milliseconds.</summary>
     public double DurationMs { get; init; }
+
+    /// <summary>Node name that executed the call, when known.</summary>
+    public string? Node { get; init; }
+
+    /// <summary>Generation number that executed the call, when known.</summary>
+    public int? Generation { get; init; }
+
+    /// <summary>Wall-clock start time of the call, when recorded.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>Provider name reported by the wrapper, when known.</summary>
+    public string? Provider { get; init; }
+
+    /// <summary>Assistant response text preview, when recorded.</summary>
+    public string? Response { get; init; }
+
+    /// <summary>Prompt transcript sent to the provider, when recorded.</summary>
+    public IReadOnlyList<LlmMessageTrace> Messages { get; init; } = [];
+
+    /// <summary>Tool names offered to the model, when recorded.</summary>
+    public IReadOnlyList<string> AvailableTools { get; init; } = [];
+
+    /// <summary>Tool calls requested by the assistant response, when recorded.</summary>
+    public IReadOnlyList<LlmToolCallTrace> ToolCalls { get; init; } = [];
+
+    /// <summary>Provider reasoning/thinking text, when recorded.</summary>
+    public string? Reasoning { get; init; }
 }

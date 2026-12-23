@@ -23,6 +23,23 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt)
     public RunTrace Build(RunStats stats, string hash)
     {
         var id = "run:" + Guid.NewGuid().ToString("N")[..16];
+        var spans = _spans
+            .OrderBy(span => span.Generation)
+            .ThenBy(span => span.Index)
+            .ToArray();
+        var questionType = ArtifactTypes.IdOf(typeof(PendingQuestion));
+        var asked = spans
+            .SelectMany(span => span.WriteRefs)
+            .Where(reference => reference.Type == questionType)
+            .Select(reference => reference.Id)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var resumed = spans
+            .SelectMany(span => span.Reads)
+            .Where(reference => reference.Type == questionType)
+            .Select(reference => reference.Id)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         return new RunTrace
         {
             Id = id,
@@ -35,12 +52,12 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt)
             Errors = stats.Errors,
             Hash = hash,
             Generations = _generations.ToArray(),
-            Spans = _spans
-                .OrderBy(span => span.Generation)
-                .ThenBy(span => span.Index)
-                .ToArray(),
+            Spans = spans,
             ToolCalls = _toolCalls.OrderBy(span => span.Sequence).ToArray(),
             LlmCalls = _llmCalls.OrderBy(span => span.Sequence).ToArray(),
+            AskedQuestionIds = asked,
+            ResumedQuestionIds = resumed,
+            ResumedQuestionId = resumed.FirstOrDefault() ?? "",
         };
     }
 }

@@ -29,8 +29,15 @@ public sealed class TracingChatClient(IChatClient inner) : IChatClient
             var completion = response.Usage?.OutputTokenCount;
             activity?.SetTag("reactifact.llm.model", model);
             activity?.SetTag("reactifact.llm.succeeded", true);
+            var transcript = messages.Select(message => new LlmMessageTrace(
+                message.Role.ToString().ToLowerInvariant(),
+                message.Text,
+                message.AuthorName)).ToArray();
             ReactifactTelemetry.RecordLlmCall(
-                model, prompt, completion, true, watch.Elapsed.TotalMilliseconds);
+                model, prompt, completion, true, watch.Elapsed.TotalMilliseconds,
+                response: response.Text,
+                messages: transcript,
+                startedAt: DateTimeOffset.UtcNow - watch.Elapsed);
             return response;
         }
         catch (Exception ex)
@@ -38,7 +45,12 @@ public sealed class TracingChatClient(IChatClient inner) : IChatClient
             activity?.SetTag("reactifact.llm.succeeded", false);
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             ReactifactTelemetry.RecordLlmCall(
-                options?.ModelId, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message);
+                options?.ModelId, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message,
+                messages: messages.Select(message => new LlmMessageTrace(
+                    message.Role.ToString().ToLowerInvariant(),
+                    message.Text,
+                    message.AuthorName)).ToArray(),
+                startedAt: DateTimeOffset.UtcNow - watch.Elapsed);
             throw;
         }
     }
