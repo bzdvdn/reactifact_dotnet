@@ -709,6 +709,32 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   статусов по-прежнему нужны артефакты/`StatusState`. Нет ambient-инъекции
   `Progress` в произвольные сервисы (только явный параметр/адаптер).
 
+## Уточнения v0.28: `NodeContext<TOut>`, `Ask`, `Outbox` и method group
+
+- **`NodeContext<TOut>`.** `flow.Node<TOut>`/`FlowStage.Node<TOut>` передают
+  типизированный контекст (наследник `NodeContext`), поэтому `ctx.Ask<TAnswer>`
+  и `ctx.None` возвращают `NodeOutput<TOut>`; в одной лямбде/методе можно
+  смешивать `return new Reply(...)` и `return ctx.Ask<ApprovalDecision>(...)`.
+  Старые helper-методы с параметром `NodeContext` и возвратом
+  `NodeOutput<TOut>` совместимы за счёт контравариантности `Func`.
+- **`Ask<TAnswer>`.** Создаёт `PendingQuestion` через `Effects` с
+  `AnswerTypeId = IdOf<TAnswer>()`, детерминированным/явным id и возвращает
+  `NodeOutput<TOut>.None`; тип ответа не связан с типом выхода узла.
+- **`Outbox<TPayload>`.** Создаёт idempotent `PendingAction` через
+  `Effects.CreateOnce` (`action:{key}`); шаг может продолжить и вернуть Reply.
+- **Удобные writes.** `Create/Update/Delete/Link/Unlink` делегируют в
+  `Effects`, `Output`/`None` возвращают typed-результат. Ограничение
+  `ValidateType` сохранено: обычные artifact-записи должны совпадать с
+  `TOut`, кроме `PendingQuestion`/`PendingAction`/`Deletion`.
+- **Паритет.** `SupportFlow.ReplyStep` переведён на `ctx.Ask<ApprovalDecision>`
+  вместо ручного `Effects.Create(question)` и `NodeOutput<Reply>.None`;
+  `NodeOutput.Human<T>`/`Outbox<T>` оставлены для совместимости. Тесты
+  проверяют method group `NodeContext<Answer>` с ветками `Ask<Other>`/`new Answer`
+  и `Outbox + Create + Link + Reply` в одном узле.
+- **Границы.** Автоматическая инъекция параметров доменного метода по
+  аннотациям (Python `progress: Progress`) по-прежнему требует source
+  generator/adapter; `Resume` как node-effect пока не добавлен.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

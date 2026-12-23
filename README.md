@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.27` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.28` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -101,8 +101,9 @@ trace          3 spans · 4 generations · 44.1 ms
 | Runtime | Генерации → матчинг событий → снимок → исполнение → коммит в порядке приоритета; реальный параллелизм (`MaxConcurrency`, включая синхронные узлы), отмена соседей при fail-loud, `IsolateErrors`, `NodeExecutionException` |
 | Стадии | `flow.Stage(name, reopen, wake)` с барьером quiescence, `wake: Turn/Context/Events` и повторным входом |
 | Бюджеты | `Budget { MaxRuns, MaxIterations, MaxDuration }`; исходы `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted` |
-| HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
+| HITL | `ctx.Ask<TAnswer>(...)` (`NodeContext<TOut>`) → `PendingQuestion` без привязки к типу выхода узла; `NodeOutput.Human<T>(...)` (совместимость); `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Progress | `ctx.Progress(message, ProgressKind?, data?)` — эфемерные статусы узлов/агента/инструментов (аналог Python `Progress`); `ProgressKind` дополнен `Status`/`Agent`/`Tool`; `ProgressEvent.Data`; `ToolLoop`/`AddToolAgent` публикуют `Thinking…`, `Running tool …`, `Waiting for approval …`; `ctx.AsProgress(kind?, data?)` → `IProgress<string>` для доменных функций/сервисов (несколько шагов без зависимости от Reactifact) |
+| Node helpers | `NodeContext<TOut>` передаётся в лямбду/метод `flow.Node<TOut>` (method group поддерживается); `ctx.Ask<TAnswer>` возвращает `NodeOutput<TOut>`, `ctx.Outbox(...)` — idempotent `PendingAction` (можно продолжать узел), `ctx.Create/Update/Delete/Link/Unlink`, `ctx.Output`, `ctx.None`; низкоуровневые `ctx.Effects`/`NodeOutput.Human/Outbox` остаются |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`), `OutboxRetry` (`OutboxRetryPolicy`: `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`), `OnDispatchError`; `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`, `PayloadType` (типизированный payload после `ContextSerializer`); `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; декларативные `LLMSpec`/`EmbeddingSpec` (`FromMapping`/`FromEnvironment`/`DetectEnvironment`/`Build`/`BuildRequired`/`Describe`), `ProviderConfigException`, `ResilientLLMProvider`/`ResilientEmbedder` (timeout/retry/backoff/pacing), `DotEnv`, `IEmbedder`/`OpenAICompatibleEmbedder`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
@@ -1022,6 +1023,33 @@ dotnet run --project examples/Reactifact.DevOps -- web --url=http://127.0.0.1:50
   ответа и end-to-end веб-чат (`/`, `/chat`, `/chat/history`, `/traces`,
   `/ui`, `/health`).
 
+### Эргономика шага: `NodeContext<TOut>` и `ctx.Ask/Outbox/Create/Link`
+
+`flow.Node<TOut>` передаёт в лямбду/метод типизированный `NodeContext<TOut>`; можно указывать method group напрямую:
+
+```csharp
+private static async Task<NodeOutput<Reply>> ReplyStep(NodeContext<Reply> ctx)
+{
+    var decision = ctx.Get<Decision>("decision");
+    ctx.Progress("Composing the reply…");
+    if (decision.Data.NeedsApproval)
+        return ctx.Ask<ApprovalDecision>("Approve refund?", QuestionKind.Approval,
+            notes: new Dictionary<string, object?> { ["order_id"] = decision.Data.OrderId });
+
+    ctx.Outbox(new NotifyCustomer(decision.Data.OrderId), $"notify:{decision.Data.OrderId}");
+    var created = ctx.Create(new Reply { ... }, $"reply:{decision.Id}");
+    ctx.Link(created.Id, Relations.SupportedBy, decision.Id);
+    return ctx.None; // или return new Reply { ... }
+}
+
+var reply = flow.Node<Reply>("reply", ReplyStep, Inputs.Of(("decision", decision)));
+```
+
+- `Ask<TAnswer>` независим от `TOut` — узел возвращает `Reply`, а ответ ждёт `ApprovalDecision`;
+- `Outbox` — отдельный эффект, поэтому в одном шаге можно и ответить, и поставить outbox-intent;
+- `Create/Update/Delete/Link/Unlink` — обёртки над `ctx.Effects`, `Output`/`None` — typed-результаты;
+- artifact-записи узла по-прежнему должны иметь объявленный тип `TOut` (кроме специальных `PendingQuestion`/`PendingAction`/`Deletion`).
+
 ### Progress из доменных функций (`IProgress<string>`)
 
 Доменная функция может не знать про Reactifact и всё равно сообщать несколько статусов через стандартный .NET `IProgress<string>`:
@@ -1185,7 +1213,7 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     227 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     229 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1194,7 +1222,7 @@ tests/Reactifact.Tests/     227 тестов: Context, Flow, Runtime, качес
                             support/devops-примеры + веб-чаты, LLMSpec/
                             EmbeddingSpec/DotEnv/resilience, DevOps LLM-agent+HITL,
                             Progress/SSE `/chat/stream`/UI, domain `IProgress<string>`,
-                            rich traces dashboard,
+                            `NodeContext<TOut>`/Ask/Outbox/method-group, rich dashboard,
                             outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
