@@ -943,6 +943,34 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `Always` (как в Python), поэтому после `MaxIterations`/бюджета tool-loop
   делает дополнительный plain-text вызов без tools.
 
+## Уточнения v0.37: MCP-клиент, lazy catalog и ToolLoop hardening
+
+- **`Reactifact.Mcp`.** Новый опциональный пакет: `McpClient` поверх
+  `IMcpTransport` с `ConnectHttpAsync` (streamable HTTP, JSON и SSE-ответы,
+  заголовки `Mcp-Session-Id`/`MCP-Protocol-Version`) и `ConnectStdioAsync`
+  (newline-delimited JSON-RPC к дочернему процессу). Клиент лениво
+  инициализируется (`initialize` + `notifications/initialized`), кэширует и
+  обновляет `LLMTool`-обёртки (`Prefix`, `Destructive` из annotations),
+  вызывает удалённые tools по исходному имени, поддерживает
+  resources/templates/prompts и `AttachAsync` для reconnect.
+- **Lazy `LLMToolCatalog`.** `DeferredToolGroup` + `LLMToolCatalog.Fork`,
+  `LoadGroupAsync`, `VisibleTools`, `SearchResult`, `resolver` и built-ins
+  `search_tools`/`invoke_tool`/`load_tools`; `ToolLoopOptions.Catalog`
+  автоматически форкает состояние на запуск и показывает загруженные tools в
+  следующем раунде.
+- **ToolLoop hardening.** `RetryToolErrors`/`ToolRetryAttempts`/`ToolRetryDelay`,
+  `RedactToolOutput`, `MandatoryTools` с напоминанием модели,
+  `Fallback` для ответов, похожих на tool-markup (сырой markup не попадает в
+  `FinalText`, `StopReason="fallback"`), `LLMToolCatalog.UnknownToolMessage`
+  с похожими именами.
+- **CLI.** `reactifact scenario --db <sqlite> [--run-id <id>] [--output <file>]`
+  экспортирует `TraceScenario` из `SqliteTraceStore` (stdout или файл).
+- **Границы.** MCP-сервер (`create_mcp_server` с пробросом Reactifact tools и
+  context resources), OAuth token storage, PostgreSQL schema `reactifact`,
+  HITL ledger и token/cost бюджеты в `ToolLoop` пока не портированы.
+  `McpStdioTransport` рассчитан на newline-delimited JSON stdio-серверы и не
+  проверяется live-процессом в тестах; HTTP-клиент проверен mock-транспортом.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

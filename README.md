@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.36` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.37` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -19,8 +19,9 @@
 > appsettings-конфигурацией, Python-паритетными HTML-страницами трейсов
 > (`/traces`, `/sessions`, `/hitl`), контрактов, расширенным трейсингом,
 > typed-событиями `ToolLoop`, `ToolPolicy`, `ObservationStore`, native
-> reasoning/structured output и trace-to-test `TraceScenario`.
-> Демо из Python-версии воспроизведено полностью.
+> reasoning/structured output, trace-to-test `TraceScenario`,
+> deferred `ToolCatalog`, MCP-клиентом (`Reactifact.Mcp`) и CLI
+> `scenario --from-trace`. Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
@@ -116,6 +117,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | Chat engine | `Chat` (`Reactifact`): `StreamAsync` (transport-neutral `session` → `status`/`tool`… → `message`), `InvokeAsync`, `HistoryAsync`, `DeleteSessionAsync`; per-session `SemaphoreSlim` lock; fallback reply on turn failure; `ChatConfig` (`Store`, `SeedFactory`, `PendingAnswerFactory`, `ReplyFactory`, `DataFactory`, `HistoryFactory`, `Memory`, `FallbackReply`); `ChatTranscript`; `ChatMemory` (`Keep`/`Summarize`/`BuildSummary`/`DigestId`, rolling `ChatDigest` pruning) |
 | AI tooling v0.36 | typed lifecycle events `ToolLoopEvent` (`RoundStarted`, `RoundEnded`, `ToolCallsReady`, `TextDelta`, `ReasoningDelta`, `ToolCallDeltaEvent`, `ToolCallStarted`, `ToolResultReady`, `ObservationsFolded`, `FinalAnswer`), `ToolLoop.RunEventsAsync`, streaming mode, `ToolPolicy`/`DefaultToolPolicy`, per-round `ToolSelector`, `MaxObservationChars`/`KeepRecentObservations`, `ObservationStore`/`ObservationStoreCompactor` + read tool, `TraceScenario`/`ScenarioLab.FromTrace`; provider parity: `LLMResponse.Reasoning`/`LLMStreamEvent.Reasoning`, native `response_format` для OpenAI-compatible/Anthropic/Gemini, structured output |
+| MCP клиент (`Reactifact.Mcp`) | `McpClient.ConnectHttpAsync`/`ConnectStdioAsync`: initialize/notifications, cached/refreshable `LLMTool` wrappers с `prefix=` и destructive annotations, `CallToolAsync`, `ListResourcesAsync`/`ListResourceTemplatesAsync`/`ReadResourceAsync`, `ListPromptsAsync`/`GetPromptAsync`, `AttachAsync` после reconnect; `McpHttpTransport` (JSON и SSE, session/protocol headers), `McpStdioTransport` |
 | ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts` (HTML-шаблон Python-паритета), `GET /api/contracts`, `/contracts/describe`, `/contracts/mermaid`, `/contracts.md`, `GET /traces` (HTML dashboard), `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl`, JSON `/api/traces*`, `/api/ui/*` (фильтры/теги/сессии/HITL/diagram/compare/export); `/traces/assets/app.css` и `favicon.svg`; `GET /ui` (встроенный тёмный дашборд); `MapReactifactChat(...)` → legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` + canonical **`POST /api/chat/stream`** (SSE `session`/`status`/`tool`/`message`/`error`), `POST /api/chat`, `GET/DELETE /api/runs/{sessionId}` (алиасы `/runs/{sessionId}`), всё через общий `Chat` engine; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`, `TemplateDirectory`) |
 | Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, `/ui`, `/contracts/mermaid`); при настроенном `.env`/`appsettings.json`/env — LLM-агент (`BuildAgentApplication`) с `kubectl_get`/`gitlab_pipeline`/`ansible_last_failure`/`kubectl_restart` и approval-паузой |
 | Пример `Reactifact.Support` | порт Python support: `Question → lookup-order (@tool fetch_order) + retrieve-policy → Join → decide → reply / approval → finalize`, менеджерский approval через `PendingQuestion`, опциональный LLM только перефразирует проверенные факты, CLI-демо и веб-чат UI + traces UI |
@@ -1337,11 +1339,12 @@ src/Reactifact.Generators/  Roslyn source generator [Node]-биндеров
 src/Reactifact.AI/          собственный AI-слой: ILLMProvider, ToolLoop, AddToolAgent, свои провайдеры
 src/Reactifact.AI.Microsoft/ опциональный legacy-мост к Microsoft.Extensions.AI
 src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, Dashboard/Python templates + UI projection
+src/Reactifact.Mcp/         MCP client (HTTP/SSE + stdio), tools/resources/prompts helpers
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     268 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     274 теста: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1354,7 +1357,7 @@ tests/Reactifact.Tests/     268 тестов: Context, Flow, Runtime, качес
                             (nullable T?→None, source generator + reflection fallback),
                             Chat engine + canonical `/api/chat/stream`/`/api/runs`,
                             ChatMemory/ChatTranscript,
-                            rich dashboard,
+                            rich dashboard + Python templates, MCP client, deferred ToolCatalog,
                             outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
@@ -1427,10 +1430,10 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   но пока нет полноценных `ChatMemory`/transcript/hooks, `POST /api/chat/clear`,
   heartbeat `: ping`; default history — эвристика по типам артефактов, для
   доменных приложений задаётся `HistoryFactory`.
-- Python-версия ушла вперёд до 0.46: MCP client/server lifecycle
-  (`MCPClient`, resources/prompts, refresh), deferred tool groups/ToolCatalog
-  search/invoke built-ins, PostgreSQL schema `reactifact`, HITL ledger и
-  часть CLI-команд (`scenario --from-trace`) пока не портированы. В C#
+- Python-версия ушла вперёд до 0.46: MCP-клиент, deferred tool groups/ToolCatalog
+  search/invoke built-ins, retries/fallback/redaction и CLI `scenario --from-trace`
+  уже портированы; MCP-сервер (`create_mcp_server`), PostgreSQL schema
+  `reactifact`, HITL ledger и budget по tokens/cost в `ToolLoop` пока нет. В C#
   `ToolLoop` остаётся статическим API (вместо Python class-first) с typed
   событиями и теми же возможностями через `ToolLoopOptions`.
 - HTML-дашборд `/traces`/`/sessions`/`/hitl`/`/contracts` повторяет Python-шаблоны
