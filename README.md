@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.29` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.30` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -104,7 +104,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | HITL | `ctx.Ask<TAnswer>(...)` (`NodeContext<TOut>`) → `PendingQuestion` без привязки к типу выхода узла; `NodeOutput.Human<T>(...)` (совместимость); `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Progress | `ctx.Progress(message, ProgressKind?, data?)` — эфемерные статусы узлов/агента/инструментов (аналог Python `Progress`); `ProgressKind` дополнен `Status`/`Agent`/`Tool`; `ProgressEvent.Data`; `ToolLoop`/`AddToolAgent` публикуют `Thinking…`, `Running tool …`, `Waiting for approval …`; `ctx.AsProgress(kind?, data?)` → `IProgress<string>` для доменных функций/сервисов (несколько шагов без зависимости от Reactifact) |
 | Node helpers | `NodeContext<TOut>` передаётся в лямбду/метод `flow.Node<TOut>` (method group поддерживается); `ctx.Ask<TAnswer>` возвращает `NodeOutput<TOut>`, `ctx.Outbox(...)` — idempotent `PendingAction` (можно продолжать узел), `ctx.Create/Update/Delete/Link/Unlink`, `ctx.Output`, `ctx.None`; низкоуровневые `ctx.Effects`/`NodeOutput.Human/Outbox` остаются |
-| `[Node]` binding | method group без `NodeContext`: `flow.Node<Out>(method, Inputs.Of(...))` или `flow.Node<Out>("name", method, ...)`; авто-инъекция входов по имени (`Artifact<T>`/`T`/`IReadOnlyList<...>`), `[FromInput]`/`[FromService]`, `Progress`, `IProgress<string>`, `Human<TOut>`, `Outbox`, `NodeContext` (опционально), `CancellationToken`, `IReadOnlyContext`, `RuntimeResources`, `ArtifactEvent`, сервисов `RuntimeResources`; `[Node]` — маркер без параметров, имя из метода/аргумента; возврат `T`/`NodeOutput<T>`/`Task`/`ValueTask` (reflection-биндер; source generator — в roadmap) |
+| `[Node]` binding | method group без `NodeContext`: `flow.Node<Out>(method, Inputs.Of(...))` или `flow.Node<Out>("name", method, ...)`; авто-инъекция входов по имени (`Artifact<T>`/`T`/`IReadOnlyList<...>`), `[FromInput]`/`[FromService]`, `Progress`, `IProgress<string>`, `Human<TOut>`, `Outbox`, `NodeContext` (опционально), `CancellationToken`, `IReadOnlyContext`, `RuntimeResources`, `ArtifactEvent`, сервисов `RuntimeResources`; `[Node]` — маркер без параметров, имя из метода/аргумента; возврат `T`/`T?`/`NodeOutput<T>`/`Task`/`ValueTask` (`null` → `NodeOutput<T>.None`, (reflection-биндер; source generator — в roadmap) |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`), `OutboxRetry` (`OutboxRetryPolicy`: `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`), `OnDispatchError`; `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`, `PayloadType` (типизированный payload после `ContextSerializer`); `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; декларативные `LLMSpec`/`EmbeddingSpec` (`FromMapping`/`FromEnvironment`/`DetectEnvironment`/`Build`/`BuildRequired`/`Describe`), `ProviderConfigException`, `ResilientLLMProvider`/`ResilientEmbedder` (timeout/retry/backoff/pacing), `DotEnv`, `IEmbedder`/`OpenAICompatibleEmbedder`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
@@ -1052,7 +1052,24 @@ var reply = flow.Node<Answer>("reply", Reply, Inputs.Of(
 
 - **Входы** подставляются по имени параметра (без учёта регистра) из `Inputs.Of(...)`; `Artifact<T>` даёт handle, `T` — payload; `IReadOnlyList<Artifact<T>>`/`IReadOnlyList<T>` — many-входы. `[FromInput("key")]` задаёт ключ явно, `[FromService]` принудительно берёт сервис.
 - **Сущности:** `Progress` (`.Report`), `IProgress<string>`, `Human<TOut>` (`.Ask<TAnswer>`), `Outbox` (`.Enqueue(...)`), `NodeContext`/`NodeContext<TOut>`, `IReadOnlyContext`, `RuntimeResources`, `ArtifactEvent`, `CancellationToken`, а также любые сервисы из `RuntimeResources`; optional-параметр с дефолтом/`?` получает `null`/дефолт.
-- **Возврат:** `T`, `NodeOutput<T>`, `Task<T>`, `ValueTask<T>`, `Task<NodeOutput<T>>`, `ValueTask<NodeOutput<T>>`, `void`/`Task`/`ValueTask` (как `None`). `T` автоматически заворачивается в `NodeOutput.Create`.
+- **Возврат:** `T`, `T?` (`null` → `NodeOutput<T>.None`), `NodeOutput<T>`, `Task<T>`, `Task<T?>` (в т.ч. `Task<int?>`), `ValueTask<T>`, `Task<NodeOutput<T>>`, `ValueTask<NodeOutput<T>>`, `void`/`Task`/`ValueTask` (как `None`). Ненулевой `T` автоматически заворачивается в `NodeOutput.Create`.
+```csharp
+[Node]
+private static async Task<Answer?> Reply(
+    Decision decision, Human<Answer> human, Outbox outbox, Progress progress)
+{
+    if (decision.NeedsApproval)
+    {
+        human.Ask<ApprovalDecision>("Approve refund?", QuestionKind.Approval);
+        return null; // → NodeOutput<Answer>.None; доп. payload не нужен
+    }
+    outbox.Enqueue(new NotifyCustomer(decision.OrderId), $"notify:{decision.OrderId}");
+    return new Answer("approved"); // → NodeOutput<Answer>.Create
+}
+```
+
+`null` в `T?`/`Task<T?>`/`ValueTask<T?>` трактуется биндером как `NodeOutput<T>.None`; `Human<T>.Ask` можно вызывать как effect, не возвращая его результат.
+
 - **Два способа:** тот же `flow.Node` принимает либо `NodeContext<TOut>`-метод/лямбду, либо bindable-метод; `[Node]` — необязательный маркер без аргументов. Сейчас работает reflection-биндер; source generator для AOT/compile-time ошибок — следующий шаг (как и сейчас, reflection-путь требует сохранения имён параметров).
 - **Пример:** `DevOpsFlow` route-узел уже использует `[Node]`-метод `RouteStep(UserRequest request, Progress progress)`.
 
@@ -1246,7 +1263,7 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     234 теста: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     235 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1255,7 +1272,8 @@ tests/Reactifact.Tests/     234 теста: Context, Flow, Runtime, качест
                             support/devops-примеры + веб-чаты, LLMSpec/
                             EmbeddingSpec/DotEnv/resilience, DevOps LLM-agent+HITL,
                             Progress/SSE `/chat/stream`/UI, domain `IProgress<string>`,
-                            `NodeContext<TOut>`/Ask/Outbox/method-group, `[Node]` binder,
+                            `NodeContext<TOut>`/Ask/Outbox/method-group, `[Node]` binder
+                            (nullable T?→None),
                             rich dashboard,
                             outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,

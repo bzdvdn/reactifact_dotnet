@@ -761,6 +761,21 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   на отсутствующий binding; invocation использует `MethodInfo.Invoke`;
   trimming/AOT и compile-time проверки — задача будущего source generator.
 
+## Уточнения v0.30: nullable-возврат `[Node]`-методов без `NodeOutput`
+
+- **`T?`/`Task<T?>`/`ValueTask<T?>`.** `NodeMethodBinder` принимает nullable
+  payload-тип возврата: `null` конвертируется в `NodeOutput<TOut>.None`,
+  ненулевое значение — в `NodeOutput.Create`. Поддерживаются и nullable
+  value-типы (`Task<int?>`/`int?`).
+- **`Ask` без `NodeOutput` в сигнатуре.** В методе с `Task<Answer?>` можно
+  вызвать инжектированный `Human<Answer>.Ask<ApprovalDecision>(...)` как
+  effect (вопрос попадёт в `Effects`) и вернуть `null`; `NodeOutput<T>`
+  остаётся внутренним/низкоуровневым типом и опциональным advanced-результатом.
+- **Границы.** `null` без предварительного `Ask`/эффектов — валидный `None`
+  (узел не создаёт payload); различать «намеренный None» и «забыл вернуть
+  значение» компилятор C# не может, поэтому для строгой типизации остаётся
+  `Task<NodeOutput<T>>`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
