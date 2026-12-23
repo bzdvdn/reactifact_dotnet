@@ -17,6 +17,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     private readonly Dictionary<object, object> _typed = new();
     private readonly List<object> _owned = [];
     private readonly Dictionary<string, object?> _extras = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ISource> _sources = new(StringComparer.Ordinal);
     private bool _disposed;
 
     /// <summary>Creates an empty registry with an optional fallback service provider and id factory.</summary>
@@ -37,6 +38,10 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
 
     /// <summary>Optional logger factory used by framework components during a run.</summary>
     public Microsoft.Extensions.Logging.ILoggerFactory? LoggerFactory { get; set; }
+
+    /// <summary>Registered query-time sources in registration order.</summary>
+    public IReadOnlyList<ISource> Sources =>
+        _sources.Values.OrderByDescending(source => source.Preferred).ToArray();
 
     /// <summary>Principal the run acts for (used with <see cref="Authorizer"/>).</summary>
     public Principal? Principal { get; set; }
@@ -144,6 +149,31 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
 
     /// <summary>True when a resource is registered under the typed key.</summary>
     public bool Has<T>(ResourceKey<T> key) where T : class => Get(key) is not null;
+
+    /// <summary>Registers a query-time source by its <see cref="ISource.SourceId"/> (overwrites duplicates).</summary>
+    public T RegisterSource<T>(T source) where T : class, ISource
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source.SourceId);
+        _sources[source.SourceId] = source;
+        return source;
+    }
+
+    /// <summary>Registers a query-time source by its source id.</summary>
+    public ISource RegisterSource(ISource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source.SourceId);
+        _sources[source.SourceId] = source;
+        return source;
+    }
+
+    /// <summary>Resolves a registered source by id, or null when absent.</summary>
+    public ISource? GetSource(string sourceId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
+        return _sources.TryGetValue(sourceId, out var source) ? source : null;
+    }
 
     /// <summary>Stores a string-keyed extra value.</summary>
     public void Set(string name, object? value)
@@ -292,6 +322,10 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
         foreach (var pair in _extras)
         {
             copy._extras[pair.Key] = pair.Value;
+        }
+        foreach (var pair in _sources)
+        {
+            copy._sources[pair.Key] = pair.Value;
         }
         return copy;
     }
