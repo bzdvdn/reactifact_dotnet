@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -97,10 +98,18 @@ public sealed class KnowledgePipeline
         {
             throw new ConfigException("batchSize must be >= 1");
         }
+        var logger = ReactifactLog.CreateLogger("Reactifact.Knowledge.Pipeline");
         var store = docStore ?? (incremental ? new JsonDocStore(statePath ?? JsonDocStore.DefaultPath()) : null);
         var started = Stopwatch.StartNew();
+        logger.LogInformation(
+            "knowledge ingest started source={SourceId} incremental={Incremental} batch_size={BatchSize} concurrency={Concurrency}",
+            SourceId, incremental, batchSize, _documentConcurrency);
         var signature = Signature();
-        void Progress(string stage, string? uri = null, int documents = 0, int chunks = 0, int failed = 0) =>
+        void Progress(string stage, string? uri = null, int documents = 0, int chunks = 0, int failed = 0)
+        {
+            logger.LogDebug(
+                "knowledge stage={Stage} source={SourceId} uri={Uri} documents={Documents} chunks={Chunks} failed={Failed}",
+                stage, SourceId, uri, documents, chunks, failed);
             onProgress?.Invoke(new IngestProgress
             {
                 SourceId = SourceId,
@@ -110,6 +119,7 @@ public sealed class KnowledgePipeline
                 Chunks = chunks,
                 Failed = failed,
             });
+        }
         var cacheHitsBefore = (_embedder as CachingEmbedder)?.CacheHits ?? 0;
         var cacheMissesBefore = (_embedder as CachingEmbedder)?.CacheMisses ?? 0;
         try
@@ -164,10 +174,26 @@ public sealed class KnowledgePipeline
                 });
             }
             Progress("done", documents: state.Documents, chunks: state.Indexed, failed: state.Failed);
+            if (report.DocumentsFailed > 0)
+            {
+                logger.LogWarning(
+                    "knowledge ingest completed with failures source={SourceId} status={Status} documents={Documents} chunks={Chunks} changed={Changed} skipped={Skipped} deleted={Deleted} failed={Failed} duration_ms={DurationMs}",
+                    SourceId, report.Status, report.DocumentsIngested, report.ChunksIndexed, report.DocumentsChanged,
+                    report.DocumentsSkipped, report.DocumentsDeleted, report.DocumentsFailed, report.DurationMs);
+            }
+            else
+            {
+                logger.LogInformation(
+                    "knowledge ingest completed source={SourceId} status={Status} documents={Documents} chunks={Chunks} changed={Changed} skipped={Skipped} deleted={Deleted} failed={Failed} cache_hits={CacheHits} cache_misses={CacheMisses} duration_ms={DurationMs}",
+                    SourceId, report.Status, report.DocumentsIngested, report.ChunksIndexed, report.DocumentsChanged,
+                    report.DocumentsSkipped, report.DocumentsDeleted, report.DocumentsFailed, report.EmbedCacheHits,
+                    report.EmbedCacheMisses, report.DurationMs);
+            }
             return report;
         }
         catch (Exception ex) when (ex is not OperationCanceledException && ex is not IngestCancelledException)
         {
+            logger.LogError(ex, "knowledge ingest failed source={SourceId}", SourceId);
             if (store is not null)
             {
                 store.RecordRun(SourceId, new RunRecord
@@ -202,12 +228,18 @@ public sealed class KnowledgePipeline
             throw new ConfigException("query text must not be empty");
         }
         ValidateQuery(topK, minScore, hybrid, maxPerDocument);
+        var logger = ReactifactLog.CreateLogger("Reactifact.Knowledge.Query");
+        var watch = Stopwatch.StartNew();
         var queryEmbedder = embedder ?? _embedder;
         var chunk = new Chunk { Text = text, SourceUri = "knowledge:query" };
         var vector = await queryEmbedder.EmbedAsync(chunk, cancellationToken).ConfigureAwait(false);
-        return await QueryByVectorAsync(
+        var hits = await QueryByVectorAsync(
             vector, text, topK, filters, hybrid, principals, minScore, rerank, maxPerDocument, mmr,
             queryEmbedder, sourceId, cancellationToken).ConfigureAwait(false);
+        logger.LogDebug(
+            "knowledge query completed source={SourceId} top_k={TopK} hybrid={Hybrid} hits={Hits} duration_ms={DurationMs}",
+            sourceId ?? SourceId, topK, hybrid, hits.Count, watch.Elapsed.TotalMilliseconds);
+        return hits;
     }
 
     /// <summary>Retrieves chunks for an already-computed query vector.</summary>
@@ -465,6 +497,7 @@ public sealed class KnowledgePipeline
         Action<IngestProgress>? onProgress,
         CancellationToken cancellationToken)
     {
+        var logger = ReactifactLog.CreateLogger("Reactifact.Knowledge.Pipeline");
         var pendingChunks = new List<(Chunk Chunk, string Hash)>();
         foreach (var artifact in artifacts)
         {
@@ -519,6 +552,9 @@ public sealed class KnowledgePipeline
                     throw new PipelineException($"failed on artifact {artifact.Uri}: {ex.Message}", ex);
                 }
                 state.Failed++;
+                logger.LogWarning(ex,
+                    "knowledge document failed source={SourceId} uri={Uri} stage={Stage}",
+                    SourceId, artifact.Uri, "extract");
                 state.Failures.Add(new IngestFailure { Uri = artifact.Uri, Stage = "extract", Error = ex.Message });
                 if (stored is not null)
                 {

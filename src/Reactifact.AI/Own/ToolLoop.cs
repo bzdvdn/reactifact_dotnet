@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -203,6 +204,10 @@ public static class ToolLoop
             onEvent?.Invoke(item);
         }
 
+        var logger = ReactifactLog.CreateLogger(resources, "Reactifact.AI.ToolLoop");
+        logger.LogDebug(
+            "tool loop started tools={ToolCount} max_iterations={MaxIterations} max_tool_calls={MaxToolCalls} clarify={AllowClarify}",
+            tools.Count, options.MaxIterations, options.MaxToolCalls, options.AllowClarify);
         var catalog = options.Catalog?.Fork(tools);
         var toolsForRun = catalog?.VisibleTools() ?? tools;
         var messages = new List<LLMMessage>(state.Messages);
@@ -282,6 +287,10 @@ public static class ToolLoop
                 lastAssistantText = text;
             }
             var calls = response.ToolCalls;
+            logger.LogDebug(
+                "llm round completed round={Round} model={Model} finish_reason={FinishReason} tool_calls={ToolCallCount} prompt_tokens={PromptTokens} completion_tokens={CompletionTokens}",
+                round, response.Model ?? options.Model, response.FinishReason, calls.Count,
+                response.Usage?.PromptTokens, response.Usage?.CompletionTokens);
             Emit(new RoundEndedEvent(round, response.FinishReason, text, calls.Select(call => call.Name).ToArray()));
             messages.Add(response.Message);
             if (calls.Count == 0)
@@ -317,6 +326,9 @@ public static class ToolLoop
                 }
                 var final = await FinalTextAsync(text, messages, options, cancellationToken).ConfigureAwait(false);
                 var answerText = final ?? text;
+                logger.LogInformation(
+                    "tool loop completed round={Round} iterations={Iterations} tool_calls={ToolCalls} stop_reason={StopReason}",
+                    round, iterations, executed, "completed");
                 Emit(new FinalAnswerEvent(answerText, ToolLoopStatus.Completed, "completed",
                     Fallback: final is not null && !string.Equals(answerText, text, StringComparison.Ordinal)));
                 return new ToolLoopResult
@@ -488,6 +500,7 @@ public static class ToolLoop
         Action<ToolLoopEvent> emit,
         HashSet<string> calledTools)
     {
+        var logger = ReactifactLog.CreateLogger(resources, "Reactifact.AI.ToolLoop");
         for (var index = 0; index < calls.Count; index++)
         {
             var call = calls[index];
@@ -502,13 +515,25 @@ public static class ToolLoop
                     ModelOutput = $"error: tool '{call.Name}' not found",
                     Error = $"tool '{call.Name}' not found",
                 };
+                logger.LogWarning("unknown tool requested tool={Tool} round={Round}", call.Name, round);
                 AddObservation(messages, observations, missing, options, round, emit, options.OnToolResult);
                 continue;
             }
-            resources.RequireAuthorized("execute", tool.Name);
+            try
+            {
+                resources.RequireAuthorized("execute", tool.Name);
+            }
+            catch (AuthorizationError ex)
+            {
+                logger.LogWarning(
+                    "tool authorization denied tool={Tool} principal={Principal}",
+                    tool.Name, ex.Principal?.Id ?? "anonymous");
+                throw;
+            }
             var blocked = await EvaluateBlockAsync(tool, call, options, cancellationToken).ConfigureAwait(false);
             if (blocked is not null)
             {
+                logger.LogWarning("tool call blocked tool={Tool} reason={Reason}", tool.Name, blocked);
                 var blockedObservation = new ToolObservation
                 {
                     Call = call,
@@ -528,6 +553,8 @@ public static class ToolLoop
                         : await gate.DecideAsync(tool, call, cancellationToken).ConfigureAwait(false);
                 if (decision == ToolApprovalOutcome.Pending)
                 {
+                    logger.LogInformation("tool approval requested tool={Tool} group={Group} destructive={Destructive}",
+                        tool.Name, tool.Group, tool.Destructive);
                     progress?.Invoke($"Waiting for approval: {call.Name}",
                         ProgressKind.Status,
                         new Dictionary<string, object?>
@@ -542,6 +569,7 @@ public static class ToolLoop
                 }
                 if (decision == ToolApprovalOutcome.Denied)
                 {
+                    logger.LogWarning("tool approval denied tool={Tool}", tool.Name);
                     var denied = new ToolObservation
                     {
                         Call = call,
@@ -555,6 +583,9 @@ public static class ToolLoop
             }
             if (executed >= options.MaxToolCalls)
             {
+                logger.LogWarning(
+                    "tool call budget exhausted executed={Executed} max_tool_calls={MaxToolCalls}",
+                    executed, options.MaxToolCalls);
                 for (var skippedIndex = index; skippedIndex < calls.Count; skippedIndex++)
                 {
                     var skippedCall = calls[skippedIndex];
@@ -569,6 +600,8 @@ public static class ToolLoop
                 }
                 return new ProcessResult(executed, null, true, false);
             }
+            logger.LogDebug("tool call started round={Round} tool={Tool} group={Group}",
+                round, tool.Name, tool.Group);
             emit(new ToolCallStartedEvent(round, call, tool.Name));
             progress?.Invoke($"Running tool '{tool.Name}'…", ProgressKind.Tool,
                 new Dictionary<string, object?>
@@ -585,6 +618,9 @@ public static class ToolLoop
             {
                 observation = observation with { ModelOutput = observation.ModelOutput[..maxChars] + "…" };
             }
+            logger.LogDebug(
+                "tool call completed round={Round} tool={Tool} ok={Ok} attempts={Attempts} output_chars={OutputChars}",
+                round, observation.Tool, observation.Ok, observation.Attempts, observation.Output.Length);
             AddObservation(messages, observations, observation, options, round, emit, options.OnToolResult);
             calledTools.Add(call.Name);
             executed += observation.Attempts;
@@ -653,8 +689,17 @@ public static class ToolLoop
             observation = observation with { Attempts = attempt };
             if (observation.Ok || attempt >= maxAttempts)
             {
+                if (!observation.Ok && maxAttempts > 1)
+                {
+                    ReactifactLog.CreateLogger(resources, "Reactifact.AI.ToolLoop").LogDebug(
+                        "tool call failed tool={Tool} attempt={Attempt} max_attempts={MaxAttempts}",
+                        tool.Name, attempt, maxAttempts);
+                }
                 return observation;
             }
+            ReactifactLog.CreateLogger(resources, "Reactifact.AI.ToolLoop").LogDebug(
+                "tool call retrying tool={Tool} attempt={Attempt} max_attempts={MaxAttempts}",
+                tool.Name, attempt, maxAttempts);
             if (options.ToolRetryDelay > TimeSpan.Zero)
             {
                 var backoff = TimeSpan.FromTicks(options.ToolRetryDelay.Ticks * (1L << (attempt - 1)));

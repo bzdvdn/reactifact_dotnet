@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 
 namespace Reactifact.AI;
@@ -105,6 +106,8 @@ public static class ToolAgentFlowExtensions
                          ?? throw new InvalidOperationException(
                              $"approval answer '{trigger.ArtifactId}' is unavailable");
             var decision = answer.Approved ? ToolApprovalOutcome.Approved : ToolApprovalOutcome.Denied;
+            ReactifactLog.CreateLogger(ctx.Resources, "Reactifact.AI.ToolAgent").LogInformation(
+                "approval answered agent={Agent} approved={Approved}", name, answer.Approved);
             var resumed = await ToolLoop.ResumeAsync(
                 provider, tools, state, decision, loopOptions, gate, ctx.Resources, ctx.CancellationToken,
                 (message, kind, data) => ctx.Progress(message, kind, data), options.OnEvent)
@@ -126,6 +129,8 @@ public static class ToolAgentFlowExtensions
             var answer = ctx.Context.Get<ToolClarifyAnswer>(trigger.ArtifactId)?.Data.Answer
                          ?? throw new InvalidOperationException(
                              $"clarification answer '{trigger.ArtifactId}' is unavailable");
+            ReactifactLog.CreateLogger(ctx.Resources, "Reactifact.AI.ToolAgent").LogInformation(
+                "clarification answered agent={Agent}", name);
             if (options.ResumeAnnounce is not null)
             {
                 ctx.Progress(options.ResumeAnnounce(answer), ProgressKind.Status);
@@ -190,6 +195,9 @@ public static class ToolAgentFlowExtensions
                 },
             };
             ctx.Effects.Create(question, questionId);
+            ReactifactLog.CreateLogger(ctx.Resources, "Reactifact.AI.ToolAgent").LogInformation(
+                "clarification paused agent={Agent} asks={Asks} question_id={QuestionId}",
+                name, result.State.Asks, questionId);
             return NodeOutput<ToolAgentReply>.None;
         }
         while (result.Status == ToolLoopStatus.WaitingForApproval)
@@ -216,6 +224,9 @@ public static class ToolAgentFlowExtensions
             var questionId = $"tool-question:{name}:{source}:{result.State.Iterations}:{pending.Id}";
             var question = BuildQuestion(name, pending, result.State, source, options, tools, questionId);
             ctx.Effects.Create(question, questionId);
+            ReactifactLog.CreateLogger(ctx.Resources, "Reactifact.AI.ToolAgent").LogInformation(
+                "approval paused agent={Agent} tool={Tool} question_id={QuestionId}",
+                name, pending.Name, questionId);
             return NodeOutput<ToolAgentReply>.None;
         }
         var reply = new ToolAgentReply(

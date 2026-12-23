@@ -1,8 +1,9 @@
 namespace Reactifact;
 
 /// <summary>Collects generation and span records during one turn.</summary>
-internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt)
+internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt, string? runId = null)
 {
+    private readonly string _runId = runId ?? "run:" + Guid.NewGuid().ToString("N")[..16];
     private readonly List<GenerationTrace> _generations = [];
     private readonly List<NodeSpan> _spans = [];
     private readonly List<ToolCallSpan> _toolCalls = [];
@@ -22,7 +23,6 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt)
 
     public RunTrace Build(RunStats stats, string hash)
     {
-        var id = "run:" + Guid.NewGuid().ToString("N")[..16];
         var spans = _spans
             .OrderBy(span => span.Generation)
             .ThenBy(span => span.Index)
@@ -42,7 +42,7 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt)
             .ToArray();
         return new RunTrace
         {
-            Id = id,
+            Id = _runId,
             Flow = flowName,
             Outcome = stats.Outcome,
             StartedAt = startedAt,

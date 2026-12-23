@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Xml.Linq;
 
 namespace Reactifact.Knowledge;
@@ -152,6 +153,7 @@ public sealed class HttpConnector : IListingConnector, IDisposable
 
     private async Task<RawDocument> DocumentAsync(string url, CancellationToken cancellationToken)
     {
+        ReactifactLog.CreateLogger("Reactifact.Knowledge.Http").LogDebug("http fetch url={Url}", url);
         HttpResponseMessage response;
         try
         {

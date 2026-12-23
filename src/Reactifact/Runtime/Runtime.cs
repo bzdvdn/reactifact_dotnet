@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Text.Json;
 
@@ -46,9 +47,17 @@ internal sealed class Runtime(
         {
             timeout.CancelAfter(duration!.Value);
         }
+        var runId = "run:" + Guid.NewGuid().ToString("N")[..16];
+        var sessionId = resourceContext?.SessionId ?? "";
+        var contextFields = new Dictionary<string, object?>(StringComparer.Ordinal) { ["run_id"] = runId };
+        if (!string.IsNullOrEmpty(sessionId))
+        {
+            contextFields["session_id"] = sessionId;
+        }
+        using var runLogScope = LogContext.Bind(contextFields);
         using var runActivity = ReactifactTelemetry.Source.StartActivity("reactifact.run");
         runActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
-        var collector = config.Traces ? new TraceCollector(pipeline.Name, DateTimeOffset.UtcNow) : null;
+        var collector = config.Traces ? new TraceCollector(pipeline.Name, DateTimeOffset.UtcNow, runId) : null;
         var state = new TurnState
         {
             Context = context,
@@ -65,6 +74,10 @@ internal sealed class Runtime(
             OutboxRetry = config.OutboxRetry,
             OnDispatchError = config.OnDispatchError,
         };
+        var runLogger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Runtime");
+        runLogger.LogInformation(
+            "run started flow={Flow} max_iterations={MaxIterations} max_runs={MaxRuns}",
+            pipeline.Name, state.MaxIterations, budget.MaxRuns);
         Report(state, new ProgressEvent
         {
             Kind = ProgressKind.RunStarted,
@@ -135,6 +148,20 @@ internal sealed class Runtime(
             {
                 runActivity?.SetStatus(ActivityStatusCode.Error, stats.Outcome.ToString());
             }
+            if (stats.Outcome == RunOutcome.Completed)
+            {
+                runLogger.LogInformation(
+                    "run completed flow={Flow} outcome={Outcome} runs={Runs} iterations={Iterations} errors={Errors} duration_ms={DurationMs} hash={Hash}",
+                    pipeline.Name, stats.Outcome, stats.Runs, stats.Iterations, stats.Errors,
+                    stats.Duration.TotalMilliseconds, hash);
+            }
+            else
+            {
+                runLogger.LogWarning(
+                    "run stopped flow={Flow} outcome={Outcome} runs={Runs} iterations={Iterations} errors={Errors} duration_ms={DurationMs} hash={Hash}",
+                    pipeline.Name, stats.Outcome, stats.Runs, stats.Iterations, stats.Errors,
+                    stats.Duration.TotalMilliseconds, hash);
+            }
             Report(state, new ProgressEvent
             {
                 Kind = ProgressKind.RunCompleted,
@@ -148,6 +175,7 @@ internal sealed class Runtime(
         }
         catch (Exception ex)
         {
+            runLogger.LogError(ex, "run failed flow={Flow}", pipeline.Name);
             runActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             runActivity?.SetTag(ReactifactTelemetry.ErrorTag, ex.Message);
             Report(state, new ProgressEvent
@@ -422,6 +450,10 @@ internal sealed class Runtime(
     private async Task<int> RunGenerationAsync(TurnState state, Context context,
         IReadOnlyList<CompiledNode> nodes, IReadOnlyList<ArtifactEvent> events)
     {
+        using var generationScope = LogContext.Bind("generation", state.Iterations);
+        var logger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Runtime");
+        logger.LogDebug("generation started generation={Generation} events={Events} nodes={Nodes}",
+            state.Iterations, events.Count, nodes.Count);
         using var generationActivity = ReactifactTelemetry.Source.StartActivity("reactifact.generation");
         generationActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
         generationActivity?.SetTag(ReactifactTelemetry.GenerationTag, state.Iterations);
@@ -468,7 +500,7 @@ internal sealed class Runtime(
             {
                 var patch = BuildPatch(executions[i], context, state.Resources);
                 EnforceAuthorization(patch, state.Resources, context);
-                patches[i] = ApplyGuardrails(patch, state.Resources.Guardrails, context);
+                patches[i] = ApplyGuardrails(patch, state.Resources.Guardrails, context, state.Resources);
             }
             catch (GuardrailViolation) when (state.Isolating)
             {
@@ -542,11 +574,22 @@ internal sealed class Runtime(
         {
             state.Trace!.AddSpans(spans);
         }
+        foreach (var execution in executions)
+        {
+            var writesCount = execution.Effects?.Operations.Count ?? 0;
+            logger.LogDebug(
+                "node completed node={Node} succeeded={Succeeded} output_kind={OutputKind} writes={Writes} duration_ms={DurationMs}",
+                execution.Item.Node.Name, execution.Succeeded, execution.Output?.Kind.ToString(),
+                writesCount, execution.Duration.TotalMilliseconds);
+        }
         FinishGeneration(work.Count, committed);
         return executions.Count;
 
         void FinishGeneration(int scheduled, int committedCount)
         {
+            logger.LogDebug(
+                "generation completed generation={Generation} scheduled={Scheduled} committed={Committed} duration_ms={DurationMs}",
+                state.Iterations, scheduled, committedCount, generationClock.Elapsed.TotalMilliseconds);
             RecordGeneration(state, events, scheduled, committedCount, generationClock);
             generationActivity?.SetTag(ReactifactTelemetry.EventsTag, events.Count);
             generationActivity?.SetTag(ReactifactTelemetry.ScheduledTag, scheduled);
@@ -890,6 +933,10 @@ internal sealed class Runtime(
         var node = item.Node;
         var startedAt = DateTimeOffset.UtcNow;
         var watch = Stopwatch.StartNew();
+        using var nodeScope = LogContext.Bind("agent", node.Name);
+        var nodeLogger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Runtime");
+        nodeLogger.LogDebug("node started node={Node} priority={Priority} generation={Generation}",
+            node.Name, node.Priority, state.Iterations);
         using var nodeActivity = ReactifactTelemetry.Source.StartActivity("reactifact.node");
         nodeActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
         nodeActivity?.SetTag(ReactifactTelemetry.NodeTag, node.Name);
@@ -915,7 +962,17 @@ internal sealed class Runtime(
             state.Context, node, item.Trigger, item.Inputs, effects, token, state.Resources,
             progressEvent => Report(state, progressEvent), pipeline.Name, state.Iterations);
         using var traceScope = ReactifactTelemetry.BeginTraceScope(state.Trace, node.Name, state.Iterations);
-        state.Resources.RequireAuthorized("run", node.Name);
+        try
+        {
+            state.Resources.RequireAuthorized("run", node.Name);
+        }
+        catch (AuthorizationError ex)
+        {
+            nodeLogger.LogWarning(
+                "authorization denied action={Action} resource={Resource} principal={Principal}",
+                ex.Action, ex.Resource, ex.Principal?.Id ?? "anonymous");
+            throw;
+        }
         try
         {
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
@@ -939,6 +996,7 @@ internal sealed class Runtime(
         }
         catch (Exception ex)
         {
+            nodeLogger.LogWarning(ex, "node failed node={Node} isolated={Isolated}", node.Name, state.Isolating);
             nodeActivity?.SetTag(ReactifactTelemetry.SucceededTag, false);
             nodeActivity?.SetTag(ReactifactTelemetry.IsolatedTag, state.Isolating);
             nodeActivity?.SetTag(ReactifactTelemetry.ErrorTag, ex.Message);
@@ -1091,30 +1149,43 @@ internal sealed class Runtime(
         {
             return;
         }
-        foreach (var operation in patch.Operations)
+        var logger = ReactifactLog.CreateLogger(resources, "Reactifact.Security");
+        try
         {
-            switch (operation)
+            foreach (var operation in patch.Operations)
             {
-                case CreateOperation create:
-                    resources.RequireAuthorized("create", create.Data.GetType().Name);
-                    break;
-                case UpdateOperation update:
-                    resources.RequireAuthorized("update", update.Data.GetType().Name);
-                    break;
-                case DeleteOperation delete:
-                    var existing = context.Get(delete.Id);
-                    resources.RequireAuthorized("delete", existing?.DataType.Name ?? "artifact");
-                    break;
+                switch (operation)
+                {
+                    case CreateOperation create:
+                        resources.RequireAuthorized("create", create.Data.GetType().Name);
+                        break;
+                    case UpdateOperation update:
+                        resources.RequireAuthorized("update", update.Data.GetType().Name);
+                        break;
+                    case DeleteOperation delete:
+                        var existing = context.Get(delete.Id);
+                        resources.RequireAuthorized("delete", existing?.DataType.Name ?? "artifact");
+                        break;
+                }
             }
+        }
+        catch (AuthorizationError ex)
+        {
+            logger.LogWarning(
+                "authorization denied action={Action} resource={Resource} principal={Principal}",
+                ex.Action, ex.Resource, ex.Principal?.Id ?? "anonymous");
+            throw;
         }
     }
 
-    private static Patch ApplyGuardrails(Patch patch, GuardrailPolicy? policy, Context context)
+    private static Patch ApplyGuardrails(Patch patch, GuardrailPolicy? policy, Context context,
+        RuntimeResources resources)
     {
         if (policy is null)
         {
             return patch;
         }
+        var logger = ReactifactLog.CreateLogger(resources, "Reactifact.Security");
         for (var index = 0; index < patch.Operations.Count; index++)
         {
             var operation = patch.Operations[index];
@@ -1138,6 +1209,9 @@ internal sealed class Runtime(
             }
             if (decision.Action == GuardrailAction.Redact)
             {
+                logger.LogDebug(
+                    "guardrail redacted guardrail={Guardrail} artifact_type={ArtifactType}",
+                    decision.Guardrail, data.GetType().Name);
                 if (decision.Data is not null)
                 {
                     patch.Operations[index] = operation switch
@@ -1151,8 +1225,14 @@ internal sealed class Runtime(
             }
             if (decision.Action == GuardrailAction.Flag)
             {
+                logger.LogWarning(
+                    "guardrail flagged guardrail={Guardrail} artifact_type={ArtifactType} reason={Reason}",
+                    decision.Guardrail, data.GetType().Name, decision.Reason);
                 continue;
             }
+            logger.LogWarning(
+                "guardrail blocked guardrail={Guardrail} artifact_type={ArtifactType} reason={Reason}",
+                decision.Guardrail, data.GetType().Name, decision.Reason);
             throw new GuardrailViolation(
                 string.IsNullOrEmpty(decision.Guardrail) ? "guardrail" : decision.Guardrail,
                 decision.Reason,
@@ -1183,6 +1263,7 @@ internal sealed class Runtime(
         {
             return;
         }
+        var logger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Outbox");
         var retry = state.OutboxRetry ?? new OutboxRetryPolicy();
         var maxAttempts = Math.Max(1, retry.MaxAttempts);
         var pending = context.PendingActions();
@@ -1203,6 +1284,9 @@ internal sealed class Runtime(
                 {
                     if (attempt < maxAttempts)
                     {
+                        logger.LogWarning(ex,
+                            "outbox dispatch failed action={ActionId} kind={Kind} attempt={Attempt} retrying=true",
+                            action.Id, action.Data.Kind, attempt);
                         action = MarkAction(context, action, ActionStatus.Pending, ex.Message, incrementAttempt: true);
                         var delay = retry.DelayBeforeRetry(attempt);
                         if (delay > TimeSpan.Zero)
@@ -1211,6 +1295,9 @@ internal sealed class Runtime(
                         }
                         continue;
                     }
+                    logger.LogError(ex,
+                        "outbox dispatch failed action={ActionId} kind={Kind} attempt={Attempt} retrying=false",
+                        action.Id, action.Data.Kind, attempt);
                     action = MarkAction(context, action, ActionStatus.Failed, ex.Message, incrementAttempt: true);
                     var callback = state.OnDispatchError;
                     if (callback is not null)
@@ -1226,6 +1313,8 @@ internal sealed class Runtime(
                     }
                     throw;
                 }
+                logger.LogDebug("outbox dispatched action={ActionId} kind={Kind}",
+                    action.Id, action.Data.Kind);
                 MarkAction(context, action, ActionStatus.Dispatched, null, incrementAttempt: false);
                 break;
             }
