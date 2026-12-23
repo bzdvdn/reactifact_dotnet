@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.20` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.21` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -100,7 +100,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Бюджеты | `Budget { MaxRuns, MaxIterations, MaxDuration }`; исходы `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted` |
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
-| Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
+| Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`), `OutboxRetry` (`OutboxRetryPolicy`: `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`), `OnDispatchError`; `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`, `PayloadType` (типизированный payload после `ContextSerializer`); `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient` (текстовый `/chat/completions` с usage/ошибками), `AgentTools.Function`, `[Tool]`/`[Injected]` + `AgentTools.FromObject`, `ToolCatalog`, `IToolApprovalPolicy`/`DelegateToolApprovalPolicy` + `ToolApprovalDeniedException`, `AgentChat.WithTools(approval, tools)/AskAsync/WithTracing`, `TracingChatClient`, активности `reactifact.tool`/`reactifact.llm` |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
@@ -347,11 +347,20 @@ var replay = new ReplayChatClient(new FakeChatClient("r1"), "chat.jsonl"); // з
   `action:{idempotencyKey}` идемпотентно: повторная генерация того же ключа
   (даже после `dispatched`/`failed`) не создаёт новый интент. Диспетчер
   вызывается после коммита генерации (и в конце запуска для восстановленных
-  контекстов) в порядке создания; успех → `dispatched`, исключение → `failed`
-  с `Attempts + 1` и `Error`, затем исходное исключение пробрасывается.
-  Отметки статуса пишутся коммитом с автором `outbox`. Без диспетчера интенты
+  контекстов) в порядке создания; успех → `dispatched`. Без диспетчера интенты
   остаются `pending`; `Context.RetryAction(id)` возвращает `failed` в
   `pending` для следующего прохода.
+  - **Ретраи/бэкофф:** `RunConfig.OutboxRetry` (`MaxAttempts`, `InitialDelay`,
+    `BackoffMultiplier`, экспоненциальная задержка `DelayBeforeRetry`);
+    промежуточные ошибки сохраняются в `PendingAction` (`Pending`, `Attempts`,
+    `Error`) и не прерывают запуск; после исчерпания попыток статус `Failed`,
+    вызывается best-effort `OnDispatchError(action, exception)`, затем исходное
+    исключение пробрасывается.
+  - **Типизированный payload:** `NodeOutput.Outbox<T>` пишет `PayloadType`
+    (стабильный id типа), `ContextSerializer` восстанавливает `Payload` как
+    исходный тип после snapshot/restore, а не как `JsonElement`; `Attempts`
+    входит в состояние артефакта и сохраняется между запусками.
+  - Отметки статуса пишутся коммитом с автором `outbox`.
 - **AI.** `Reactifact.AI` — отдельный пакет поверх `Microsoft.Extensions.AI`,
   ядро от него не зависит. `IChatClient` инжектируется в узлы через
   `RunConfig.Services`. `AgentTools.Function` оборачивает делегат в
@@ -898,7 +907,7 @@ var done = await ToolLoop.ResumeAsync(
 | `T \| None` вход | `port.Optional()` + `ctx.TryGet<T>(port)` |
 | `list[Artifact[T]]` | `port.Many()` + `ctx.GetAll<T>(port)` |
 | `Linked(value, links=(...))` | `NodeOutput.Create(value, id: ..., links: [new ProvenanceLink("relation", target)])` |
-| `Updated[T]`, `Deleted[T]`, `Human[T]`, `Outbox[T]` | `NodeOutput.Updated<T>`, `.Deleted<T>`, `.Human<T>` (Outbox — в дорожной карте) |
+| `Updated[T]`, `Deleted[T]`, `Human[T]`, `Outbox[T]` | `NodeOutput.Updated<T>`, `.Deleted<T>`, `.Human<T>`, `.Outbox<T>(payload, idempotencyKey, kind?, id?)` |
 | `None` из узла | `NodeOutput<T>.None` (типизированный no-op для объявленного выхода) |
 | `effects.create(...)` | `ctx.Effects.Create(...)` |
 | `flow.compile(config)` → `Application` | `flow.BuildApplication(config)` или `flow.Compile().CreateApplication(config)` |
@@ -960,12 +969,13 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     174 теста: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     178 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/провайдер, собственный AI-слой/
-                            ToolLoop/HITL, сценарии/golden, eval, HTTP/UI/chat, CLI,
-                            DevOps-пример, replay, PublicApi.approved.txt, демо-паритет
+                            ToolLoop/HITL, outbox retry/typed payload, сценарии/golden,
+                            eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
+                            PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -984,8 +994,8 @@ API), встроенные анализаторы .NET и `.editorconfig`.
    на `ILLMProvider`/`LLMTool` (убрать зависимость от `Microsoft.Extensions.AI`
    из основного пакета, оставить опциональный мост), адаптеры провайдеров
    (OpenAI-compatible с tools/streaming, Anthropic/Gemini/Ollama), Flow-рецепт
-   tool-агента с HITL-паузой через `PendingQuestion`, типизированный payload
-   outbox при restore и ретраи/бэкофф.
+   tool-агента с HITL-паузой через `PendingQuestion`, MCP-сервер и веб-чаты
+   примеров.
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time

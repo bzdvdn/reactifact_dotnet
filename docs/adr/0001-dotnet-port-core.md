@@ -518,6 +518,24 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   ещё используют `Microsoft.Extensions.AI`; их перевод на собственный слой и
   провайдеры (OpenAI-compatible с tools/streaming и др.) — следующий шаг.
 
+## Уточнения v0.21: надёжность outbox
+
+- **Ретраи и бэкофф.** `OutboxRetryPolicy` (`MaxAttempts`, `InitialDelay`,
+  `BackoffMultiplier`) задаёт число попыток и экспоненциальную задержку;
+  `RunConfig.OutboxRetry` и `RunConfig.OnDispatchError` пробрасываются в
+  `TurnState`. Промежуточные ошибки коммитятся как `Pending` с `Attempts + 1`
+  и `Error`, после последней попытки — `Failed`, best-effort callback
+  `OnDispatchError(action, exception)`, затем исходное исключение.
+- **Типизированный payload.** `PendingAction.PayloadType` хранит стабильный
+  `ArtifactTypes.IdOf(typeof(T))`; `ContextSerializer` при восстановлении
+  десериализует payload в исходный тип (если тип не зарегистрирован — явная
+  `ContextSerializationException`). `Attempts` больше не `[JsonIgnore]`, входит
+  в content hash и сохраняется между запусками (иначе обновления только
+  `Attempts` при повторной ошибке не коммитились).
+- **Границы.** Спанов outbox в `RunTrace` пока нет; ретраи выполняются внутри
+  одного запуска синхронно (с `Task.Delay` между попытками), без фонового
+  воркера/очереди.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
