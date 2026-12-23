@@ -1,132 +1,76 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>DevOps Assistant — Reactifact .NET</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DevOps AI (reactifact)</title>
 <style>
-  :root{--bg:#0b0e12;--panel:#12171d;--panel2:#171d25;--line:#242c36;--text:#e7edf4;--muted:#8c9aab;--mint:#5eead4;--mint2:#0f766e;--mintsoft:#0d2b29;--blue:#8b93ff;--bluesoft:#232448;--mono:ui-monospace,Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
-  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 var(--sans)}
-  a{color:var(--mint);text-decoration:none}
-  header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(11,14,18,.9);position:sticky;top:0}
-  .brand{font-weight:700}.brand small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.4px}
-  .nav{margin-left:auto;display:flex;gap:8px}.btn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;cursor:pointer}.btn:hover{border-color:var(--mint2);background:var(--panel2)}.btn.primary{background:var(--mint);border-color:var(--mint);color:#04110f;font-weight:650}
-  .wrap{max-width:1180px;margin:0 auto;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px}
-  @media(max-width:900px){.wrap{grid-template-columns:1fr}.side{order:-1}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-  .head{display:flex;align-items:center;gap:9px;padding:13px 16px;border-bottom:1px solid var(--line);font-weight:650}
-  .dot{width:8px;height:8px;border-radius:50%;background:var(--mint)}.hint{color:var(--muted);font-weight:400;font-size:12px}
-  .chat{padding:18px;display:flex;flex-direction:column;gap:12px;min-height:420px;max-height:58vh;overflow:auto}
-  .msg{max-width:86%;padding:11px 14px;border-radius:13px;white-space:pre-wrap;line-height:1.5}
-  .msg.user{align-self:flex-end;background:var(--bluesoft);border:1px solid #3a3b66}.msg.assistant{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}.msg.status{color:var(--muted);font-style:italic;background:transparent;border:0}
-  .composer{display:flex;gap:9px;padding:14px 16px;border-top:1px solid var(--line);background:var(--panel2)}.composer input{flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
-  .suggest{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 14px}.suggest button{border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:8px;padding:6px 9px;font:11.5px var(--mono);cursor:pointer}.suggest button:hover{color:var(--mint);border-color:var(--mint2)}
-  .panel{padding:14px 16px}.k{font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;color:#617083;margin-bottom:5px}.v{font-size:14px;font-weight:650}.row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
-  .pill{font:10.5px var(--mono);border-radius:6px;padding:2px 7px;background:var(--mintsoft);color:var(--mint);border:1px solid var(--mint2)}.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-  .cite{display:block;font:11px var(--mono);color:var(--muted);padding:4px 0}.empty{color:#617083;font-size:12.5px}
-  .approval{padding:13px 16px;border-top:1px solid var(--line);background:#3a2a10;display:none;gap:9px;align-items:center;flex-wrap:wrap}.approval.show{display:flex}.approval .text{flex:1;min-width:200px;color:#fde7b0;font-size:12.5px}.approval .btn{background:#12171d;border-color:#30384a}.approval .btn.primary{background:var(--mint)}
-  .spinner{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:7px;animation:pulse 1s infinite ease-in-out}
-  @keyframes pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}
+  :root { --bg:#10151a; --panel:#182129; --line:#26313c; --fg:#e6edf3; --muted:#8b98a5; --acc:#ff9d5c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui, sans-serif; }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; }
+  header b { color:var(--acc); }
+  main { max-width:800px; margin:0 auto; padding:16px; }
+  #messages { display:flex; flex-direction:column; gap:10px; min-height:50vh; }
+  .msg { max-width:82%; padding:10px 14px; border-radius:12px; white-space:pre-wrap; }
+  .user { align-self:flex-end; background:#1f6feb22; border:1px solid #1f6feb66; }
+  .assistant { align-self:flex-start; background:var(--panel); border:1px solid var(--line); }
+  .status { color:var(--muted); font-style:italic; }
+  .waiting { color:#ffd479; }
+  .chip { display:inline-block; padding:5px 11px; margin:4px 6px 0 0; border-radius:16px;
+          border:1px solid var(--line); background:var(--panel); color:var(--muted);
+          cursor:pointer; font-size:12.5px; }
+  .chip:hover { color:var(--acc); border-color:var(--acc); }
+  .controls { margin-top:16px; display:flex; gap:10px; }
+  #input { flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--fg); }
+  button { padding:10px 18px; border-radius:10px; border:1px solid var(--acc); background:transparent; color:var(--acc); cursor:pointer; }
+  button:hover { background:#ff9d5c22; }
+  select { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:7px 9px; }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">DevOps Assistant<small>k8s · gitlab · ansible · reactifact .NET</small></div>
-  <nav class="nav">
-    <a class="btn" href="/traces">Traces UI</a>
-    <a class="btn" href="/sessions">Sessions</a>
-    <a class="btn" href="/hitl">HITL</a>
-    <a class="btn" href="/contracts/mermaid">Wiring</a>
-    <button class="btn" id="new-session">New session</button>
-  </nav>
-</header>
-<main class="wrap">
-  <section class="card">
-    <div class="head"><span class="dot"></span>Ops conversation <span class="hint" id="sid"></span></div>
-    <div class="chat" id="messages"></div>
-    <div class="suggest">
-      <button data-sample="pods are crashlooping in production">k8s · production</button>
-      <button data-sample="gitlab pipeline failed in project-42">gitlab · project-42</button>
-      <button data-sample="ansible playbook failed in inventory-prod">ansible · inventory-prod</button>
-    </div>
-    <div class="approval" id="approval">
-      <div class="text" id="approval-text"></div>
-      <button class="btn primary" data-answer="yes, approve it">Approve tool</button>
-      <button class="btn" data-answer="no, decline it">Deny</button>
-    </div>
-    <div class="composer">
-      <input id="input" placeholder="Describe an ops problem…" autofocus/>
-      <button class="btn primary" id="send">Send</button>
-    </div>
-  </section>
-  <aside class="side">
-    <section class="card"><div class="head">Investigation</div><div class="panel" id="context"><div class="empty">No report yet. Try a sample request.</div></div></section>
-    <section class="card"><div class="head">How it routes</div><div class="panel" style="color:var(--muted);font-size:12.5px">
-      <b>route</b> → specialist <b>k8s</b>/<b>gitlab</b>/<b>ansible</b> → <b>AnyOf</b> fan-in → <b>reply</b>.
-      Trace, provenance and wiring are inspectable in <a href="/traces">Traces UI</a>, <a href="/sessions">Sessions</a> and <a href="/hitl">HITL inbox</a>.
-    </div></section>
-  </aside>
+<header><b>DevOps AI</b><select id="user" title="demo identity"><option>admin1</option><option>admin2</option></select><span class="muted" id="sid"></span><a href="/traces" style="margin-left:auto; color:var(--acc); text-decoration:none; font-size:13px;">▲ Traces</a><a href="/contracts" style="color:var(--acc); text-decoration:none; font-size:13px;">Contracts</a><button id="new-session">New session</button></header>
+<main>
+  <div id="messages"></div>
+  <div>
+    <span class="chip">why is a pod in my cluster down?</span>
+    <span class="chip">GitLab pipeline status</span>
+    <span class="chip">which MRs are open for payments?</span>
+    <span class="chip">what does the playbook say about deploy?</span>
+  </div>
+  <div class="controls">
+    <input id="input" placeholder="Ask about k8s, GitLab, or Ansible…" autofocus />
+    <button id="send">Send</button>
+  </div>
 </main>
 <script>
-const messagesEl = document.getElementById("messages"), input = document.getElementById("input"), contextEl = document.getElementById("context");
-const approval = document.getElementById("approval"), approvalText = document.getElementById("approval-text");
-let sid = localStorage["devops-session"] || (localStorage["devops-session"] = crypto.randomUUID().replace(/-/g, "").slice(0, 24));
-let busy = false, statusEl = null;
-const setSid = () => document.getElementById("sid").textContent = "session " + sid.slice(0, 8);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function setStatus(text, kind) {
-  if (!statusEl) statusEl = add("status", "");
-  const icon = kind === "tool" ? "🔧 " : kind === "agent" ? "🧠 " : "⏳ ";
-  statusEl.innerHTML = `<span class="spinner"></span>${esc(icon + text)}`;
+let user = localStorage["devops-user"] || "admin1";
+function sessionKey() { return "devops-session:" + user; }
+function newSessionId() { return user + ":" + crypto.randomUUID().replace(/-/g,"").slice(0,24); }
+let sid = localStorage[sessionKey()] || (localStorage[sessionKey()] = newSessionId());
+function renderSid() { document.getElementById("sid").textContent = user + " · session: " + sid; }
+document.getElementById("user").value = user;
+renderSid();
+
+function add(kind, text) {
+  const el = document.createElement("div");
+  el.className = "msg " + kind;
+  el.textContent = text;
+  document.getElementById("messages").appendChild(el);
+  el.scrollIntoView();
 }
-function clearStatus() { if (statusEl) { statusEl.remove(); statusEl = null; } }
-function add(kind, text, report) {
-  const el = document.createElement("div"); el.className = "msg " + kind; el.textContent = text;
-  if (report) {
-    const meta = document.createElement("div"); meta.className = "meta";
-    if (report.domain) meta.innerHTML += `<span class="pill">${esc(report.domain)}</span>`;
-    if (report.waiting) meta.innerHTML += `<span class="pill" style="background:#3a2a10;color:#fbbf24;border-color:#5a431a">waiting for approval</span>`;
-    const cites = (report.evidence || []).map(e => `<span class="cite">${esc(e)}</span>`).join("");
-    if (cites) { const ev = document.createElement("div"); ev.innerHTML = cites; meta.appendChild(ev); }
-    if (meta.innerHTML) el.appendChild(meta);
-  }
-  messagesEl.appendChild(el); el.scrollIntoView({block: "end", behavior: "smooth"});
-  return el;
-}
-function renderContext(report) {
-  if (!report) return;
-  contextEl.innerHTML = `
-    <div class="row"><span class="k">domain</span><span class="pill">${esc(report.domain)}</span></div>
-    <div class="row"><span class="k">summary</span><span class="v" style="text-align:right">${esc(report.summary)}</span></div>
-    <div style="margin-top:12px"><div class="k">evidence</div>${(report.evidence || []).map(e => `<span class="cite">${esc(e)}</span>`).join("")}</div>
-    <div style="margin-top:12px"><a href="/traces" target="_blank" rel="noreferrer">Open traces UI →</a></div>`;
-}
-function applyMessage(payload) {
-  clearStatus();
-  const last = payload.data && payload.data.last ? payload.data.last : null;
-  if (payload.waiting) {
-    approval.classList.add("show");
-    approvalText.textContent = payload.pendingQuestion || "Human approval required.";
-    add("assistant", payload.reply || payload.pendingQuestion || "Waiting for approval.", last || {waiting: true});
-  } else {
-    approval.classList.remove("show");
-    add("assistant", payload.reply || "No reply.", last);
-  }
-  if (last) renderContext(last);
-}
-async function streamChat(text) {
+
+async function send(text) {
+  add("user", text);
   const resp = await fetch("/api/chat/stream", {
-    method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({sessionId: sid, message: text}),
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-User": user},
+    body: JSON.stringify({message: text, session_id: sid}),
   });
-  if (!resp.ok || !resp.body) {
-    let error = "HTTP " + resp.status;
-    try { error = (await resp.json()).error || error; } catch (_) {}
-    throw new Error(error);
-  }
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let statusEl = null;
   while (true) {
     const {done, value} = await reader.read();
     if (done) break;
@@ -134,58 +78,69 @@ async function streamChat(text) {
     let idx;
     while ((idx = buffer.indexOf("\n\n")) !== -1) {
       const frame = buffer.slice(0, idx); buffer = buffer.slice(idx + 2);
-      let event = "message", data = "";
+      let event = "message"; let data = "";
       for (const line of frame.split("\n")) {
         if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) data += line.slice(5).trim();
+        else if (line.startsWith("data:")) data = line.slice(5).trim();
       }
       if (!data) continue;
       const payload = JSON.parse(data);
-      if (event === "status") setStatus(payload.message || payload.source_kind || payload.kind, payload.source_kind || payload.kind);
-      else if (event === "tool") setStatus(payload.message || "Running tool…", "tool");
-      else if (event === "message") applyMessage(payload);
-      else if (event === "error") throw new Error(payload.error?.message || payload.message || payload.error || "stream error");
+      if (event === "status") {
+        if (!statusEl) { statusEl = addTo("status", ""); }
+        statusEl.textContent = "… " + payload.message;
+      } else if (event === "tool") {
+        if (!statusEl) { statusEl = addTo("status", ""); }
+        statusEl.textContent = "⚙ " + payload.message;
+      } else if (event === "message") {
+        if (statusEl) { statusEl.remove(); statusEl = null; }
+        add("assistant", payload.reply);
+        if (payload.waiting) {
+          const w = addTo("status", "… waiting for your answer");
+          w.classList.add("waiting");
+        }
+      }
     }
   }
 }
-async function send(text) {
-  if (busy || !text.trim()) return; busy = true; document.getElementById("send").disabled = true;
-  add("user", text); input.value = "";
-  setStatus("Starting…");
-  try {
-    await streamChat(text);
-  } catch (err) { clearStatus(); add("status", "Could not reach the service: " + err.message); }
-  finally { clearStatus(); busy = false; document.getElementById("send").disabled = false; }
+
+function addTo(kind, text) {
+  const el = document.createElement("div");
+  el.className = "msg " + kind;
+  el.textContent = text;
+  document.getElementById("messages").appendChild(el);
+  return el;
 }
-function reset() {
-  messagesEl.innerHTML = ""; contextEl.innerHTML = '<div class="empty">No report yet. Try a sample request.</div>';
-  approval.classList.remove("show"); clearStatus();
-  add("assistant", "Describe an ops problem: k8s pods, a GitLab pipeline, or an Ansible playbook failure.");
-}
+
 async function loadHistory() {
-  try {
-    const resp = await fetch("/api/runs/" + sid); if (!resp.ok) { reset(); return; }
-    const history = await resp.json(); let count = 0, last = null, pending = null;
-    for (const artifact of history.artifacts || []) {
-      const data = artifact.data || {};
-      if (artifact.type.endsWith(".UserRequest")) { add("user", data.text || ""); count++; }
-      else if (artifact.type.endsWith(".FinalReply")) { add("assistant", data.text || ""); count++; }
-      else if (artifact.type.endsWith(".PendingQuestion")) {
-        if (data.status === "pending") { pending = data.question || ""; add("assistant", pending, {waiting: true}); }
-      }
-      else if (artifact.type.endsWith(".InvestigationReport")) { last = data; }
-    }
-    if (!count) { reset(); return; }
-    if (pending) { approval.classList.add("show"); approvalText.textContent = pending; }
-    if (last) renderContext(last);
-  } catch (_) { reset(); }
+  const r = await fetch("/api/runs/" + sid, {headers: {"X-User": user}});
+  const state = await r.json();
+  for (const m of state.messages || []) add(m.role === "user" ? "user" : "assistant", m.text);
 }
-document.getElementById("send").addEventListener("click", () => send(input.value));
-input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); send(input.value); } });
-document.querySelectorAll("[data-sample]").forEach(b => b.addEventListener("click", () => send(b.dataset.sample)));
-document.querySelectorAll("[data-answer]").forEach(b => b.addEventListener("click", () => send(b.dataset.answer)));
-document.getElementById("new-session").addEventListener("click", () => { sid = localStorage["devops-session"] = crypto.randomUUID().replace(/-/g, "").slice(0, 24); setSid(); reset(); });
-setSid(); loadHistory();
+
+function submit(text) {
+  if (!text) return;
+  document.getElementById("input").value = "";
+  send(text);
+}
+
+document.getElementById("send").addEventListener("click", () => submit(document.getElementById("input").value.trim()));
+document.getElementById("input").addEventListener("keydown", (e) => { if (e.key === "Enter") submit(document.getElementById("input").value.trim()); });
+document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => submit(c.textContent)));
+document.getElementById("user").addEventListener("change", (e) => {
+  user = e.target.value;
+  localStorage["devops-user"] = user;
+  sid = localStorage[sessionKey()] || (localStorage[sessionKey()] = newSessionId());
+  renderSid();
+  document.getElementById("messages").innerHTML = "";
+  loadHistory();
+});
+document.getElementById("new-session").addEventListener("click", async () => {
+  await fetch("/api/runs/" + sid, { method: "DELETE" });
+  sid = (localStorage[sessionKey()] = newSessionId());
+  renderSid();
+  document.getElementById("messages").innerHTML = "";
+});
+loadHistory();
 </script>
 </body>
 </html>
