@@ -29,38 +29,29 @@ public static class DevOpsFlow
         // Specialists are selected by the routed Domain; each gets its client via DI.
         var k8s = flow.Node<InvestigationReport>(
             "investigate_k8s",
-            async ctx =>
-            {
-                ctx.Progress("Investigating Kubernetes…", ProgressKind.Agent);
-                return await DevOpsDomain.InvestigateK8sAsync(
-                    ctx.Value<RoutedProblem>("problem"),
-                    ctx.Resources.Require<IK8sClient>(),
-                    ctx.CancellationToken);
-            },
+            async ctx => await DevOpsDomain.InvestigateK8sAsync(
+                ctx.Value<RoutedProblem>("problem"),
+                ctx.Resources.Require<IK8sClient>(),
+                ctx.CancellationToken,
+                ctx.AsProgress(ProgressKind.Agent)),
             Inputs.Of(("problem", routed.Created.Where(problem => problem.Domain == "k8s"))));
 
         var gitlab = flow.Node<InvestigationReport>(
             "investigate_gitlab",
-            async ctx =>
-            {
-                ctx.Progress("Investigating GitLab pipeline…", ProgressKind.Agent);
-                return await DevOpsDomain.InvestigateGitLabAsync(
-                    ctx.Value<RoutedProblem>("problem"),
-                    ctx.Resources.Require<IGitLabClient>(),
-                    ctx.CancellationToken);
-            },
+            async ctx => await DevOpsDomain.InvestigateGitLabAsync(
+                ctx.Value<RoutedProblem>("problem"),
+                ctx.Resources.Require<IGitLabClient>(),
+                ctx.CancellationToken,
+                ctx.AsProgress(ProgressKind.Agent)),
             Inputs.Of(("problem", routed.Created.Where(problem => problem.Domain == "gitlab"))));
 
         var ansible = flow.Node<InvestigationReport>(
             "investigate_ansible",
-            async ctx =>
-            {
-                ctx.Progress("Inspecting Ansible playbook…", ProgressKind.Agent);
-                return await DevOpsDomain.InvestigateAnsibleAsync(
-                    ctx.Value<RoutedProblem>("problem"),
-                    ctx.Resources.Require<IAnsibleClient>(),
-                    ctx.CancellationToken);
-            },
+            async ctx => await DevOpsDomain.InvestigateAnsibleAsync(
+                ctx.Value<RoutedProblem>("problem"),
+                ctx.Resources.Require<IAnsibleClient>(),
+                ctx.CancellationToken,
+                ctx.AsProgress(ProgressKind.Agent)),
             Inputs.Of(("problem", routed.Created.Where(problem => problem.Domain == "ansible"))));
 
         // Any specialist report wakes the reply node.

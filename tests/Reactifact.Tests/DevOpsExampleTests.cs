@@ -127,6 +127,52 @@ public class DevOpsExampleTests
         Assert.False(restartSchema.RootElement.GetProperty("properties").TryGetProperty("client", out _));
     }
 
+    private sealed class ListProgress<T> : IProgress<T>
+    {
+        public List<T> Items { get; } = [];
+
+        public void Report(T value) => Items.Add(value);
+    }
+
+    [Fact]
+    public async Task Domain_Functions_Can_Report_Multiple_Progress_Steps_Directly()
+    {
+        var routed = DevOpsDomain.Route(new UserRequest("pods are crashlooping in production"));
+        var progress = new ListProgress<string>();
+
+        var report = await DevOpsDomain.InvestigateK8sAsync(
+            routed, new FakeK8sClient(), CancellationToken.None, progress);
+
+        Assert.Contains("3 pods CrashLoopBackOff in production", report.Summary);
+        Assert.Equal(3, progress.Items.Count);
+        Assert.Contains("Connecting to Kubernetes cluster (production)…", progress.Items);
+        Assert.Contains("Listing pods and reading their statuses…", progress.Items);
+        Assert.Contains("Analyzing pods in production…", progress.Items);
+    }
+
+    [Fact]
+    public async Task DevOps_Flow_Forwards_Domain_Progress_Through_NodeContext()
+    {
+        using var services = DevOpsFlow.BuildServices();
+        var app = DevOpsFlow.BuildApplication(services);
+        var progress = new ListProgress<ProgressEvent>();
+
+        var result = await app.RunAsync(
+            new UserRequest("gitlab pipeline failed in project-42"),
+            budget: null,
+            progress: progress);
+
+        Assert.Equal(RunOutcome.Completed, result.Outcome);
+        var messages = progress.Items.Where(item => item.Kind == ProgressKind.Agent)
+            .Select(item => item.Message ?? "").ToArray();
+        Assert.Contains("Connecting to GitLab project project-42…", messages);
+        Assert.Contains("Reading the latest pipeline…", messages);
+        Assert.Contains("Summarizing failed jobs in project-42…", messages);
+        var forwarded = Assert.Single(progress.Items, item => item.Message == "Reading the latest pipeline…");
+        Assert.Equal("investigate_gitlab", forwarded.Node);
+        Assert.Equal(ProgressKind.Agent, forwarded.Kind);
+    }
+
     [Fact]
     public async Task Domain_Functions_Work_Without_Flow_Or_Runtime()
     {

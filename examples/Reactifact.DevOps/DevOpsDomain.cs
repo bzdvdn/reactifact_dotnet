@@ -25,11 +25,15 @@ public static class DevOpsDomain
     public static async ValueTask<InvestigationReport> InvestigateK8sAsync(
         RoutedProblem problem,
         IK8sClient client,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProgress<string>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(client);
+        progress?.Report($"Connecting to Kubernetes cluster ({problem.Target})…");
+        progress?.Report("Listing pods and reading their statuses…");
         var snapshot = await client.GetPodsAsync(problem.Target, cancellationToken).ConfigureAwait(false);
+        progress?.Report($"Analyzing pods in {problem.Target}…");
         return new InvestigationReport(
             problem.Domain,
             problem.Question,
@@ -41,11 +45,15 @@ public static class DevOpsDomain
     public static async ValueTask<InvestigationReport> InvestigateGitLabAsync(
         RoutedProblem problem,
         IGitLabClient client,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProgress<string>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(client);
+        progress?.Report($"Connecting to GitLab project {problem.Target}…");
+        progress?.Report("Reading the latest pipeline…");
         var snapshot = await client.GetPipelineAsync(problem.Target, cancellationToken).ConfigureAwait(false);
+        progress?.Report($"Summarizing failed jobs in {problem.Target}…");
         return new InvestigationReport(
             problem.Domain,
             problem.Question,
@@ -57,11 +65,15 @@ public static class DevOpsDomain
     public static async ValueTask<InvestigationReport> InvestigateAnsibleAsync(
         RoutedProblem problem,
         IAnsibleClient client,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProgress<string>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(client);
+        progress?.Report($"Connecting to Ansible inventory {problem.Target}…");
+        progress?.Report("Finding the last failed task…");
         var snapshot = await client.GetLastFailureAsync(problem.Target, cancellationToken).ConfigureAwait(false);
+        progress?.Report($"Collecting failure evidence from {problem.Target}…");
         return new InvestigationReport(
             problem.Domain,
             problem.Question,

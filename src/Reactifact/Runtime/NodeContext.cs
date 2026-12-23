@@ -177,7 +177,28 @@ public sealed class NodeContext
         return false;
     }
 
+    /// <summary>
+    /// Creates an <see cref="IProgress{T}"/> adapter that forwards status
+    /// messages to <see cref="Progress"/>. Pass it into domain functions or
+    /// services so they can report several progress steps without referencing
+    /// Reactifact directly (the standard .NET <c>IProgress&lt;string&gt;</c> is enough).
+    /// </summary>
+    /// <param name="kind">Progress kind applied to every forwarded message.</param>
+    /// <param name="data">Optional structured details attached to every event.</param>
+    public IProgress<string> AsProgress(
+        ProgressKind kind = ProgressKind.Status,
+        IReadOnlyDictionary<string, object?>? data = null) =>
+        new NodeProgressAdapter(this, kind, data);
+
     internal ResolvedInputs Inputs => _inputs;
+
+    private sealed class NodeProgressAdapter(
+        NodeContext owner,
+        ProgressKind kind,
+        IReadOnlyDictionary<string, object?>? data) : IProgress<string>
+    {
+        public void Report(string value) => owner.Progress(value, kind, data);
+    }
 
     internal string ReturnId(object data)
     {
