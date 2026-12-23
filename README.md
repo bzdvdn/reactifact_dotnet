@@ -1,0 +1,329 @@
+# Reactifact для .NET
+
+Типизированные реактивные графы агентов: `Context` с версионируемыми
+артефактами, `Flow` из типизированных портов, реактивная диспетчеризация,
+атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
+[Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
+
+> **Статус:** `v0.4` — ядро с усиленными инвариантами, статическими
+> контрактами, трассами, персистентностью контекста (JSON, файлы, SQLite),
+> сессиями и replay-верификацией. Демо из Python-версии воспроизведено
+> полностью: три узла, вычисления в коде, цитаты, provenance и одинаковый
+> `context_hash` при повторном запуске. См. [Дорожную карту](#дорожная-карта).
+
+## Быстрый старт
+
+```csharp
+using Reactifact;
+
+record Question(string Text);
+record Answer(string Text);
+
+async Task Main()
+{
+    var flow = new Flow("qa");
+    var question = flow.Input<Question>();
+    var answer = flow.Node<Answer>(
+        "answer",
+        ctx => new Answer(ctx.Value<Question>(question).Text.ToUpperInvariant()),
+        Inputs.Of(("question", question)));
+    flow.Output(answer);
+
+    // Compile() возвращает неизменяемый CompiledFlow, BuildApplication() — исполняемое приложение.
+    var app = flow.BuildApplication();
+    var result = await app.RunAsync(new Question("why did spend jump in q2?"));
+
+    Console.WriteLine(result.Require<Answer>().Data.Text); // WHY DID SPEND JUMP IN Q2?
+    Console.WriteLine(result.Hash);                        // sha256 состояния
+}
+```
+
+Запуск демо и тестов:
+
+```bash
+dotnet run --project examples/Reactifact.Demo
+dotnet test
+```
+
+Демо печатает тот же ответ, что и `reactifact demo` из Python-версии:
+
+```text
+answer   Q2 cloud spend was $45,000 against a $40,000 budget (+12.5%) — exceeds the 10% policy threshold. CFO approval is required before the quarter is closed.
+citations budget.csv, transactions.csv, policy.md
+context sha256 bfdc25b8...
+re-run         identical ✓
+trace          3 spans · 4 generations · 44.1 ms
+```
+
+## Что уже работает
+
+| Область | Реализовано |
+| --- | --- |
+| Артефакты | `Artifact<T>` — иммутабельный хэндл `(id, версия, content hash)`; равенство по идентичности; `ArtifactTypes` с явной регистрацией и `[ArtifactType("...")]` |
+| `Context` | `Create` (идемпотентный), `Update` с optimistic concurrency (`ArtifactConflict`), `Delete`, `Touch`, история версий, `Clone`, коммиты, события; для узлов доступен только `IReadOnlyContext` |
+| Патчи | `Patch`/`ApplyPatch` — атомарно, no-op не создаёт коммит; `Create` с занятым id = refresh |
+| Provenance | `Relations` (`derived_from`, `supported_by`, …), `Link/Unlink`, `Related`, `Incoming`, `Why` (BFS), `Sources` (по `Locator`), автоматические рёбра из триггерных портов |
+| Хеши | Канонический JSON (сортировка ключей, инвариантная культура, нормализация чисел), `Hashing`, `ContextHashing` |
+| `Flow` | `Input<T>`, `Node<TOut>` (sync/async), `Output`, `Describe`, `Mermaid`, `Validate`, `Compile` → `CompiledFlow`, `BuildApplication` |
+| Порты | `Created/Updated/Changed/Deleted`, `Readonly`, `Where`, `Debounce`, `Subclasses`, `Optional`, `Many`, `Case<U>` |
+| Ввод узла | `ctx.Get/Value/GetAll/TryGet` по имени привязки **или по экземпляру `Port`** (без строкового ключа) |
+| Runtime | Генерации → матчинг событий → снимок → исполнение → коммит в порядке приоритета; реальный параллелизм (`MaxConcurrency`, включая синхронные узлы), отмена соседей при fail-loud, `IsolateErrors`, `NodeExecutionException` |
+| Стадии | `flow.Stage(name, reopen, wake)` с барьером quiescence, `wake: Turn/Context/Events` и повторным входом |
+| Бюджеты | `Budget { MaxRuns, MaxIterations, MaxDuration }`; исходы `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted` |
+| HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
+| Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
+| Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
+| Время | `Context(TimeProvider)` — тестируемые детерминированные метки времени |
+| Контракты | `flow.Wiring()` / `CompiledFlow.Wiring()` — `WiringReport` (входы, выходы, узлы, привязки, стадии, рёбра); `WiringJson()` |
+| Трассы | `RunConfig { Traces = true }` → `RunResult.Trace` (`RunTrace`: генерации, `NodeSpan` с reads/writes/trigger/duration/error); `ITraceStore` / `InMemoryTraceStore` / `SqliteTraceStore` |
+| Персистентность | `ContextSerializer` (`ToSnapshot`/`FromSnapshot`, `ToJson`/`FromJson`, `SaveFile`/`LoadFile`) — активные и удалённые артефакты, история версий, provenance, события, коммиты; валидация типов и content hash |
+| Сессии | `ISessionStore`: `InMemorySessionStore`, `FileSessionStore` (атомарная запись, безопасные имена), `SqliteSessionStore` (пакет `Reactifact.Sqlite`) |
+| Replay и история | `Replay.Verify/VerifyAsync` (прогон → восстановление из снимка → повторный прогон → сравнение хешей/исходов); `Context.At(version)` — состояние после указанного коммита |
+
+## Модель в двух словах
+
+- **Узлы** — обычные лямбды или методы, получающие `NodeContext`. Входы
+  читаются типизированно: `ctx.Value<T>(port)` (если в `inputs` передан тот же
+  экземпляр порта) или `ctx.Get<T>("name")` / `ctx.GetAll<T>("name")` /
+  `ctx.TryGet<T>("name")`.
+- **Рёбра** — `Port<T>`: объявляют тип артефакта, событие жизненного цикла и
+  условия. Привязка явная: `Inputs.Of(("question", question), ...)`.
+- **Планировщик** ничего не знает о «переходах»: узел запускается, когда
+  появилось событие, совпавшее с его триггерным портом, и разрешились все
+  обязательные входы.
+- **Состояние** — `Context`: узел не мутирует его (видит только
+  `IReadOnlyContext`), а возвращает результат (`NodeOutput<T>` с неявной
+  конверсией из `T`) или пишет в `ctx.Effects`. Runtime собирает один `Patch`
+  на узел и коммитит генерацию после того, как все узлы генерации завершились
+  (snapshot isolation).
+- **Прямые мутации** `Context.Create/Update/Delete` — это некоммитируемое
+  seed/setup-состояние: они не создают `Commit` и не двигают `Context.Version`.
+  Коммитируемые переходы всегда идут через `ApplyPatch`.
+- **Доказательства**: `result.Hash`, `Context.Relations(...)`,
+  `Context.Why(...)`, `Context.Sources(...)`.
+
+### Пример с портами и стадиями
+
+```csharp
+var flow = new Flow("approval");
+var question = flow.Input<Question>();
+var extract = flow.Stage("extract");
+var decide = flow.Stage("decide", reopen: true);
+
+var facts = extract.Node<Facts>(
+    "extract_facts",
+    ctx => new Facts(ctx.Value<Question>(question).Text.Length),
+    Inputs.Of(("question", question.Where(q => q.Text.Length > 0))));
+
+var approval = decide.Node<Answer>(
+    "approve",
+    ctx => ctx.Value<Facts>(facts).Length > 100
+        ? NodeOutput.Human<Answer>("Approve long request?")
+        : new Answer("auto-approved"),
+    Inputs.Of(("facts", facts), ("question", question.Readonly())));
+flow.Output(approval);
+```
+
+### Контракты и трассировка
+
+```csharp
+var flow = DemoPipeline.BuildFlow();           // например, демо-пайплайн
+WiringReport wiring = flow.Wiring();           // статический контракт графа
+string json = flow.WiringJson();               // то же в JSON
+
+var app = flow.BuildApplication(new RunConfig
+{
+    Traces = true,
+    TraceStore = new InMemoryTraceStore(),
+});
+var result = await app.RunAsync(initialContext);
+
+foreach (var span in result.Trace!.Spans)
+{
+    Console.WriteLine($"{span.Generation}.{span.Index} {span.Node} " +
+        $"{span.Trigger?.Type} reads={span.Reads.Count} writes={span.Writes.Count} " +
+        $"committed={span.Committed} {span.DurationMs:F1}ms");
+}
+```
+
+`WiringReport` содержит `Inputs`, `Outputs`, `Nodes` (с `BindingWiring`:
+тип, событие порта, trigger/optional/many/debounce/subclasses), `Stages` и
+`Edges` (источник — вход или узел — и целевая привязка). `RunTrace` фиксирует
+каждую генерацию (события, сколько запланировано/закоммичено) и каждый
+`NodeSpan`: триггер, прочитанные артефакты (`ArtifactRef`), записанные id,
+`Committed`, `Succeeded`, `Isolated`, `Error`, `OutputKind`, `StartedAt`,
+`DurationMs`. Сбой `ITraceStore.Save` игнорируется — наблюдаемость не должна
+ломать бизнес-запуск.
+
+### Персистентность, сессии и replay
+
+```csharp
+// Сессии: InMemory / File / SQLite (пакет Reactifact.Sqlite)
+ISessionStore store = new FileSessionStore("/var/lib/myapp/sessions");
+store.Save("user:42", context);
+var restored = store.Load("user:42")!;              // тот же context_hash
+
+// Полный снимок контекста в JSON или файл
+string json = ContextSerializer.ToJson(context);
+var fromJson = ContextSerializer.FromJson(json);
+ContextSerializer.SaveFile(context, "/tmp/run-42.json");
+
+// Проверка воспроизводимости: снимок сида → прогон → восстановление → прогон
+var report = await Replay.VerifyAsync(app, DemoPipeline.Seed(), expectedHash: result.Hash);
+if (!report.Verified)
+    throw new InvalidOperationException($"{report.ActualHash} != {report.ReplayedHash}");
+
+// Состояние после коммита N (0 — сид до первого коммита)
+var at2 = context.At(2);
+```
+
+`ContextSerializer` сохраняет активные и удалённые артефакты, историю версий
+(с `CommitId`), provenance-рёбра, очередь событий и журнал коммитов. При
+восстановлении проверяется, что тип зарегистрирован
+(`ArtifactTypes.Register<T>()`; встроенные `PendingQuestion`/`PendingAction`/
+`Deletion` регистрируются автоматически) и что payload совпадает с
+сохранённым content hash; неизвестный тип или подмена данных дают
+`ContextSerializationException`. `FileSessionStore` пишет атомарно (временный
+файл + `File.Move`) и кодирует id сессии, поэтому подходят любые строки.
+`SqliteSessionStore`/`SqliteTraceStore` живут в отдельном пакете
+`Reactifact.Sqlite`, чтобы ядро оставалось без внешних зависимостей.
+
+## Соответствие Python-версии
+
+| Python | .NET |
+| --- | --- |
+| `class Question(BaseModel)` | `record Question(...)` / класс + `System.Text.Json` |
+| `flow.input(Question)` | `flow.Input<Question>()` |
+| `flow.node(fn, inputs={...})` | `flow.Node<TOut>("name", ctx => ..., Inputs.Of(...))` |
+| `fn(question: Question) -> Answer` | `ctx.Value<Question>(question)` → `new Answer(...)` / `NodeOutput.Create(...)` |
+| `port.created/.updated/.changed/.deleted` | `.Created()`, `.Updated()`, `.Changed()`, `.Deleted()` |
+| `port.readonly()/where()/debounce()/subclasses()` | `.Readonly()`, `.Where(...)`, `.Debounce()`, `.Subclasses()` |
+| `T \| None` вход | `port.Optional()` + `ctx.TryGet<T>(port)` |
+| `list[Artifact[T]]` | `port.Many()` + `ctx.GetAll<T>(port)` |
+| `Linked(value, links=(...))` | `NodeOutput.Create(value, id: ..., links: [new ProvenanceLink("relation", target)])` |
+| `Updated[T]`, `Deleted[T]`, `Human[T]`, `Outbox[T]` | `NodeOutput.Updated<T>`, `.Deleted<T>`, `.Human<T>` (Outbox — в дорожной карте) |
+| `None` из узла | `NodeOutput<T>.None` (типизированный no-op для объявленного выхода) |
+| `effects.create(...)` | `ctx.Effects.Create(...)` |
+| `flow.compile(config)` → `Application` | `flow.BuildApplication(config)` или `flow.Compile().CreateApplication(config)` |
+| `@tool`, `Injected[T]`, `RuntimeResources` | в дорожной карте (DI через `Microsoft.Extensions.DependencyInjection`) |
+| `ScenarioLab`, traces, sessions, CLI, HTTP, MCP | в дорожной карте |
+
+### Отличия дизайна
+
+- **Никакой интроспекции сигнатур.** В C# нет `Annotated[T, Unscoped()]` и
+  `get_type_hints`, поэтому связывание явное, а метаданные — через типы и
+  атрибуты. В планах — source generator для статической проверки и
+  регистрации без рефлексии.
+- **Дженерики вместо pydantic.** Валидация — явные проверки/валидаторы,
+  сериализация — `System.Text.Json`. Полиморфные исходы — иерархии записей.
+- **Детерминированные auto-id.** Если id не задан, он выводится из типа,
+  триггера и канонического хеша payload — повторный запуск даёт те же id.
+- **Type id по умолчанию — полное имя CLR-типа** (`Namespace.Type`), чтобы
+  одноимённые вложенные типы не конфликтовали; для стабильности контрактов
+  задавайте `[ArtifactType("...")]`. Разрешение id из персистентного состояния
+  требует явной регистрации: `ArtifactTypes.Register<Answer>()`.
+- **Хеши не совпадают побайтово с Python-версией**: другой профиль JSON и
+  type id. Детерминизм гарантируется внутри .NET-рантайма; для
+  кросс-языковой совместимости потребуется отдельный общий профиль.
+- **Один писатель.** Исполнение узлов в генерации может идти параллельно
+  (`MaxConcurrency`, синхронные узлы запускаются на thread pool), но коммиты
+  применяются последовательно в порядке работы (приоритет + стабильная
+  сортировка), поэтому итоговый хеш не зависит от того, какой узел завершился
+  первым. При fail-loud ошибка одного узла отменяет соседей через связанный
+  `CancellationToken` и оборачивается в `NodeExecutionException`.
+
+## Структура репозитория
+
+```text
+src/Reactifact/
+  Core/Artifacts/   IArtifact, Artifact, ArtifactVersion, ArtifactTypes, ошибки, фабрика
+  Core/Context/     Context, IReadOnlyContext, ContextHashing
+  Core/Events/      ArtifactEvent, EventType, Relation, Relations, ProvenanceStep
+  Core/Patching/    Patch, операции, Commit, CommitOperation, AutoIds
+  Core/Hashing/     JsonDefaults, CanonicalJson, Hashing
+  Core/Models/      PendingQuestion, PendingAction, Deletion
+  Flow/             Flow, FlowStage, Port, NodeHandle, Inputs, Compiled/*
+  Flow/Contracts/   WiringReport, NodeWiring, BindingWiring, EdgeWiring, ...
+  Tracing/          RunTrace, GenerationTrace, NodeSpan, ITraceStore, InMemoryTraceStore
+  Runtime/          NodeContext, NodeOutput, Effects, Runtime, Application, RunConfig
+  Persistence/      ContextSerializer, ContextSnapshot, ISessionStore,
+                    InMemory/FileSessionStore, Replay, ReplayReport
+src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
+examples/Reactifact.Demo/   порт reactifact/demo.py
+tests/Reactifact.Tests/     81 тест: Context, Flow, Runtime, качество, контракты,
+                            трассы, персистентность, SQLite, replay,
+                            PublicApi.approved.txt, демо-паритет
+docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
+```
+
+Один публичный тип — один файл. В проекте включены `Nullable`,
+`TreatWarningsAsErrors`, `GenerateDocumentationFile` (CS1591 для публичного
+API), встроенные анализаторы .NET и `.editorconfig`.
+
+## Дорожная карта
+
+1. **Наблюдаемость дальше**: экспорт OpenTelemetry, live-progress события,
+   retention/compaction трасс.
+2. **Продвинутая композиция**: `AnyOf`, коррелированный `Join`, `Branch`/merge
+   контекстов, `Scope`/`Unscoped`, подграфы.
+3. **Агентные возможности**: `Outbox` + диспетчер, DI-ресурсы/`Injected<T>`,
+   `@tool`-аналоги, LLM-провайдеры через `Microsoft.Extensions.AI`,
+   `FakeLLM`/`ReplayLLM`.
+4. **Тестирование и eval**: `ScenarioLab` (stubs/faults/golden), детерминированные
+   метрики, датасеты.
+5. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
+   `/traces`), MCP, чат-сессии; knowledge/eval — по необходимости.
+6. **Source generator и AOT**: compile-time проверка графа и генерация
+   регистрации узлов без рефлексии, `IsAotCompatible`.
+
+## Известные ограничения v0.2
+
+- При восстановлении снимка в новом процессе пользовательские типы нужно
+  заранее зарегистрировать через `ArtifactTypes.Register<T>()`; JSON считается
+  доверенным вводом (десериализуются только зарегистрированные типы).
+- `Context.At(version)` не восстанавливает очередь событий и provenance-рёбра,
+  добавленные напрямую через `Context.Link` в обход патчей.
+- Трассы живут в памяти и в `ITraceStore` (`InMemoryTraceStore`, `SqliteTraceStore`);
+  экспорта OTel и retention-политик пока нет.
+- `FileSessionStore`/`SqliteSessionStore` синхронные и рассчитаны на локальное
+  использование; распределённой блокировки и exactly-once нет.
+- Нет `Join`, `AnyOf`, ветвления по union-веткам (`Case<U>` есть на порту, но
+  `flow.branch(...)` ещё нет).
+- Нет DI-ресурсов в `NodeContext` (только `Context`, `Effects`,
+  `CancellationToken`) и нет outbox-диспетчера.
+- Стадии: synthetic wake для `Turn`/`Context` и очередь событий; нет
+  outbox-дренажа и отдельных tail-стадий.
+- `Deleted`-порт отдаёт последний снимок удалённого артефакта; маркер
+  `Deletion` пока не создаётся.
+- При fail-loud исключение узла прерывает генерацию до любых коммитов;
+  события, уже снятые из очереди на этой генерации, не возвращаются (как и в
+  Python-версии).
+- `ArtifactFactory` использует скомпилированное expression-дерево для
+  создания `Artifact<T>` по runtime-типу — это быстрее рефлексии, но ещё не
+  AOT/trimming-совместимо.
+- Нет Python-совместимого профиля канонического JSON (см. выше).
+
+## Тесты
+
+```bash
+dotnet test
+```
+
+Покрыты: идемпотентность и версии `Context`, атомарность патчей, optimistic
+concurrency, provenance/`Why`/`Sources`, детерминизм хешей и культур,
+жизненный цикл портов, предикаты/`Many`/`Optional`, приоритеты, no-op без
+коммита, бюджеты (runs/iterations/time), изоляция ошибок, snapshot isolation,
+реальный параллелизм и отмена соседей, `Effects`, HITL-возобновление, стадии
+с `reopen` и wake-режимами, типизированный доступ по `Port`,
+`TimeProvider`, явная регистрация типов, канонический JSON, статические
+контракты, трассы/`ITraceStore`, JSON- и файловая персистентность, сессии
+(InMemory/File/SQLite), `Context.At`, replay-верификация, снимок публичного
+API и паритет демо.
+
+Публичный API зафиксирован тестом `PublicApiTests` и файлом
+`tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта
+обновляет снимок командой:
+
+```bash
+UPDATE_PUBLIC_API=1 dotnet test
+```
