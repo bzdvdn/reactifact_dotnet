@@ -74,7 +74,11 @@ public static class SupportServer
                 var candidate = Path.Combine(directory.FullName, "appsettings.json");
                 if (File.Exists(candidate))
                 {
-                    builder.Configuration.AddJsonFile(candidate, optional: true, reloadOnChange: false);
+                    builder.Configuration.AddJsonFile(
+                        new PhysicalFileProvider(directory.FullName),
+                        "appsettings.json",
+                        optional: true,
+                        reloadOnChange: false);
                     return;
                 }
                 directory = directory.Parent;
