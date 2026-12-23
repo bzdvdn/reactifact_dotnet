@@ -1084,13 +1084,32 @@ function renderTimeline(spans){
   const legend='<div class="tl-legend"><span><i class="sw-span"></i>span</span><span><i class="sw-step"></i>step</span><span><i class="sw-llm"></i>llm</span><span><i class="sw-tool"></i>tool</span><span><i class="sw-rag"></i>rag</span><span><i class="sw-embedding"></i>embedding</span><span><i class="sw-index"></i>index</span></div>';
   el.innerHTML='<div class="timeline">'+legend+'<div class="tl-axis">'+ticks+'</div>'+items.map(e=>tlRow(e,total)).join('')+'</div>';
 }
+function shortTypeName(type){const s=String(type||'');const i=s.lastIndexOf('.');return i>=0?s.slice(i+1):s;}
+function consumeView(contract,list){
+  const fullByShort={};
+  const actual=[];
+  for(const s of list){
+    for(const r of (s.reads||[])){
+      if(r.data_type){fullByShort[shortTypeName(r.data_type)]=r.data_type;if(!actual.includes(r.data_type))actual.push(r.data_type);}
+    }
+  }
+  for(const s of list){
+    if(s.event_artifact_type){
+      const full=fullByShort[shortTypeName(s.event_artifact_type)]||s.event_artifact_type;
+      if(!actual.includes(full))actual.push(full);
+    }
+  }
+  const declared=(contract.consumes||[]).filter(t=>!fullByShort[shortTypeName(t)]);
+  return {consumes:uniq([...declared,...actual]),actual};
+}
 function agentHtml(agent,list){
   const contract=contractOf(agent,list);AGENT_CONTRACTS[agent]=contract;
-  const actualConsumes=uniq(list.flatMap(s=>[s.event_artifact_type,...(s.reads||[]).map(r=>r.data_type)]));
+  const consumeInfo=consumeView(contract,list);
+  const actualConsumes=consumeInfo.actual;
   const actualProduces=uniq(list.flatMap(s=>(s.produces||[]).map(p=>p.name)));
   const actualOutputs=uniq(list.flatMap(s=>writeTypes(s)));
   const actualTools=uniq(list.flatMap(s=>(s.tools||[]).map(t=>t.tool)));
-  const consumes=uniq([...(contract.consumes||[]),...actualConsumes]);
+  const consumes=consumeInfo.consumes;
   const produces=uniq([...(contract.produces||[]),...actualProduces]);
   const consumeChips=limitedChips('consume',consumes,actualConsumes,3);
   const produceChips=limitedChips('produce',produces,actualProduces,3);
@@ -1365,7 +1384,8 @@ function contractSection(label,declared,actual){
 }
 function contractCardHtml(agent,list){
   const contract=contractOf(agent,list);
-  const actualConsumes=uniq(list.flatMap(s=>[s.event_artifact_type,...(s.reads||[]).map(r=>r.data_type)]));
+  const consumeInfo=consumeView(contract,list);
+  const actualConsumes=consumeInfo.actual;
   const actualSteps=uniq(list.flatMap(s=>(s.produces||[]).map(p=>p.name)));
   const actualTools=uniq(list.flatMap(s=>(s.tools||[]).map(t=>t.tool)));
   const writes=uniq(list.flatMap(s=>(s.writes||[]).map(w=>w.data_type)));
@@ -1388,7 +1408,7 @@ function contractCardHtml(agent,list){
     :'';
   return '<div class="contract-card"><div class="contract-card-head"><h3>'+escapeHtml(agent)+'</h3>'+
     '<span class="badge">priority '+(Number(contract.priority)||0)+'</span></div>'+
-    contractSection('on',contract.consumes,actualConsumes)+
+    contractSection('on',consumeInfo.consumes,actualConsumes)+
     contractSection('steps',contract.produces,actualSteps)+
     contractSection('tools',contract.tools,actualTools)+
     '<div class="contract-section"><span class="cf-label">steps that ran</span>'+stepRows+'</div>'+
