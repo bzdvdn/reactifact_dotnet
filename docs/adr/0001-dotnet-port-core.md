@@ -613,10 +613,15 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `/contracts/mermaid`. UI работает через JSON `POST /chat` и
   `GET /chat/history/{sid}` (без SSE-контракта `/api/chat/stream`, как в
   Python-версии).
-- **Границы.** Порт покрывает domain-flow, CLI и веб-чат support-примера; полный
-  набор Python-примеров (`devops` web/tools, `repair`, `knowledge`,
-  `knowledge_formats`, `forklab`, `workspaces`, ...) и общий SSE-контракт
-  чата остаются в дорожной карте.
+- **DevOps web-чат.** `examples/Reactifact.DevOps` получил `DevOpsServer`/
+  `DevOpsChat` и `web/index.html`: тот же `devops-assistant` flow монтируется
+  в `MapReactifactChat`, а `ChatReply.Data` отдаёт `domain`/`summary`/`evidence`
+  и историю сообщений. Все ассеты примеров выводятся в отдельные подпапки
+  (`support-web/`, `devops-web/`), чтобы не конфликтовать в output тестов.
+- **Границы.** Порт покрывает domain-flow, CLI и веб-чаты support и базового
+  devops; полный набор Python-примеров (`repair`, `knowledge`,
+  `knowledge_formats`, `forklab`, `workspaces`, ...), расширение devops до
+  LLM-tools/clarify-HITL и общий SSE-контракт чата остаются в дорожной карте.
 
 ## Альтернативы
 

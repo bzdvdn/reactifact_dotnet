@@ -13,9 +13,10 @@
 > approval-политикой, per-run `ResourcesFactory`, tool-call и LLM-спанами,
 > trace/contracts UI, session-чатом, собственным AI-слоем
 > (`ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` с HITL-паузой через
-> `PendingQuestion` и resume в чате), `ScenarioLab`, eval, CLI, примером
-> `Reactifact.DevOps` и веб-чатом `Reactifact.Support`. Демо из Python-версии
-> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> `PendingQuestion` и resume в чате), `ScenarioLab`, eval, CLI, примерами
+> `Reactifact.DevOps` (CLI + web-чат) и `Reactifact.Support` (CLI + web-чат).
+> Демо из Python-версии воспроизведено полностью. См.
+> [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -106,7 +107,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`, `GET /ui` (встроенный дашборд traces/contracts, без CDN); `MapReactifactChat(...)` → `POST /chat` (`ChatReply` + опциональный `Data` из `DataFactory`), `GET /chat/history/{sessionId}` через `ISessionStore` + `PendingAnswerFactory`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`) |
-| Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()` |
+| Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, `/ui`, `/contracts/mermaid`) |
 | Пример `Reactifact.Support` | порт Python support: `Question → lookup-order (@tool fetch_order) + retrieve-policy → Join → decide → reply / approval → finalize`, менеджерский approval через `PendingQuestion`, опциональный LLM только перефразирует проверенные факты, CLI-демо и веб-чат UI + traces UI |
 | CLI (`Reactifact.Cli`) | dotnet-tool `reactifact`: `run` (загрузка `Application`/`CompiledFlow`/`Flow` из сборки по `--assembly`/`--type`/`--member`, сид из `--seed`/`--seed-file`/stdin/`--context`, бюджет, `--json`, `--trace`), `contracts` (wiring JSON/`--mermaid`/`--describe`), `traces` (SQLite store: список/`--latest`/`--id`), `version`, `help` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
@@ -972,13 +973,22 @@ flow.Output(final);
   пробуждения по answer-артефакту. Состояние цикла сериализуется в notes,
   поэтому пауза переживает snapshot/SQLite-сессию.
 
-### Пример веб-чата: `Reactifact.Support`
+### Примеры веб-чатов: `Reactifact.Support` и `Reactifact.DevOps`
 
 ```bash
 dotnet run --project examples/Reactifact.Support                 # CLI: 5 сценариев + approval
 dotnet run --project examples/Reactifact.Support -- web         # http://127.0.0.1:5080
 dotnet run --project examples/Reactifact.Support -- web --url=http://127.0.0.1:5099
+dotnet run --project examples/Reactifact.DevOps -- web          # http://127.0.0.1:5081
+dotnet run --project examples/Reactifact.DevOps -- web --url=http://127.0.0.1:5098
 ```
+
+- **DevOps web-чат.** `DevOpsServer.BuildWebApplication(...)` монтирует тот же
+  `devops-assistant` flow (route → k8s/gitlab/ansible specialist → AnyOf →
+  reply), `MapReactifactChat`, `/ui`, `/traces`, `/contracts/mermaid` и
+  `/health`; UI (`devops-web/index.html`) показывает домен, summary, evidence и
+  ссылку на traces. В отличие от Python-версии, это детерминированный
+  routing-демо без LLM-tools и clarify-HITL — они остаются в roadmap.
 
 - **Домен.** `Question → lookup-order (@tool fetch_order через `LLMToolCatalog`) +
   retrieve-policy → Join(order, policy) → decide (детерминированная арифметика
@@ -1079,14 +1089,14 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     206 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     207 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
                             ToolLoop/HITL/AddToolAgent+чат, свои tools/catalog/
                             tracing, OpenAI/Anthropic/Gemini/Ollama (mock HTTP),
-                            support-пример + веб-чат, outbox retry/typed payload,
-                            сценарии/golden,
+                            support/devops-примеры + веб-чаты, outbox retry/typed
+                            payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
@@ -1099,11 +1109,11 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 ## Дорожная карта
 
 1. **Остальные примеры и адаптеры**: перенести оставшиеся Python-примеры
-   (`devops` web/tools, `repair`, `knowledge`, `knowledge_formats`, `forklab`,
-   `workspaces`, `support`-варианты, `crew`, `code_review`, `fintech_audit`,
-   `medic_lab`, `outbox`, `sandbox`, `masking`, `tour`, `repo_agent`,
-   `starter_app`), добавить MCP-сервер/клиент, OpenAPI-описание и общий
-   `/api/chat/stream` SSE-контракт для веб-чатов.
+   (`repair`, `knowledge`, `knowledge_formats`, `forklab`, `workspaces`,
+   `crew`, `code_review`, `fintech_audit`, `medic_lab`, `outbox`, `sandbox`,
+   `masking`, `tour`, `repo_agent`, `starter_app`), расширить `devops`
+   web-чат до LLM-tools/clarify-HITL как в Python, добавить MCP-сервер/клиент,
+   OpenAPI-описание и общий `/api/chat/stream` SSE-контракт для веб-чатов.
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
 3. **AI-слой и адаптеры**: MCP-сервер/клиент и перенос MCP-утилит,
