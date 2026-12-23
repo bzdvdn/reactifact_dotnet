@@ -71,6 +71,32 @@ public class PostgresStoreTests
                 reopenedTraces.List().Select(trace => trace.Id).ToArray());
             Assert.Equal("answer", Assert.Single(reopenedTraces.Latest()!.Spans).Node);
             Assert.Equal(second.Hash, reopenedTraces.Latest()!.Hash);
+            var checkpoints = new PostgresCheckpointStore(dsn, schema);
+            Assert.Null(checkpoints.Load());
+            checkpoints.Save(context);
+            Assert.Equal(ContextHashing.ContextHash(context), ContextHashing.ContextHash(checkpoints.Load()!));
+            Assert.True(checkpoints.Delete());
+            Assert.Null(checkpoints.Load());
+            Assert.False(checkpoints.Delete());
+
+            Assert.Equal(2, reopenedTraces.TagRuns([first.Trace.Id, second.Trace.Id], "review", note: "look"));
+            var tags = reopenedTraces.ListTags();
+            Assert.Equal("review", Assert.Single(tags).Name);
+            Assert.Equal(2, tags[0].Count);
+            var annotations = reopenedTraces.Annotations(first.Trace.Id);
+            Assert.Equal("look", Assert.Single(annotations).Note);
+            reopenedTraces.SetTagColor("review", "#ff0000");
+            Assert.Equal("#ff0000", reopenedTraces.ListTags()[0].Color);
+            reopenedTraces.RenameTag("review", "checked");
+            Assert.Equal("checked", Assert.Single(reopenedTraces.Annotations(first.Trace.Id)).Tag);
+            Assert.Equal(1, reopenedTraces.UntagRuns([first.Trace.Id], "checked"));
+            reopenedTraces.DeleteTag("checked");
+            Assert.Empty(reopenedTraces.ListTags());
+
+            var retained = new PostgresTraceStore(dsn, schema, maxTraces: 1);
+            retained.Save(second.Trace!);
+            Assert.Single(retained.List());
+
             reopenedTraces.Clear();
             Assert.Null(reopenedTraces.Latest());
             Assert.Empty(reopenedTraces.List());

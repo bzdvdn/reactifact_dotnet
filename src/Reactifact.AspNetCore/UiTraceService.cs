@@ -9,6 +9,7 @@ namespace Reactifact.AspNetCore;
 internal sealed class UiTraceService
 {
     private readonly ITraceStore _store;
+    private readonly ITraceReviewStore? _review;
     private readonly IReadOnlyList<TraceColumn> _columns;
     private readonly object _gate = new();
     private readonly Dictionary<string, string> _tagColors = new(StringComparer.Ordinal);
@@ -19,6 +20,7 @@ internal sealed class UiTraceService
     public UiTraceService(ITraceStore store, IReadOnlyList<TraceColumn>? columns = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _review = store as ITraceReviewStore;
         _columns = columns ?? [];
     }
 
@@ -46,6 +48,17 @@ internal sealed class UiTraceService
 
     public IReadOnlyList<Dictionary<string, object?>> Annotations(string traceId)
     {
+        if (_review is not null)
+        {
+            return _review.Annotations(traceId).Select(item => new Dictionary<string, object?>
+            {
+                ["tag"] = item.Tag,
+                ["note"] = item.Note,
+                ["color"] = item.Color,
+                ["created_at"] = item.CreatedAt,
+                ["updated_at"] = item.UpdatedAt,
+            }).ToArray();
+        }
         lock (_gate)
         {
             return _annotations.TryGetValue(traceId, out var list)
@@ -121,6 +134,21 @@ internal sealed class UiTraceService
 
     public object ListTags()
     {
+        if (_review is not null)
+        {
+            var reviewed = _review.ListTags().Select(item => new Dictionary<string, object?>
+            {
+                ["name"] = item.Name,
+                ["color"] = item.Color,
+                ["count"] = item.Count,
+                ["created_at"] = item.CreatedAt,
+            }).ToArray();
+            return new Dictionary<string, object?>
+            {
+                ["items"] = reviewed,
+                ["total"] = reviewed.Length,
+            };
+        }
         var items = TagVocabulary();
         return new Dictionary<string, object?>
         {
@@ -161,6 +189,10 @@ internal sealed class UiTraceService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         var traceIds = ids.Where(id => Find(id) is not null).Distinct(StringComparer.Ordinal).ToArray();
+        if (_review is not null)
+        {
+            return _review.TagRuns(traceIds, tag, note, color);
+        }
         lock (_gate)
         {
             if (!string.IsNullOrWhiteSpace(color) || !_tagColors.ContainsKey(tag))
@@ -203,6 +235,10 @@ internal sealed class UiTraceService
     public int UntagRuns(IEnumerable<string> ids, string tag)
     {
         var traceIds = ids.Distinct(StringComparer.Ordinal).ToArray();
+        if (_review is not null)
+        {
+            return _review.UntagRuns(traceIds, tag);
+        }
         lock (_gate)
         {
             var removed = 0;
@@ -221,6 +257,11 @@ internal sealed class UiTraceService
     public bool SetTagColor(string name, string color)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (_review is not null)
+        {
+            _review.SetTagColor(name, color);
+            return true;
+        }
         lock (_gate)
         {
             _tagColors[name] = color;
@@ -240,6 +281,11 @@ internal sealed class UiTraceService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(oldName);
         ArgumentException.ThrowIfNullOrWhiteSpace(newName);
+        if (_review is not null)
+        {
+            _review.RenameTag(oldName, newName, color);
+            return true;
+        }
         lock (_gate)
         {
             if (_tagColors.TryGetValue(oldName, out var oldColor) || color is not null)
@@ -266,6 +312,11 @@ internal sealed class UiTraceService
 
     public bool DeleteTag(string name)
     {
+        if (_review is not null)
+        {
+            _review.DeleteTag(name);
+            return true;
+        }
         lock (_gate)
         {
             _tagColors.Remove(name);
