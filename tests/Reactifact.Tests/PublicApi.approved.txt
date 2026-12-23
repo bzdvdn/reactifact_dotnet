@@ -315,7 +315,7 @@ type Reactifact.Commit : System.Object | System.IEquatable<Reactifact.Commit>
   prop System.Int32 Version { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> Writes { get; set; }
   method Reactifact.Commit <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.37.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
+  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.38.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
   method System.Boolean Equals(Reactifact.Commit)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -982,7 +982,7 @@ type Reactifact.NodeWiring : System.Object | System.IEquatable<Reactifact.NodeWi
   prop System.String Scope { get; set; }
   prop System.String Stage { get; set; }
   method Reactifact.NodeWiring <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.37.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
+  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.38.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
   method System.Boolean Equals(Reactifact.NodeWiring)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -1492,6 +1492,39 @@ type Reactifact.ToolCallSpan : System.Object | System.IEquatable<Reactifact.Tool
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.ToolCallSpan, Reactifact.ToolCallSpan)
   method static System.Boolean op_Inequality(Reactifact.ToolCallSpan, Reactifact.ToolCallSpan)
+type Reactifact.TraceColumn : System.Object
+  ctor ()
+  prop System.String Agent { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Agents { get; set; }
+  prop System.String Default { get; set; }
+  prop Reactifact.TraceColumnDirection Direction { get; set; }
+  prop System.Boolean EventArtifact { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> ExcludeAgents { get; set; }
+  prop System.String Field { get; set; }
+  prop Reactifact.TraceColumnFollow Follow { get; set; }
+  prop System.Int32 Index { get; set; }
+  prop System.String Label { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> OpTypes { get; set; }
+  prop Reactifact.TraceColumnScope Scope { get; set; }
+  prop Reactifact.TraceColumnSource Source { get; set; }
+  prop System.String Type { get; set; }
+type Reactifact.TraceColumnDirection : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Any
+  enum-value Read
+  enum-value Write
+type Reactifact.TraceColumnFollow : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value None
+  enum-value ResumedQuestion
+  enum-value AnsweredQuestion
+type Reactifact.TraceColumnScope : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Run
+  enum-value Session
+  enum-value RelatedRun
+type Reactifact.TraceColumnSource : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Artifact
+  enum-value Timeline
+type Reactifact.TraceColumns : System.Object
+  method static System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn> Chat()
 type Reactifact.TraceEvent : System.Object | System.IEquatable<Reactifact.TraceEvent>
   ctor (Reactifact.EventType, System.String, System.String)
   prop System.String ArtifactId { get; set; }
@@ -1593,7 +1626,7 @@ type Reactifact.WiringReport : System.Object | System.IEquatable<Reactifact.Wiri
   prop System.Collections.Generic.IReadOnlyList<Reactifact.OutputWiring> Outputs { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.StageWiring> Stages { get; set; }
   method Reactifact.WiringReport <Clone>$()
-  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.37.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.37.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.37.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.37.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.37.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.38.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.38.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.38.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.38.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.38.0.0, Culture=neutral, PublicKeyToken=null]]&)
   method System.Boolean Equals(Reactifact.WiringReport)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
