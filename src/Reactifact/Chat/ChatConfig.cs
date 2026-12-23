@@ -22,6 +22,9 @@ public sealed class ChatConfig
     /// <summary>Optional projection of a persisted session context returned by history/runs endpoints.</summary>
     public Func<IReadOnlyContext, object?>? HistoryFactory { get; init; }
 
+    /// <summary>Optional bounded conversation-memory policy applied after each turn.</summary>
+    public ChatMemory? Memory { get; init; }
+
     /// <summary>Reply used when a turn fails before producing a terminal result.</summary>
     public string FallbackReply { get; init; } = "No reply assembled.";
 }

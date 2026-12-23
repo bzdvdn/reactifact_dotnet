@@ -127,3 +127,151 @@ public class ChatEngineTests
         Assert.Contains("kaboom", data["error"]!.ToString());
     }
 }
+
+public class ChatMemoryAndTranscriptTests
+{
+    private sealed record Prompt(string Text);
+    private sealed record Answer(string Text);
+
+    private static Flow BuildEchoFlow()
+    {
+        var flow = new Flow("chat-memory");
+        var prompt = flow.Input<Prompt>();
+        var answer = flow.Node<Answer>(
+            "answer",
+            ctx => new Answer(ctx.Value<Prompt>(prompt).Text.ToUpperInvariant()),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        return flow;
+    }
+
+    [Fact]
+    public async Task Chat_Memory_Prunes_Old_Message_Artifacts_And_Keeps_Window()
+    {
+        var store = new InMemorySessionStore();
+        var chat = new Chat(BuildEchoFlow().BuildApplication(), new ChatConfig
+        {
+            Store = store,
+            SeedFactory = (message, _) => new Prompt(message),
+            ReplyFactory = result => result.Latest<Answer>()?.Data.Text ?? "",
+            Memory = new ChatMemory
+            {
+                MessageTypes = [typeof(Prompt), typeof(Answer)],
+                Keep = 2,
+            },
+        });
+
+        await chat.InvokeAsync("first", "mem-1");
+        await chat.InvokeAsync("second", "mem-1");
+
+        var context = store.Load("mem-1")!;
+        Assert.Equal("second", Assert.Single(context.List<Prompt>()).Data.Text);
+        Assert.Equal("SECOND", Assert.Single(context.List<Answer>()).Data.Text);
+        var history = Assert.IsType<Dictionary<string, object?>>(await chat.HistoryAsync("mem-1"));
+        var messages = Assert.IsAssignableFrom<IReadOnlyList<Dictionary<string, object?>>>(history["messages"]);
+        Assert.Equal(2, messages.Count);
+        Assert.Equal("second", messages[0]["text"]);
+        Assert.Equal("SECOND", messages[1]["text"]);
+    }
+
+    [Fact]
+    public async Task Chat_Memory_Rolls_Pruned_Messages_Into_Digest_And_Passes_Previous_Digest()
+    {
+        var store = new InMemorySessionStore();
+        var calls = new List<(string Previous, int Stale, string[] Texts)>();
+        var chat = new Chat(BuildEchoFlow().BuildApplication(), new ChatConfig
+        {
+            Store = store,
+            SeedFactory = (message, _) => new Prompt(message),
+            ReplyFactory = result => result.Latest<Answer>()?.Data.Text ?? "",
+            Memory = new ChatMemory
+            {
+                MessageTypes = [typeof(Prompt), typeof(Answer)],
+                Keep = 2,
+                DigestId = "conversation-digest",
+                Summarize = (_, previous, stale, _) =>
+                {
+                    calls.Add((previous, stale.Count, stale.Select(a => a.Data.ToString() ?? "").ToArray()));
+                    return ValueTask.FromResult<string?>(previous.Length == 0 ? "first digest" : previous + "+more");
+                },
+            },
+        });
+
+        await chat.InvokeAsync("one", "mem-2");
+        await chat.InvokeAsync("two", "mem-2");
+        var afterTwo = store.Load("mem-2")!;
+        Assert.Equal("first digest", afterTwo.Require<ChatDigest>("conversation-digest").Data.Text);
+        Assert.Null(afterTwo.Get<Prompt>("first"));
+        Assert.NotNull(afterTwo.Latest<Prompt>());
+
+        await chat.InvokeAsync("three", "mem-2");
+
+        var afterThree = store.Load("mem-2")!;
+        Assert.Equal("first digest+more", afterThree.Require<ChatDigest>("conversation-digest").Data.Text);
+        Assert.Equal(2, calls.Count);
+        Assert.Equal("", calls[0].Previous);
+        Assert.Equal(2, calls[0].Stale);
+        Assert.Equal("first digest", calls[1].Previous);
+        Assert.Equal(2, calls[1].Stale);
+        Assert.Equal("three", Assert.Single(afterThree.List<Prompt>()).Data.Text);
+    }
+
+    [Fact]
+    public async Task Chat_Memory_Validates_Configuration()
+    {
+        var app = BuildEchoFlow().BuildApplication();
+        Assert.Throws<InvalidOperationException>(() => new Chat(app, new ChatConfig
+        {
+            SeedFactory = (message, _) => new Prompt(message),
+            Memory = new ChatMemory(),
+        }));
+        Assert.Throws<InvalidOperationException>(() => new Chat(app, new ChatConfig
+        {
+            SeedFactory = (message, _) => new Prompt(message),
+            Memory = new ChatMemory { Keep = 2 },
+        }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Chat(app, new ChatConfig
+        {
+            SeedFactory = (message, _) => new Prompt(message),
+            Memory = new ChatMemory { Keep = -1, MessageTypes = [typeof(Prompt)] },
+        }));
+    }
+
+    [Fact]
+    public async Task ChatTranscript_Reconstructs_User_Assistant_And_Pending_Question()
+    {
+        var flow = new Flow("chat-transcript");
+        var prompt = flow.Input<Prompt>();
+        var ask = flow.Node<Answer>(
+            "ask",
+            ctx => NodeOutput.Human<Answer>("Approve?", QuestionKind.Approval),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(ask);
+        var store = new InMemorySessionStore();
+        var chat = new Chat(flow.BuildApplication(), new ChatConfig
+        {
+            Store = store,
+            SeedFactory = (message, _) => new Prompt(message),
+        });
+        var result = await chat.InvokeAsync("question", "transcript-1");
+        Assert.True(result.Waiting);
+
+        var transcript = ChatTranscript.FromContext(store.Load("transcript-1")!, typeof(Prompt));
+
+        Assert.True(transcript.Waiting);
+        Assert.Equal("Approve?", transcript.PendingQuestion);
+        Assert.Equal(2, transcript.Messages.Count);
+        Assert.Equal("user", transcript.Messages[0].Role);
+        Assert.Equal("question", transcript.Messages[0].Text);
+        Assert.Equal("assistant", transcript.Messages[1].Role);
+        Assert.True(transcript.Messages[1].Waiting);
+        Assert.Equal("Approve?", transcript.Messages[1].Text);
+        Assert.NotNull(transcript.Messages[1].QuestionId);
+        var state = transcript.ToState();
+        Assert.Equal(true, state["waiting"]);
+        Assert.Equal("Approve?", state["pendingQuestion"]);
+        var messages = Assert.IsAssignableFrom<IReadOnlyList<Dictionary<string, object?>>>(state["messages"]);
+        Assert.Equal(2, messages.Count);
+        Assert.Equal(true, messages[1]["waiting"]);
+    }
+}

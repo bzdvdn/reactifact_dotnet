@@ -25,6 +25,7 @@ public sealed class Chat
     {
         _application = application ?? throw new ArgumentNullException(nameof(application));
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _options.Memory?.Validate();
     }
 
     /// <summary>The wrapped application.</summary>
@@ -207,6 +208,10 @@ public sealed class Chat
             var result = await _application
                 .RunAsync(context, budget: null, progress: progress, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
+            if (_options.Memory is { } memory)
+            {
+                await ApplyMemoryAsync(context, memory, cancellationToken).ConfigureAwait(false);
+            }
             _options.Store.Save(sessionId, context);
             var waiting = context.LatestPendingQuestion();
             var turn = new ChatTurnResult(
@@ -289,23 +294,49 @@ public sealed class Chat
         };
     }
 
+    private async Task ApplyMemoryAsync(Context context, ChatMemory memory, CancellationToken cancellationToken)
+    {
+        if (memory.MessageTypes.Count == 0)
+        {
+            return;
+        }
+        var messageArtifacts = context.ListAll()
+            .Where(artifact => memory.MessageTypes.Any(type => type.IsAssignableFrom(artifact.DataType)))
+            .ToList();
+        if (memory.Keep is not { } keep || messageArtifacts.Count <= keep)
+        {
+            return;
+        }
+        var stale = messageArtifacts.Take(messageArtifacts.Count - keep).ToArray();
+        string? digestText = null;
+        if (memory.Summarize is not null)
+        {
+            var previous = context.Get(memory.DigestId);
+            var previousText = previous is not null && ChatTranscript.TryGetText(previous.Data, out var text) ? text : "";
+            digestText = await memory.Summarize(
+                _application.Resources, previousText, stale, cancellationToken).ConfigureAwait(false);
+        }
+        var patch = new Patch { Author = "chat-memory" };
+        if (memory.Summarize is not null)
+        {
+            var summary = digestText ?? "";
+            patch.Operations.Add(new CreateOperation(
+                memory.DigestId,
+                memory.BuildSummary?.Invoke(summary) ?? new ChatDigest(summary)));
+        }
+        foreach (var artifact in stale)
+        {
+            patch.Operations.Add(new DeleteOperation(artifact.Id));
+        }
+        context.ApplyPatch(patch);
+    }
+
     private object BuildDefaultHistory(string sessionId, Context context)
     {
         var inputTypes = _application.Pipeline.InputTypes;
         var seedType = inputTypes.Count == 1 ? inputTypes[0] : null;
-        var messages = new List<Dictionary<string, object?>>();
-        foreach (var artifact in context.ListAll())
-        {
-            var isUser = seedType is not null && artifact.DataType == seedType;
-            messages.Add(new Dictionary<string, object?>
-            {
-                ["role"] = isUser ? "user" : "assistant",
-                ["text"] = TextOf(artifact.Data),
-                ["type"] = artifact.DataType.Name,
-                ["id"] = artifact.Id,
-            });
-        }
-        var pending = context.LatestPendingQuestion();
+        var transcript = ChatTranscript.FromContext(context, seedType);
+        var state = transcript.ToState();
         var artifacts = context.ListAll().Select(artifact => new Dictionary<string, object?>
         {
             ["id"] = artifact.Id,
@@ -314,29 +345,10 @@ public sealed class Chat
             ["sha256"] = artifact.ContentHash,
             ["data"] = artifact.Data,
         }).ToArray();
-        return new Dictionary<string, object?>
-        {
-            ["sessionId"] = sessionId,
-            ["messages"] = messages,
-            ["waiting"] = pending is not null,
-            ["pendingQuestion"] = pending?.Data.Question,
-            ["artifacts"] = artifacts,
-            ["hash"] = ContextHashing.ContextHash(context),
-        };
-    }
-
-    private static string TextOf(object? data)
-    {
-        if (data is null)
-        {
-            return "";
-        }
-        if (data is string text)
-        {
-            return text;
-        }
-        var property = data.GetType().GetProperty("Text");
-        return property?.GetValue(data)?.ToString() ?? data.ToString() ?? "";
+        state["sessionId"] = sessionId;
+        state["artifacts"] = artifacts;
+        state["hash"] = ContextHashing.ContextHash(context);
+        return state;
     }
 
     private static string KindName(ProgressKind kind) => kind switch
