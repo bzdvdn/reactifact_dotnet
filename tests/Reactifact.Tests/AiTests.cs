@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Reactifact;
@@ -168,6 +169,133 @@ public class AiTests
         await Assert.ThrowsAsync<MissingResourceException>(() =>
             missing.Single().Function.InvokeAsync(new AIFunctionArguments(
                 new Dictionary<string, object?> { ["label"] = "hits" })).AsTask());
+    }
+
+    private sealed class OpsTools
+    {
+        public int Restarts { get; private set; }
+
+        [Tool(Name = "kubectl_get", Description = "Get pods in a namespace.", Group = "k8s", Tags = ["read-only"])]
+        public string Get([System.ComponentModel.Description("Namespace.")] string namespaceName) =>
+            "pods:" + namespaceName;
+
+        [Tool(
+            Name = "kubectl_restart",
+            Description = "Restart a deployment.",
+            Group = "k8s-mutating",
+            Tags = ["mutating"],
+            Destructive = true,
+            RequiresApproval = true)]
+        public string Restart([System.ComponentModel.Description("Deployment.")] string deployment)
+        {
+            Restarts++;
+            return "restarted:" + deployment;
+        }
+    }
+
+    [Fact]
+    public async Task ToolCatalog_Searches_Filters_And_Invokes_Tools()
+    {
+        var catalog = ToolCatalog.FromObject(new OpsTools());
+
+        Assert.Equal(["k8s", "k8s-mutating"], catalog.Groups.ToArray());
+        Assert.Equal(2, catalog.Tools.Count);
+        Assert.NotNull(catalog.Find("kubectl_get"));
+        Assert.Null(catalog.Find("missing"));
+        Assert.Equal("kubectl_get", Assert.Single(catalog.Search("pods")).Name);
+        Assert.Equal("kubectl_restart", Assert.Single(catalog.Search(tag: "mutating")).Name);
+        Assert.Equal("kubectl_restart", Assert.Single(catalog.Search(group: "k8s-mutating")).Name);
+        Assert.Equal("kubectl_get", Assert.Single(catalog.Search(query: "get", includeDestructive: false)).Name);
+        Assert.DoesNotContain(catalog.Search(includeDestructive: false), tool => tool.Destructive);
+        Assert.Equal(["kubectl_get"], catalog.ToAITools(["kubectl_get"]).Select(tool => tool.Name).ToArray());
+
+        var result = await catalog.InvokeAsync(
+            "kubectl_get",
+            new Dictionary<string, object?> { ["namespaceName"] = "prod" });
+
+        Assert.Equal("pods:prod", result?.ToString());
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => catalog.InvokeAsync("missing"));
+    }
+
+    [Fact]
+    public async Task ToolCatalog_Enforces_Approval_Policy_For_Destructive_Tools()
+    {
+        var deniedOps = new OpsTools();
+        var decisions = new List<string>();
+        var deny = new DelegateToolApprovalPolicy((tool, _) =>
+        {
+            decisions.Add(tool.Name);
+            return false;
+        });
+        var deniedCatalog = new ToolCatalog(AgentTools.FromObject(deniedOps), deny);
+
+        await Assert.ThrowsAsync<ToolApprovalDeniedException>(() =>
+            deniedCatalog.InvokeAsync("kubectl_restart", new Dictionary<string, object?> { ["deployment"] = "api" }));
+        Assert.Equal(0, deniedOps.Restarts);
+        Assert.Equal(["kubectl_restart"], decisions.ToArray());
+
+        // Non-destructive tools are not passed through the policy.
+        await deniedCatalog.InvokeAsync("kubectl_get", new Dictionary<string, object?> { ["namespaceName"] = "prod" });
+        Assert.Single(decisions);
+
+        var allowedOps = new OpsTools();
+        var approvals = 0;
+        var approve = new DelegateToolApprovalPolicy((_, _) =>
+        {
+            approvals++;
+            return true;
+        });
+        var allowedCatalog = new ToolCatalog(AgentTools.FromObject(allowedOps), approve);
+        var result = await allowedCatalog.InvokeAsync(
+            "kubectl_restart",
+            new Dictionary<string, object?> { ["deployment"] = "api" });
+        Assert.Equal("restarted:api", result?.ToString());
+        Assert.Equal(1, allowedOps.Restarts);
+        Assert.Equal(1, approvals);
+    }
+
+    [Fact]
+    public void WithTools_With_Approval_Installs_Function_Invoker()
+    {
+        var wrapped = new FakeChatClient().WithTools(
+            new DelegateToolApprovalPolicy((_, _) => false),
+            AgentTools.FromObject(new OpsTools()));
+
+        var invoking = Assert.IsType<FunctionInvokingChatClient>(wrapped);
+        Assert.NotNull(invoking.FunctionInvoker);
+    }
+
+    [Fact]
+    public async Task Tool_Invocation_Emits_Reactifact_Tool_Activity()
+    {
+        var activities = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == ReactifactTelemetry.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                lock (activities)
+                {
+                    activities.Add(activity);
+                }
+            },
+        };
+        ActivitySource.AddActivityListener(listener);
+        var catalog = ToolCatalog.FromObject(new OpsTools());
+
+        await catalog.InvokeAsync("kubectl_get", new Dictionary<string, object?> { ["namespaceName"] = "prod" });
+
+        Activity toolActivity;
+        lock (activities)
+        {
+            toolActivity = Assert.Single(activities, activity => activity.OperationName == "reactifact.tool");
+        }
+        Assert.Equal("kubectl_get", toolActivity.GetTagItem("reactifact.tool.name"));
+        Assert.Equal("k8s", toolActivity.GetTagItem("reactifact.tool.group"));
+        Assert.Equal(false, toolActivity.GetTagItem("reactifact.tool.destructive"));
+        Assert.Equal(false, toolActivity.GetTagItem("reactifact.tool.requires_approval"));
+        Assert.Equal(true, toolActivity.GetTagItem("reactifact.tool.succeeded"));
     }
 
     [Fact]

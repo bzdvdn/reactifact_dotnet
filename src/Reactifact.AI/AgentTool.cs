@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.AI;
 
 namespace Reactifact.AI;
@@ -36,4 +37,34 @@ public sealed class AgentTool
 
     /// <summary>True when a human must approve a call before execution.</summary>
     public bool RequiresApproval { get; }
+
+    /// <summary>
+    /// Invokes the tool, emitting a <c>reactifact.tool</c> activity on
+    /// <see cref="ReactifactTelemetry.Source"/> with name, group and policy tags.
+    /// </summary>
+    public async ValueTask<object?> InvokeAsync(
+        AIFunctionArguments? arguments = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var activity = ReactifactTelemetry.Source.StartActivity("reactifact.tool");
+        activity?.SetTag("reactifact.tool.name", Name);
+        if (Group is not null)
+        {
+            activity?.SetTag("reactifact.tool.group", Group);
+        }
+        activity?.SetTag("reactifact.tool.destructive", Destructive);
+        activity?.SetTag("reactifact.tool.requires_approval", RequiresApproval);
+        try
+        {
+            var result = await Function.InvokeAsync(arguments, cancellationToken).ConfigureAwait(false);
+            activity?.SetTag("reactifact.tool.succeeded", true);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            activity?.SetTag("reactifact.tool.succeeded", false);
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            throw;
+        }
+    }
 }
