@@ -83,7 +83,7 @@ public sealed class Flow
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
-        Func<NodeContext, NodeOutput<TOut>> compute,
+        Func<NodeContext<TOut>, NodeOutput<TOut>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
@@ -91,10 +91,14 @@ public sealed class Flow
     {
         ArgumentNullException.ThrowIfNull(compute);
         return RegisterNode<TOut>(name, inputs, provenance, priority, null, scope,
-            ctx => Task.FromResult((NodeOutput)compute(ctx)));
+            ctx => Task.FromResult((NodeOutput)compute(new NodeContext<TOut>(ctx))));
     }
 
-    /// <summary>Registers an asynchronous node returning a typed output.</summary>
+    /// <summary>
+    /// Registers an asynchronous node. The lambda may return <typeparamref name="TOut"/>
+    /// directly, a typed <see cref="NodeOutput{T}"/>, or a generic <see cref="NodeOutput"/>
+    /// such as the result of <c>NodeContext&lt;TOut&gt;.Ask&lt;TAnswer&gt;</c>.
+    /// </summary>
     /// <param name="name">Unique node name inside the flow.</param>
     /// <param name="compute">Asynchronous node body receiving resolved inputs.</param>
     /// <param name="inputs">Input bindings from name to source port.</param>
@@ -103,7 +107,7 @@ public sealed class Flow
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
-        Func<NodeContext, Task<NodeOutput<TOut>>> compute,
+        Func<NodeContext<TOut>, Task<NodeOutput<TOut>>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
@@ -111,7 +115,7 @@ public sealed class Flow
     {
         ArgumentNullException.ThrowIfNull(compute);
         return RegisterNode<TOut>(name, inputs, provenance, priority, null, scope,
-            async ctx => (NodeOutput)await compute(ctx).ConfigureAwait(false));
+            async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false));
     }
 
     // ------------------------------------------------------------- stages

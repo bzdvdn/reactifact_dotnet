@@ -436,6 +436,83 @@ public class RuntimeTests
         Assert.Equal(0, context.Version);
     }
 
+    private sealed record MethodSeed(string Text);
+    private sealed record MethodAnswer(string Text);
+    private sealed record MethodOther(string Text);
+
+    private static NodeOutput<MethodAnswer> AskOrReplyStep(NodeContext<MethodAnswer> ctx)
+    {
+        var seed = ctx.Value<MethodSeed>("seed");
+        if (seed.Text == "ask")
+        {
+            ctx.Progress("Waiting for approval…", ProgressKind.Agent);
+            return ctx.Ask<MethodOther>("Approve?", QuestionKind.Approval);
+        }
+        ctx.Progress("Answering…");
+        return new MethodAnswer("ok:" + seed.Text);
+    }
+
+    [Fact]
+    public async Task Method_Group_NodeContext_Mixes_Ask_And_Typed_Return()
+    {
+        var flow = new Flow("method-group");
+        var seed = flow.Input<MethodSeed>();
+        var answer = flow.Node<MethodAnswer>("answer", AskOrReplyStep, Inputs.Of(("seed", seed)));
+        flow.Output(answer);
+        var app = flow.BuildApplication();
+
+        var answered = await app.RunAsync(new MethodSeed("go"));
+        Assert.Equal("ok:go", answered.Require<MethodAnswer>().Data.Text);
+
+        var asked = await app.RunAsync(new MethodSeed("ask"));
+        var pending = Assert.Single(asked.Context.PendingQuestions());
+        Assert.Equal("Approve?", pending.Data.Question);
+        Assert.Equal(ArtifactTypes.IdOf<MethodOther>(), pending.Data.AnswerTypeId);
+        Assert.Null(asked.Latest<MethodAnswer>());
+    }
+
+    [Fact]
+    public async Task NodeContext_Outbox_And_Writes_Can_Combine_With_Reply()
+    {
+        var dispatched = new List<string>();
+        var dispatcher = new DelegateDispatcher(action => dispatched.Add(action.Data.IdempotencyKey));
+        var flow = new Flow("node-helpers");
+        var seed = flow.Input<MethodSeed>();
+        var answer = flow.Node<MethodAnswer>(
+            "answer",
+            ctx =>
+            {
+                var input = ctx.Get<MethodSeed>("seed");
+                ctx.Progress("Queueing effects…");
+                ctx.Outbox(new MethodOther("from-outbox"), "notify:go", id: "action:notify:go");
+                var created = ctx.Create(new MethodAnswer("extra"), "extra:go");
+                ctx.Link(created.Id, Relations.SupportedBy, input.Id);
+                return new MethodAnswer("done:" + input.Data.Text);
+            },
+            Inputs.Of(("seed", seed)));
+        flow.Output(answer);
+        var app = flow.BuildApplication(new RunConfig { Dispatcher = dispatcher, Traces = true });
+
+        var result = await app.RunAsync(new MethodSeed("go"));
+
+        Assert.Equal("done:go", result.Require<MethodAnswer>().Data.Text);
+        Assert.Equal(["notify:go"], dispatched);
+        var action = result.Context.Require<PendingAction>("action:notify:go");
+        Assert.Equal(ActionStatus.Dispatched, action.Data.Status);
+        Assert.Equal("extra", result.Context.Require<MethodAnswer>("extra:go").Data.Text);
+        Assert.Contains(result.Context.Relations(sourceId: "extra:go"),
+            relation => relation.RelationName == Relations.SupportedBy);
+    }
+
+    private sealed class DelegateDispatcher(Action<Artifact<PendingAction>> dispatch) : IOutboxDispatcher
+    {
+        public ValueTask DispatchAsync(Artifact<PendingAction> action, CancellationToken cancellationToken)
+        {
+            dispatch(action);
+            return ValueTask.CompletedTask;
+        }
+    }
+
     [Fact]
     public async Task Human_Output_Becomes_A_PendingQuestion_And_Resumes_After_Resolution()
     {

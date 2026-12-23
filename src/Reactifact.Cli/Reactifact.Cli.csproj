@@ -7,7 +7,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>reactifact</ToolCommandName>
     <PackageId>Reactifact.Cli</PackageId>
-    <Version>0.27.0</Version>
+    <Version>0.28.0</Version>
     <Description>Command-line adapter for Reactifact: run flows from an assembly, print contracts and inspect SQLite traces.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

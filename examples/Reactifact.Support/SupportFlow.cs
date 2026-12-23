@@ -128,15 +128,12 @@ public static class SupportFlow
                 {
                     ctx.Progress("Waiting for manager approval…");
                     var amount = Money(decision.Amount, decision.Currency);
-                    var questionArtifact = new PendingQuestion
-                    {
-                        Question =
-                            $"A {amount} refund for order {decision.OrderId} ({orderArtifact.Data.Item}) " +
-                            $"exceeds the {Money(decision.AutoRefundLimit, decision.Currency)} auto-approval limit. " +
-                            "Manager approval is required — do you approve it?",
-                        Kind = QuestionKind.Approval,
-                        AnswerTypeId = ArtifactTypes.IdOf<ApprovalDecision>(),
-                        Notes = new Dictionary<string, object?>
+                    return ctx.Ask<ApprovalDecision>(
+                        $"A {amount} refund for order {decision.OrderId} ({orderArtifact.Data.Item}) " +
+                        $"exceeds the {Money(decision.AutoRefundLimit, decision.Currency)} auto-approval limit. " +
+                        "Manager approval is required — do you approve it?",
+                        QuestionKind.Approval,
+                        notes: new Dictionary<string, object?>
                         {
                             ["order_id"] = decision.OrderId,
                             ["amount"] = decision.Amount,
@@ -144,9 +141,7 @@ public static class SupportFlow
                             ["decision_id"] = decisionArtifact.Id,
                             ["citations"] = policyArtifact.Data.Citations,
                         },
-                    };
-                    ctx.Effects.Create(questionArtifact, $"approval:{decisionArtifact.Id}");
-                    return NodeOutput<Reply>.None;
+                        id: $"approval:{decisionArtifact.Id}");
                 }
                 ctx.Progress("Composing the reply…");
                 var text = await ComposeAsync(ctx, decision, orderArtifact.Data, policyArtifact.Data, null).ConfigureAwait(false);

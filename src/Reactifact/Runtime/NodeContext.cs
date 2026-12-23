@@ -4,7 +4,7 @@ namespace Reactifact;
 /// The execution context handed to a node: resolved typed inputs, effects slot
 /// and a read-only view of the generation snapshot.
 /// </summary>
-public sealed class NodeContext
+public class NodeContext
 {
     private readonly CompiledNode _node;
     private readonly ResolvedInputs _inputs;
@@ -42,6 +42,22 @@ public sealed class NodeContext
         {
             _bindingNames[binding.Value] = binding.Key;
         }
+    }
+
+    internal NodeContext(NodeContext source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        Context = source.Context;
+        _node = source._node;
+        _trigger = source._trigger;
+        _inputs = source._inputs;
+        Effects = source.Effects;
+        CancellationToken = source.CancellationToken;
+        _resources = source._resources;
+        _bindingNames = source._bindingNames;
+        _reportProgress = source._reportProgress;
+        _flowName = source._flowName;
+        _generation = source._generation;
     }
 
     /// <summary>Read-only view of the context snapshot this generation reads.</summary>
@@ -175,6 +191,91 @@ public sealed class NodeContext
             }
         }
         return false;
+    }
+
+    /// <summary>A no-op node result that can be returned with effects or interaction helpers.</summary>
+    public NodeOutput None => NodeOutput.None;
+
+    /// <summary>Creates or refreshes an artifact through this node's effect slot.</summary>
+    public EffectHandle<T> Create<T>(T data, string? id = null) => Effects.Create(data, id);
+
+    /// <summary>Updates an existing artifact through this node's effect slot.</summary>
+    public Effects Update<T>(string id, T data, int? expectedVersion = null) =>
+        Effects.Update(id, data, expectedVersion);
+
+    /// <summary>Updates an existing artifact handle through this node's effect slot.</summary>
+    public Effects Update<T>(Artifact<T> artifact, T data, int? expectedVersion = null) =>
+        Effects.Update(artifact, data, expectedVersion);
+
+    /// <summary>Deletes an artifact by id through this node's effect slot.</summary>
+    public Effects Delete(string id) => Effects.Delete(id);
+
+    /// <summary>Deletes an artifact through this node's effect slot.</summary>
+    public Effects Delete(IArtifact artifact) => Effects.Delete(artifact);
+
+    /// <summary>Adds a provenance link through this node's effect slot.</summary>
+    public Effects Link(string sourceId, string relation, string targetId) =>
+        Effects.Link(sourceId, relation, targetId);
+
+    /// <summary>Adds a provenance link to an artifact through this node's effect slot.</summary>
+    public Effects Link(string sourceId, string relation, IArtifact target) =>
+        Effects.Link(sourceId, relation, target);
+
+    /// <summary>Removes matching provenance links through this node's effect slot.</summary>
+    public Effects Unlink(string sourceId, string? relation = null, string? targetId = null) =>
+        Effects.Unlink(sourceId, relation, targetId);
+
+    /// <summary>Creates a typed output result with an optional explicit id.</summary>
+    public NodeOutput<T> Output<T>(T data, string? id = null) => NodeOutput.Create(data, id);
+
+    internal void CreateQuestion<TAnswer>(
+        string question,
+        QuestionKind kind,
+        IReadOnlyDictionary<string, object?>? notes,
+        string? id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(question);
+        var pending = new PendingQuestion
+        {
+            Question = question,
+            Kind = string.IsNullOrEmpty(kind.Value) ? QuestionKind.General : kind,
+            AnswerTypeId = ArtifactTypes.IdOf(typeof(TAnswer)),
+            Notes = notes,
+            Status = QuestionStatus.Pending,
+        };
+        Effects.Create(pending, id ?? ReturnId(pending));
+    }
+
+    /// <summary>
+    /// Records a typed outbox intent via this node's effect slot (idempotent
+    /// per key). The node may continue and return its normal output.
+    /// </summary>
+    /// <param name="payload">Typed action payload.</param>
+    /// <param name="idempotencyKey">Stable key that makes dispatch safe to retry.</param>
+    /// <param name="kind">Dispatcher routing kind; defaults to the payload type prefix.</param>
+    /// <param name="id">Optional explicit action artifact id.</param>
+    public EffectHandle<PendingAction>? Outbox<TPayload>(
+        TPayload payload,
+        string idempotencyKey,
+        string? kind = null,
+        string? id = null) where TPayload : notnull
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        if (kind is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        }
+        var action = new PendingAction
+        {
+            IdempotencyKey = idempotencyKey,
+            Kind = kind ?? ArtifactTypes.PrefixOf(typeof(TPayload)),
+            Payload = payload,
+            PayloadType = ArtifactTypes.IdOf(typeof(TPayload)),
+            Status = ActionStatus.Pending,
+            Attempts = 0,
+        };
+        return Effects.CreateOnce(action, id ?? $"action:{idempotencyKey}");
     }
 
     /// <summary>

@@ -16,6 +16,22 @@ public abstract class NodeOutput
     internal PendingQuestion? Question { get; init; }
     internal PendingAction? Action { get; init; }
 
+    /// <summary>
+    /// A no-op result that stops a node without producing a typed payload.
+    /// Use together with effects and interactive helpers such as
+    /// <c>NodeContext&lt;TOut&gt;.Ask&lt;TAnswer&gt;</c> or
+    /// <see cref="NodeContext.Outbox{TPayload}"/>.
+    /// </summary>
+    public static NodeOutput None { get; } = new EmptyOutput();
+
+    private sealed class EmptyOutput : NodeOutput
+    {
+        public EmptyOutput()
+        {
+            Kind = NodeOutputKind.None;
+        }
+    }
+
     /// <summary>Creates a result that creates an artifact, or refreshes it when the id exists.</summary>
     /// <param name="data">Artifact payload.</param>
     /// <param name="id">Optional explicit artifact id; deterministic auto-id is used when omitted.</param>

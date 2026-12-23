@@ -34,7 +34,7 @@ public sealed class FlowStage
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
-        Func<NodeContext, NodeOutput<TOut>> compute,
+        Func<NodeContext<TOut>, NodeOutput<TOut>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
@@ -42,10 +42,10 @@ public sealed class FlowStage
     {
         ArgumentNullException.ThrowIfNull(compute);
         return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
-            ctx => Task.FromResult((NodeOutput)compute(ctx)));
+            ctx => Task.FromResult((NodeOutput)compute(new NodeContext<TOut>(ctx))));
     }
 
-    /// <summary>Registers an asynchronous node returning a typed output in this stage.</summary>
+    /// <summary>Registers an asynchronous node in this stage; may return a typed or base <see cref="NodeOutput"/>.</summary>
     /// <param name="name">Unique node name inside the flow.</param>
     /// <param name="compute">Asynchronous node body receiving resolved inputs.</param>
     /// <param name="inputs">Input bindings from name to source port.</param>
@@ -54,7 +54,7 @@ public sealed class FlowStage
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
-        Func<NodeContext, Task<NodeOutput<TOut>>> compute,
+        Func<NodeContext<TOut>, Task<NodeOutput<TOut>>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
@@ -62,6 +62,6 @@ public sealed class FlowStage
     {
         ArgumentNullException.ThrowIfNull(compute);
         return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
-            async ctx => (NodeOutput)await compute(ctx).ConfigureAwait(false));
+            async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false));
     }
 }
