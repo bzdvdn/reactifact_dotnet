@@ -901,6 +901,48 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `ContractReport` — следующие шаги. Шаблоны подключают Mermaid с CDN (при
   offline страница показывает исходник).
 
+## Уточнения v0.36: tooling parity и trace-to-test
+
+- **Typed lifecycle-события `ToolLoop`.** `Reactifact.AI` экспортирует
+  `ToolLoopEvent` и типы `RoundStartedEvent`, `RoundEndedEvent`,
+  `ToolCallsReadyEvent`, `TextDeltaEvent`, `ReasoningDeltaEvent`,
+  `ToolCallDeltaEvent`, `ToolCallStartedEvent`, `ToolResultReadyEvent`,
+  `ObservationsFoldedEvent`, `FinalAnswerEvent`; каждый умеет
+  `ToPayload()`/`ToDictionary()`. `ToolLoopOptions.OnEvent` и
+  `ToolLoop.RunEventsAsync` дают callback и live `IAsyncEnumerable`-поток без
+  изменения прежних сигнатур `RunAsync`/`ResumeAsync`.
+- **Наблюдения и бюджет.** `ToolObservation` хранит полный и model-facing
+  output; `ToolLoopResult` получил `Observations`, `StopReason`, `BudgetSource`,
+  `LastAssistantText`, `Error`, `ToolsUsed`. Добавлены `Stream`,
+  `MaxObservationChars`, `KeepRecentObservations`,
+  `FinalAnswerOnBudget` (`Always`/`Never`/`LastText`), `ToolSelector`,
+  `CompactHistory`, `OnToolResult`. `AddToolAgent` пробрасывает новые
+  настройки и отдаёт `ToolAgentReply.Observations/StopReason/BudgetSource`.
+- **Политики.** `IToolPolicy`, `ToolPolicyAction`, `ToolPolicyDecision`,
+  `DefaultToolPolicy` (approval для destructive/requires-approval, optional
+  authorize callback) и `GuardTool` блокируют вызов до approval-gate и
+  исполнения; модель получает `TOOL_BLOCKED: ...` наблюдение.
+- **ObservationStore и TraceScenario.** `IObservationStore`,
+  `InMemoryObservationStore`, `ObservationStoreCompactor` заменяют старые
+  tool-сообщения на `obs://<id> — <summary>`, а `ObservationToolFactory`
+  создаёт paginated `read_observation`. `TraceScenario.FromTrace`/`Save`/`Load`/
+  `VerifyAsync` и `ScenarioLab.FromTrace` собирают regression-сценарий из
+  `RunTrace` (inferred seeds из внешних reads, явный `seed=`, drift-check
+  outcome/agents/tools).
+- **Provider parity.** `LLMResponse.Reasoning` и `LLMStreamEvent.Reasoning`
+  отделяют reasoning/thinking от ответа (OpenAI `reasoning_content`/
+  `reasoning`, Anthropic `thinking`, Gemini `thought`); `LLMRequest.ResponseFormat`
+  мапится нативно в OpenAI-compatible, Anthropic (forced `tool_use`) и Gemini
+  (`response_mime_type`/`responseSchema`); `StructuredLLM` отправляет
+  `json_schema` response format. `FakeLLMProvider.StreamAsync` эмитит reasoning.
+- **Границы.** MCP lifecycle, deferred tool groups/catalog built-ins,
+  `retry_tool_errors`, fallback для tool-markup, budget по tokens/cost в
+  `ToolLoop`, PostgreSQL schema и оставшиеся CLI-команды — следующие волны.
+  Python-класс `ToolLoop` с override-хуками заменён статическим API +
+  delegates в `ToolLoopOptions`; `final_answer_on_budget` по умолчанию
+  `Always` (как в Python), поэтому после `MaxIterations`/бюджета tool-loop
+  делает дополнительный plain-text вызов без tools.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
