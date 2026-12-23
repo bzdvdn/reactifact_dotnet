@@ -5,7 +5,8 @@ using Reactifact.DevOps;
 
 DotEnv.Load();
 
-if (args.Contains("web", StringComparer.OrdinalIgnoreCase))
+if (args.Contains("web", StringComparer.OrdinalIgnoreCase) ||
+    args.Contains("--web", StringComparer.OrdinalIgnoreCase))
 {
     var url = args.FirstOrDefault(argument => argument.StartsWith("--url=", StringComparison.Ordinal))?[6..]
               ?? "http://127.0.0.1:5081";
@@ -44,11 +45,22 @@ var requests = new[]
 foreach (var text in requests)
 {
     var result = await app.RunAsync(new UserRequest(text));
-    var reply = result.Require<FinalReply>();
-    var report = result.Require<InvestigationReport>();
+    var reply = result.Context.Latest<FinalReply>()?.Data;
+    var report = result.Context.Latest<InvestigationReport>()?.Data;
+    var pending = result.Context.LatestPendingQuestion();
     Console.WriteLine($"request: {text}");
-    Console.WriteLine($"  domain:  {report.Data.Domain} (target: {DevOpsDomain.Route(new UserRequest(text)).Target})");
-    Console.WriteLine($"  reply:   {reply.Data.Text}");
+    if (report is not null)
+    {
+        Console.WriteLine($"  domain:  {report.Domain} (target: {DevOpsDomain.Route(new UserRequest(text)).Target})");
+    }
+    if (pending is not null)
+    {
+        Console.WriteLine($"  waiting: {pending.Data.Question}");
+    }
+    if (reply is not null)
+    {
+        Console.WriteLine($"  reply:   {reply.Text}");
+    }
     Console.WriteLine($"  trace:   {string.Join(" -> ", result.Trace!.Spans.Select(span => span.Node))}");
     Console.WriteLine($"  hash:    {result.Hash}");
     Console.WriteLine();

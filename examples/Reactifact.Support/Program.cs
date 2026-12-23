@@ -4,7 +4,8 @@ using Reactifact.Support;
 
 DotEnv.Load();
 var mode = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal)) ?? "demo";
-if (string.Equals(mode, "web", StringComparison.OrdinalIgnoreCase))
+if (string.Equals(mode, "web", StringComparison.OrdinalIgnoreCase) ||
+    args.Contains("--web", StringComparer.OrdinalIgnoreCase))
 {
     var url = args.FirstOrDefault(argument => argument.StartsWith("--url=", StringComparison.Ordinal))?[6..]
               ?? "http://127.0.0.1:5080";
