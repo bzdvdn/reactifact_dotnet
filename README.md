@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.26` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.27` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -102,7 +102,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Стадии | `flow.Stage(name, reopen, wake)` с барьером quiescence, `wake: Turn/Context/Events` и повторным входом |
 | Бюджеты | `Budget { MaxRuns, MaxIterations, MaxDuration }`; исходы `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted` |
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
-| Progress | `ctx.Progress(message, ProgressKind?, data?)` — эфемерные статусы узлов/агента/инструментов (аналог Python `Progress`); `ProgressKind` дополнен `Status`/`Agent`/`Tool`; `ProgressEvent.Data`; `ToolLoop`/`AddToolAgent` публикуют `Thinking…`, `Running tool …`, `Waiting for approval …` |
+| Progress | `ctx.Progress(message, ProgressKind?, data?)` — эфемерные статусы узлов/агента/инструментов (аналог Python `Progress`); `ProgressKind` дополнен `Status`/`Agent`/`Tool`; `ProgressEvent.Data`; `ToolLoop`/`AddToolAgent` публикуют `Thinking…`, `Running tool …`, `Waiting for approval …`; `ctx.AsProgress(kind?, data?)` → `IProgress<string>` для доменных функций/сервисов (несколько шагов без зависимости от Reactifact) |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`), `OutboxRetry` (`OutboxRetryPolicy`: `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`), `OnDispatchError`; `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`, `PayloadType` (типизированный payload после `ContextSerializer`); `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; декларативные `LLMSpec`/`EmbeddingSpec` (`FromMapping`/`FromEnvironment`/`DetectEnvironment`/`Build`/`BuildRequired`/`Describe`), `ProviderConfigException`, `ResilientLLMProvider`/`ResilientEmbedder` (timeout/retry/backoff/pacing), `DotEnv`, `IEmbedder`/`OpenAICompatibleEmbedder`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
@@ -1022,6 +1022,31 @@ dotnet run --project examples/Reactifact.DevOps -- web --url=http://127.0.0.1:50
   ответа и end-to-end веб-чат (`/`, `/chat`, `/chat/history`, `/traces`,
   `/ui`, `/health`).
 
+### Progress из доменных функций (`IProgress<string>`)
+
+Доменная функция может не знать про Reactifact и всё равно сообщать несколько статусов через стандартный .NET `IProgress<string>`:
+
+```csharp
+public static async ValueTask<Report> InvestigateAsync(
+    Problem problem, IClient client, CancellationToken ct, IProgress<string>? progress = null)
+{
+    progress?.Report($"Connecting to {problem.Target}…");
+    progress?.Report("Reading resources…");
+    var data = await client.ReadAsync(problem.Target, ct);
+    progress?.Report("Analyzing results…");
+    return new Report(data);
+}
+
+// Узел Flow просто передаёт адаптер:
+var report = await DevOpsDomain.InvestigateAsync(
+    ctx.Value<Problem>("problem"), client, ctx.CancellationToken,
+    ctx.AsProgress(ProgressKind.Agent));
+```
+
+- `ctx.AsProgress(ProgressKind.Agent)` возвращает `IProgress<string>`, каждый `Report(msg)` превращается в `ProgressEvent` с узлом, generation и `data`.
+- `DevOpsDomain.InvestigateK8sAsync/InvestigateGitLabAsync/InvestigateAnsibleAsync` уже работают по этому паттерну и публикуют по 3 шага (`Connecting…`, `Listing/Reading…`, `Analyzing/Summarizing…`); в `/chat/stream` они приходят как `event: status` с `"kind":"agent"`.
+- Если нужен другой ambient-канал, можно так же прокинуть свой `IProgress<T>`/callback-интерфейс; `Progress<T>` .NET не требуется — адаптер синхронный и не зависит от SynchronizationContext.
+
 ### Конфигурация AI: `LLMSpec`, `EmbeddingSpec`, `.env` и `appsettings.json`
 
 ```csharp
@@ -1160,7 +1185,7 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     225 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     227 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1168,7 +1193,8 @@ tests/Reactifact.Tests/     225 тестов: Context, Flow, Runtime, качес
                             tracing, OpenAI/Anthropic/Gemini/Ollama (mock HTTP),
                             support/devops-примеры + веб-чаты, LLMSpec/
                             EmbeddingSpec/DotEnv/resilience, DevOps LLM-agent+HITL,
-                            Progress/SSE `/chat/stream`/UI, rich traces dashboard,
+                            Progress/SSE `/chat/stream`/UI, domain `IProgress<string>`,
+                            rich traces dashboard,
                             outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет

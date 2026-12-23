@@ -691,6 +691,24 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   + `/api/chat/stream`; пока фиксированный набор метрик/панелей и путь
   `/chat/stream`.
 
+## Уточнения v0.27: Progress из доменных функций
+
+- **`NodeContext.AsProgress(kind?, data?)`.** Возвращает синхронный
+  `IProgress<string>`, который пересылает каждый `Report(message)` в
+  `ctx.Progress(message, kind, data)` (с тем же узлом/generation). Доменная
+  функция или сервис принимает стандартный `IProgress<string>? progress = null`
+  и не зависит от Reactifact; узел Flow просто передаёт `AsProgress`. Это
+  позволяет публиковать сколько угодно статусов по ходу работы без ambient
+  состояния и без `SynchronizationContext`.
+- **DevOpsDomain.** `InvestigateK8sAsync`/`InvestigateGitLabAsync`/
+  `InvestigateAnsibleAsync` получили необязательный `IProgress<string>?` и
+  сообщают несколько шагов (`Connecting…`, `Listing/Reading…`,
+  `Analyzing/Summarizing…`); `DevOpsFlow` передаёт `ctx.AsProgress(ProgressKind.Agent)`.
+  В `/chat/stream` они приходят как `event: status` с `kind=agent`.
+- **Границы.** Прогресс остаётся эфемерным (не коммитится); для сохраняемых
+  статусов по-прежнему нужны артефакты/`StatusState`. Нет ambient-инъекции
+  `Progress` в произвольные сервисы (только явный параметр/адаптер).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
