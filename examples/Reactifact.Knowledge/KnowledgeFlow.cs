@@ -33,7 +33,13 @@ public static class KnowledgeFlow
         var researchPort = planner.Created.Case<ResearchTurn>();
         flow.Output(replyPort);
 
-        var searchDone = flow.Node<SearchDone>("search_scout", SearchStep, Inputs.Of(("turn", researchPort)));
+        var claimsWatch = flow.Watch<Claim>("claims");
+        var searches = flow.Watch<SearchDone>("search_done");
+        var searchDone = flow.Node<SearchDone>("search_scout", SearchStep,
+            Inputs.Of(
+                ("turn", researchPort),
+                ("searches", searches.Many().Readonly().Optional())),
+            scope: "QueryId");
 
         var allRefs = flow.Watch<SourceRef>("source_refs");
         var textRefs = allRefs.Where(reference => !KnowledgeCommon.IsStructured(reference));
@@ -46,11 +52,18 @@ public static class KnowledgeFlow
         var evidences = flow.Node<Evidence>("evidence_builder", ExtractEvidenceStep,
             Inputs.Of(("doc", textDocs)), provenance: null);
         var verifier = flow.Node<Claim>("verifier", VerifyClaimsStep,
-            Inputs.Of(("evidence", evidences)), provenance: null);
+            Inputs.Of(
+                ("evidence", evidences),
+                ("claims", claimsWatch.Many().Readonly().Optional())),
+            provenance: null,
+            scope: "QueryId");
         var calculations = flow.Node<Calculation>("calculator", CalculateStep,
-            Inputs.Of(("sheet", spreadsheets), ("turn", researchPort.Readonly())), provenance: null);
+            Inputs.Of(
+                ("sheet", spreadsheets),
+                ("turn", researchPort.Readonly())),
+            provenance: null,
+            scope: "QueryId");
 
-        var claimsWatch = flow.Watch<Claim>("claims");
         var readiness = flow.AnyOf(
             searchDone.Created,
             textDocs.Created,
@@ -59,14 +72,38 @@ public static class KnowledgeFlow
             claimsWatch,
             calculations.Created);
         flow.Node<ResearchTurn>("progress_evaluator", EvaluateTurnStep,
-            Inputs.Of(("ready", readiness)), provenance: null, priority: 100);
+            Inputs.Of(
+                ("ready", readiness),
+                ("turn", researchPort.Readonly().Optional()),
+                ("refs", allRefs.Many().Readonly().Optional()),
+                ("docs", textDocs.Created.Many().Readonly().Optional()),
+                ("sheets", spreadsheets.Created.Many().Readonly().Optional()),
+                ("evidences", evidences.Created.Many().Readonly().Optional()),
+                ("claims", claimsWatch.Many().Readonly().Optional()),
+                ("calculations", calculations.Created.Many().Readonly().Optional()),
+                ("searches", searches.Many().Readonly().Optional())),
+            provenance: null,
+            priority: 100,
+            scope: "QueryId");
 
         var answerable = flow.Watch<ResearchTurn>("answerable_turns")
             .Where(turn => turn.Status == "answerable");
         var answer = flow.Node<Answer>("answer_builder", BuildAnswerStep,
-            Inputs.Of(("turn", answerable)), provenance: null);
+            Inputs.Of(
+                ("turn", answerable),
+                ("evidences", evidences.Created.Many().Readonly().Optional()),
+                ("claims", claimsWatch.Many().Readonly().Optional()),
+                ("calculations", calculations.Created.Many().Readonly().Optional()),
+                ("spreadsheets", spreadsheets.Created.Many().Readonly().Optional())),
+            provenance: null,
+            scope: "QueryId");
         flow.Node<ResearchTurn>("answer_marker", MarkAnsweredStep,
-            Inputs.Of(("answer", answer.Created)), provenance: null, priority: 10);
+            Inputs.Of(
+                ("answer", answer.Created),
+                ("turn", researchPort.Readonly().Optional())),
+            provenance: null,
+            priority: 10,
+            scope: "QueryId");
         flow.Output(answer);
         return flow;
     }
@@ -102,13 +139,13 @@ public static class KnowledgeFlow
     [Node]
     private static async Task<SearchDone?> SearchStep(
         ResearchTurn turn,
+        IReadOnlyList<Artifact<SearchDone>> searches,
         Changes changes,
-        IReadOnlyContext context,
         Progress progress,
         RuntimeResources resources,
         CancellationToken cancellationToken)
     {
-        if (context.List<SearchDone>().Any(done => done.Data.QueryId == turn.QueryId))
+        if (searches.Count > 0)
         {
             return null;
         }
@@ -260,6 +297,7 @@ public static class KnowledgeFlow
     private static Task<Claim?> VerifyClaimsStep(
         ArtifactEvent? trigger,
         Changes changes,
+        IReadOnlyList<Artifact<Claim>> claims,
         IReadOnlyContext context,
         Progress progress)
     {
@@ -281,9 +319,7 @@ public static class KnowledgeFlow
         {
             return Task.FromResult<Claim?>(null);
         }
-        var existingClaims = context.List<Claim>()
-            .Where(artifact => artifact.Data.QueryId == evidence.QueryId)
-            .ToArray();
+        var existingClaims = claims.Where(artifact => artifact.Data.QueryId == evidence.QueryId).ToArray();
         var conflicting = new HashSet<string>(StringComparer.Ordinal);
         var existingConflicting = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (id, text) in newItems)
@@ -345,19 +381,10 @@ public static class KnowledgeFlow
 
     [Node]
     private static Task<Linked<Calculation>?> CalculateStep(
-        ArtifactEvent? trigger,
-        IReadOnlyContext context,
+        [FromInput("sheet")] Artifact<Spreadsheet> sheetArtifact,
+        ResearchTurn turn,
         Progress progress)
     {
-        if (trigger is null)
-        {
-            throw new InvalidOperationException("calculator requires a trigger");
-        }
-        var sheetArtifact = context.Get<Spreadsheet>(trigger.ArtifactId)
-                            ?? throw new InvalidOperationException("calculator trigger is not a Spreadsheet");
-        var turn = context.List<ResearchTurn>()
-            .LastOrDefault(item => item.Data.QueryId == sheetArtifact.Data.QueryId)?.Data
-            ?? throw new InvalidOperationException("calculator requires a research turn");
         var sheet = sheetArtifact.Data;
         var function = KnowledgeCommon.AggregateIntent(turn.Text);
         if (function is null)
@@ -397,56 +424,37 @@ public static class KnowledgeFlow
 
     [Node]
     private static Task<ResearchTurn?> EvaluateTurnStep(
-        ArtifactEvent? trigger,
+        [FromInput("turn")] Artifact<ResearchTurn>? turnArtifact,
+        IReadOnlyList<Artifact<SourceRef>> refs,
+        IReadOnlyList<Artifact<TypedDoc>> docs,
+        IReadOnlyList<Artifact<Spreadsheet>> sheets,
+        IReadOnlyList<Artifact<Evidence>> evidences,
+        IReadOnlyList<Artifact<Claim>> claims,
+        IReadOnlyList<Artifact<Calculation>> calculations,
+        IReadOnlyList<Artifact<SearchDone>> searches,
         Changes changes,
         IReadOnlyContext context,
         Progress progress)
     {
-        if (trigger is null)
-        {
-            return Task.FromResult<ResearchTurn?>(null);
-        }
-        var artifact = context.Get(trigger.ArtifactId);
-        var queryId = artifact?.Data switch
-        {
-            SearchDone done => done.QueryId,
-            TypedDoc doc => doc.QueryId,
-            Spreadsheet sheet => sheet.QueryId,
-            Evidence evidence => evidence.QueryId,
-            Claim claim => claim.QueryId,
-            Calculation calculation => calculation.QueryId,
-            _ => "",
-        };
-        if (queryId.Length == 0)
-        {
-            return Task.FromResult<ResearchTurn?>(null);
-        }
-        var turnArtifact = context.List<ResearchTurn>()
-            .LastOrDefault(item => item.Data.QueryId == queryId);
         if (turnArtifact is null || turnArtifact.Data.Status is "answered" or "insufficient")
         {
             return Task.FromResult<ResearchTurn?>(null);
         }
-        var refs = context.List<SourceRef>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var searchDone = context.List<SearchDone>().Any(item => item.Data.QueryId == queryId);
-        if (searchDone && refs.Length == 0)
+        var queryId = turnArtifact.Data.QueryId;
+        var searchDone = searches.Count > 0;
+        if (searchDone && refs.Count == 0)
         {
             progress.Report("Research status: researching → insufficient", ProgressKind.Agent,
                 new Dictionary<string, object?> { ["query_id"] = queryId });
             changes.Update(turnArtifact.Id, turnArtifact.Data with { Status = "insufficient" });
             return Task.FromResult<ResearchTurn?>(null);
         }
-        if (refs.Length == 0)
+        if (refs.Count == 0)
         {
             return Task.FromResult<ResearchTurn?>(null);
         }
         var textRefs = refs.Where(item => !KnowledgeCommon.IsStructured(item.Data)).ToArray();
         var tableRefs = refs.Where(item => KnowledgeCommon.IsStructured(item.Data)).ToArray();
-        var docs = context.List<TypedDoc>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var sheets = context.List<Spreadsheet>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var evidences = context.List<Evidence>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var claims = context.List<Claim>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var calculations = context.List<Calculation>().Where(item => item.Data.QueryId == queryId).ToArray();
 
         bool HasDoc(Artifact<SourceRef> reference) => docs.Any(doc =>
             string.Equals(doc.Data.SourceId, reference.Data.SourceId, StringComparison.Ordinal) &&
@@ -458,9 +466,9 @@ public static class KnowledgeFlow
         {
             return Task.FromResult<ResearchTurn?>(null);
         }
-        if (docs.Length > 0)
+        if (docs.Count > 0)
         {
-            if (evidences.Length < docs.Length || claims.Length == 0)
+            if (evidences.Count < docs.Count || claims.Count == 0)
             {
                 return Task.FromResult<ResearchTurn?>(null);
             }
@@ -472,11 +480,11 @@ public static class KnowledgeFlow
                 return Task.FromResult<ResearchTurn?>(null);
             }
         }
-        if (KnowledgeCommon.AggregateIntent(turnArtifact.Data.Text) is not null && sheets.Length > 0 && calculations.Length == 0)
+        if (KnowledgeCommon.AggregateIntent(turnArtifact.Data.Text) is not null && sheets.Count > 0 && calculations.Count == 0)
         {
             return Task.FromResult<ResearchTurn?>(null);
         }
-        if (evidences.Length == 0 && calculations.Length == 0)
+        if (evidences.Count == 0 && calculations.Count == 0)
         {
             return Task.FromResult<ResearchTurn?>(null);
         }
@@ -489,6 +497,10 @@ public static class KnowledgeFlow
     [Node]
     private static async Task<Linked<Answer>?> BuildAnswerStep(
         ResearchTurn turn,
+        [FromInput("evidences")] IReadOnlyList<Artifact<Evidence>> evidenceArtifacts,
+        [FromInput("claims")] IReadOnlyList<Artifact<Claim>> claimArtifacts,
+        [FromInput("calculations")] IReadOnlyList<Artifact<Calculation>> calculationArtifacts,
+        [FromInput("spreadsheets")] IReadOnlyList<Artifact<Spreadsheet>> spreadsheetArtifacts,
         IReadOnlyContext context,
         RuntimeResources resources,
         Progress progress,
@@ -499,10 +511,10 @@ public static class KnowledgeFlow
         {
             return null;
         }
-        var evidences = context.List<Evidence>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var claims = context.List<Claim>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var calculations = context.List<Calculation>().Where(item => item.Data.QueryId == queryId).ToArray();
-        var spreadsheets = context.List<Spreadsheet>().Where(item => item.Data.QueryId == queryId).ToArray();
+        var evidences = evidenceArtifacts.Select(item => item.Data).ToArray();
+        var claims = claimArtifacts.Select(item => item.Data).ToArray();
+        var calculations = calculationArtifacts.Select(item => item.Data).ToArray();
+        var spreadsheets = spreadsheetArtifacts.Select(item => item.Data).ToArray();
         if (evidences.Length == 0 && calculations.Length == 0)
         {
             return null;
@@ -510,14 +522,14 @@ public static class KnowledgeFlow
         progress.Report(
             $"Assembling the answer from {evidences.Length} facts and {calculations.Length} calculation(s)...",
             ProgressKind.Agent, new Dictionary<string, object?> { ["count"] = evidences.Length + calculations.Length });
-        var sourceByEvidence = evidences.ToDictionary(
+        var sourceByEvidence = evidenceArtifacts.ToDictionary(
             item => item.Id,
             item => item.Data.Source,
             StringComparer.Ordinal);
         var materials = new List<(string Meta, string Text)>();
-        if (claims.Length > 0)
+        if (claimArtifacts.Count > 0)
         {
-            foreach (var claim in claims.OrderByDescending(item => item.Data.Confidence))
+            foreach (var claim in claimArtifacts.OrderByDescending(item => item.Data.Confidence))
             {
                 var linked = context.Related(claim.Id, Relations.DerivedFrom).FirstOrDefault();
                 var source = linked is not null && sourceByEvidence.TryGetValue(linked.Id, out var value) ? value : "?";
@@ -528,7 +540,7 @@ public static class KnowledgeFlow
         }
         else
         {
-            foreach (var evidence in evidences.OrderByDescending(item => item.Data.Score))
+            foreach (var evidence in evidenceArtifacts.OrderByDescending(item => item.Data.Score))
             {
                 var meta = $"{evidence.Data.Source} [score {evidence.Data.Score.ToString("0.##", CultureInfo.InvariantCulture)}]";
                 materials.Add((meta, evidence.Data.Text));
@@ -537,9 +549,9 @@ public static class KnowledgeFlow
         foreach (var calculation in calculations)
         {
             materials.Add(("calc",
-                $"{calculation.Data.Description} = {calculation.Data.Value.ToString("0.##", CultureInfo.InvariantCulture)}"));
+                $"{calculation.Description} = {calculation.Value.ToString("0.##", CultureInfo.InvariantCulture)}"));
         }
-        var conflicts = claims.Count(claim => claim.Data.Conflict);
+        var conflicts = claims.Count(claim => claim.Conflict);
         var materialLines = string.Join("\n", materials.Select(item => $"- {item.Meta}: {item.Text}"));
         if (conflicts > 0 && claims.Length > 0)
         {
@@ -576,35 +588,32 @@ public static class KnowledgeFlow
                 .ToList();
             var calcNote = calculations.Length > 0
                 ? "\n\nAlso: " + string.Join("; ", calculations.Select(calculation =>
-                    $"{calculation.Data.Description} = {calculation.Data.Value.ToString("0.##", CultureInfo.InvariantCulture)}"))
+                    $"{calculation.Description} = {calculation.Value.ToString("0.##", CultureInfo.InvariantCulture)}"))
                 : "";
             text = "Failed to assemble a coherent answer. " +
                    "Here are the most relevant documentation fragments and calculations:\n\n" +
                    string.Join("\n\n", parts) + calcNote;
         }
-        var sources = evidences.Select(evidence => evidence.Data.Source)
-            .Concat(spreadsheets.Select(sheet => $"{sheet.Data.SourceId}:{sheet.Data.Path}"))
+        var sources = evidenceArtifacts.Select(evidence => evidence.Data.Source)
+            .Concat(spreadsheetArtifacts.Select(sheet => $"{sheet.Data.SourceId}:{sheet.Data.Path}"))
             .ToArray();
         progress.Report($"Done: {sources.Length} sources", ProgressKind.Agent,
             new Dictionary<string, object?> { ["done"] = true, ["sources"] = sources });
-        var links = evidences.Select(evidence => new ProvenanceLink(Relations.SupportedBy, evidence.Id))
-            .Concat(calculations.Select(calculation => new ProvenanceLink(Relations.SupportedBy, calculation.Id)))
+        var links = evidenceArtifacts.Select(evidence => new ProvenanceLink(Relations.SupportedBy, evidence.Id))
+            .Concat(calculationArtifacts.Select(calculation => new ProvenanceLink(Relations.SupportedBy, calculation.Id)))
             .ToArray();
         return new Linked<Answer>(new Answer(queryId, text, sources), $"answer:{queryId}", links);
     }
 
     [Node]
-    private static Updated<ResearchTurn>? MarkAnsweredStep(Answer answer, IReadOnlyContext context)
+    private static Updated<ResearchTurn>? MarkAnsweredStep(Answer answer, Artifact<ResearchTurn>? turn)
     {
-        var turnArtifact = context.List<ResearchTurn>()
-            .LastOrDefault(item => item.Data.QueryId == answer.QueryId);
-        if (turnArtifact is null || turnArtifact.Data.Status == "answered")
+        _ = answer;
+        if (turn is null || turn.Data.Status == "answered")
         {
             return null;
         }
-        return new Updated<ResearchTurn>(
-            turnArtifact.Id,
-            turnArtifact.Data with { Status = "answered" });
+        return new Updated<ResearchTurn>(turn.Id, turn.Data with { Status = "answered" });
     }
 
     private static async ValueTask<T?> CompleteAsync<T>(
