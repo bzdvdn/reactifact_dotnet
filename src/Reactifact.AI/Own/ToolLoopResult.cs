@@ -9,8 +9,11 @@ public sealed class ToolLoopResult
     /// <summary>Loop state to persist or pass to <see cref="ToolLoop.ResumeAsync"/>.</summary>
     public required ToolLoopState State { get; init; }
 
+    /// <summary>Explicit final answer text when it differs from the transcript (for example fallback text).</summary>
+    public string? FinalAnswer { get; init; }
+
     /// <summary>Final assistant text when <see cref="Status"/> is <see cref="ToolLoopStatus.Completed"/>.</summary>
-    public string? FinalText => State.Messages.LastOrDefault(message => message.Role == LLMRole.Assistant)?.Content;
+    public string? FinalText => FinalAnswer ?? State.Messages.LastOrDefault(message => message.Role == LLMRole.Assistant)?.Content;
 
     /// <summary>Pending tool call when waiting for approval, or null.</summary>
     public LLMToolCall? PendingCall => State.PendingCall;

@@ -53,4 +53,25 @@ public sealed class ToolLoopOptions
 
     /// <summary>Optional callback receiving each full observation before history compaction.</summary>
     public Action<ToolObservation>? OnToolResult { get; init; }
+
+    /// <summary>Retry tool invocations that throw an exception up to <see cref="ToolRetryAttempts"/> attempts.</summary>
+    public bool RetryToolErrors { get; init; }
+
+    /// <summary>Total tool execution attempts when <see cref="RetryToolErrors"/> is enabled (default 2).</summary>
+    public int ToolRetryAttempts { get; init; } = 2;
+
+    /// <summary>Base delay between tool retry attempts (default 500 ms, exponential backoff).</summary>
+    public TimeSpan ToolRetryDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Optional fallback producing an answer when final text looks like tool-call markup.</summary>
+    public Func<IReadOnlyList<LLMMessage>, string, CancellationToken, ValueTask<string?>>? Fallback { get; init; }
+
+    /// <summary>Optional redactor applied to tool output/error before it reaches the model.</summary>
+    public Func<LLMTool, LLMToolCall, string, string>? RedactToolOutput { get; init; }
+
+    /// <summary>Optional tool names that must be called before a final answer is accepted.</summary>
+    public IReadOnlyList<string>? MandatoryTools { get; init; }
+
+    /// <summary>Optional lazy tool catalog; the loop forks fresh state per run and exposes its visible/built-in tools.</summary>
+    public LLMToolCatalog? Catalog { get; init; }
 }

@@ -184,6 +184,129 @@ public class ToolLoopExtensionsTests
     }
 
     [Fact]
+    public async Task ToolLoop_Retries_Failed_Tools_And_Redacts_Output()
+    {
+        var provider = new FakeLLMProvider();
+        provider.Enqueue(LLMResponse.WithToolCalls(
+            [new LLMToolCall("c1", "flaky", "{}")], model: "fake"));
+        provider.Enqueue(LLMResponse.Text("recovered", "fake"));
+        var attempts = 0;
+        var tool = new LLMTool
+        {
+            Name = "flaky",
+            Handler = (_, _, _) =>
+            {
+                attempts++;
+                if (attempts == 1)
+                {
+                    throw new InvalidOperationException("transient");
+                }
+                return ValueTask.FromResult<object?>("secret-ok");
+            },
+        };
+        var result = await ToolLoop.RunAsync(
+            provider,
+            [LLMMessage.User("go")],
+            [tool],
+            new ToolLoopOptions
+            {
+                RetryToolErrors = true,
+                ToolRetryAttempts = 2,
+                ToolRetryDelay = TimeSpan.Zero,
+                RedactToolOutput = (_, _, text) => text.Replace("secret", "***", StringComparison.Ordinal),
+            });
+
+        Assert.Equal(ToolLoopStatus.Completed, result.Status);
+        Assert.Equal("recovered", result.FinalText);
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, result.State.ToolCallsExecuted);
+        var observation = Assert.Single(result.Observations);
+        Assert.Equal(2, observation.Attempts);
+        Assert.Equal("***-ok", observation.Output);
+        Assert.Equal("***-ok", Assert.Single(result.State.Messages, message => message.Role == LLMRole.Tool).Content);
+    }
+
+    [Fact]
+    public async Task ToolLoop_Mandatory_Tools_Adds_Reminder_And_Fallback_Replaces_Markup()
+    {
+        var provider = new FakeLLMProvider();
+        provider.Enqueue(LLMResponse.Text("answered too early", "fake"));
+        provider.Enqueue(LLMResponse.WithToolCalls(
+            [new LLMToolCall("c1", "echo", "{}")], model: "fake"));
+        provider.Enqueue(LLMResponse.Text("<tool_call>{\"name\":\"echo\"}</tool_call>", "fake"));
+        var result = await ToolLoop.RunAsync(
+            provider,
+            [LLMMessage.User("go")],
+            [Echo()],
+            new ToolLoopOptions
+            {
+                MandatoryTools = ["echo"],
+                Fallback = (_, _, _) => ValueTask.FromResult<string?>("clean fallback"),
+            });
+
+        Assert.Equal(ToolLoopStatus.Completed, result.Status);
+        Assert.Equal("clean fallback", result.FinalText);
+        Assert.Equal("fallback", result.StopReason);
+        Assert.Equal(3, provider.Requests.Count);
+        Assert.Contains(provider.Requests[1].Messages,
+            message => message.Role == LLMRole.User && message.Content == "You must call echo before answering.");
+        Assert.Single(result.Observations);
+    }
+
+    [Fact]
+    public async Task Catalog_Deferred_Group_Loads_Tools_Into_The_Next_Loop_Round()
+    {
+        var loaded = 0;
+        var group = new DeferredToolGroup
+        {
+            GroupId = "files",
+            DisplayName = "Files",
+            Description = "File tools",
+            ToolNames = ["read_file"],
+            Loader = _ =>
+            {
+                loaded++;
+                return ValueTask.FromResult<IReadOnlyList<LLMTool>>(
+                [
+                    new LLMTool
+                    {
+                        Name = "read_file",
+                        Description = "Read a file",
+                        Handler = (_, _, _) => ValueTask.FromResult<object?>("file-content"),
+                    },
+                ]);
+            },
+        };
+        var catalog = new LLMToolCatalog([], [group], searchEnabled: true, invokeEnabled: true);
+        Assert.Contains(catalog.VisibleTools(), tool => tool.Name == "load_tools");
+        Assert.Contains(catalog.VisibleTools(), tool => tool.Name == "search_tools");
+        Assert.Contains(catalog.VisibleTools(), tool => tool.Name == "invoke_tool");
+        Assert.DoesNotContain(catalog.VisibleTools(), tool => tool.Name == "read_file");
+
+        var provider = new FakeLLMProvider();
+        provider.Enqueue(LLMResponse.WithToolCalls(
+            [new LLMToolCall("c1", "load_tools", "{\"group_id\":\"files\",\"tool_names\":[\"read_file\"]}")],
+            model: "fake"));
+        provider.Enqueue(LLMResponse.WithToolCalls(
+            [new LLMToolCall("c2", "read_file", "{}")], model: "fake"));
+        provider.Enqueue(LLMResponse.Text("done", "fake"));
+        var result = await ToolLoop.RunAsync(
+            provider,
+            [LLMMessage.User("read it")],
+            [],
+            new ToolLoopOptions { Catalog = catalog });
+
+        Assert.Equal(ToolLoopStatus.Completed, result.Status);
+        Assert.Equal("done", result.FinalText);
+        Assert.Equal(1, loaded);
+        Assert.Contains(catalog.DeferredGroups, item => item.GroupId == "files");
+        Assert.Equal(2, result.Observations.Count);
+        Assert.Equal("file-content", result.Observations[1].Output);
+        Assert.Contains(provider.Requests[1].Tools, tool => tool.Name == "read_file");
+        Assert.False(catalog.IsLoaded("files"));
+    }
+
+    [Fact]
     public async Task ToolSelector_Chooses_Tools_Per_Round_And_FinalAnswerMode_LastText()
     {
         var provider = new FakeLLMProvider();
