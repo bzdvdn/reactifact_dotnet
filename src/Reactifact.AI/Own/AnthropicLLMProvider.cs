@@ -12,6 +12,7 @@ public sealed class AnthropicLLMProvider : ILLMProvider
 {
     private const string ProviderName = "Anthropic provider";
     private readonly HttpClient _http;
+    private readonly LLMHttpOptions? _options;
 
     /// <summary>Creates a provider over an injected <see cref="HttpClient"/>.</summary>
     /// <param name="http">HTTP client used for requests; owned by the caller.</param>
@@ -19,21 +20,24 @@ public sealed class AnthropicLLMProvider : ILLMProvider
     /// <param name="baseUrl">API base URL (default <c>https://api.anthropic.com</c>).</param>
     /// <param name="apiKey">Anthropic API key sent in the <c>x-api-key</c> header.</param>
     /// <param name="version">Anthropic API version header (default <c>2023-06-01</c>).</param>
+    /// <param name="options">Optional HTTP/auth/body options.</param>
     public AnthropicLLMProvider(
         HttpClient http,
         string model,
         string baseUrl = "https://api.anthropic.com",
         string? apiKey = null,
-        string version = "2023-06-01")
+        string version = "2023-06-01",
+        LLMHttpOptions? options = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options;
         Model = !string.IsNullOrWhiteSpace(model)
             ? model
             : throw new ArgumentException("model must be non-empty", nameof(model));
         BaseUrl = !string.IsNullOrWhiteSpace(baseUrl)
             ? baseUrl.TrimEnd('/')
             : throw new ArgumentException("baseUrl must be non-empty", nameof(baseUrl));
-        ApiKey = apiKey;
+        ApiKey = options?.ApiKey ?? apiKey;
         Version = !string.IsNullOrWhiteSpace(version)
             ? version
             : throw new ArgumentException("version must be non-empty", nameof(version));
@@ -247,15 +251,15 @@ public sealed class AnthropicLLMProvider : ILLMProvider
         {
             payload["stream"] = true;
         }
-        var httpRequest = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/v1/messages")
+        ProviderSupport.ApplyExtraBody(payload, _options);
+        var endpoint = ProviderSupport.NormalizeBaseUrl(BaseUrl, "/v1") + "/messages";
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = ProviderSupport.JsonContent(payload),
         };
-        if (!string.IsNullOrWhiteSpace(ApiKey))
-        {
-            httpRequest.Headers.TryAddWithoutValidation("x-api-key", ApiKey);
-        }
+        ProviderSupport.ApplyAuth(httpRequest, ApiKey, _options, "x-api-key", null);
         httpRequest.Headers.TryAddWithoutValidation("anthropic-version", Version);
+        ProviderSupport.ApplyExtraHeaders(httpRequest, _options);
         return httpRequest;
     }
 

@@ -13,7 +13,7 @@ internal static class LLMToolSchema
         var required = new List<string>();
         foreach (var parameter in parameters)
         {
-            if (injected.Contains(parameter))
+            if (injected.Contains(parameter) || parameter.ParameterType == typeof(CancellationToken))
             {
                 continue;
             }

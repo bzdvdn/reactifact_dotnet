@@ -107,11 +107,70 @@ internal static class ProviderSupport
             cached);
     }
 
-    public static void SetBearer(HttpRequestMessage request, string? apiKey)
+    public static void SetBearer(HttpRequestMessage request, string? apiKey) =>
+        ApplyAuth(request, apiKey, null, "Authorization", "Bearer");
+
+    public static void ApplyAuth(
+        HttpRequestMessage request,
+        string? apiKey,
+        LLMHttpOptions? options,
+        string defaultHeader,
+        string? defaultScheme)
     {
-        if (!string.IsNullOrWhiteSpace(apiKey))
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            return;
         }
+        var header = string.IsNullOrWhiteSpace(options?.AuthHeader)
+            ? defaultHeader
+            : options!.AuthHeader!;
+        var scheme = options?.RawKey == true
+            ? null
+            : options?.AuthScheme ?? defaultScheme;
+        if (scheme is { Length: 0 })
+        {
+            scheme = null;
+        }
+        var value = string.IsNullOrWhiteSpace(scheme) ? apiKey : scheme + " " + apiKey;
+        if (string.Equals(header, "Authorization", StringComparison.OrdinalIgnoreCase))
+        {
+            request.Headers.Authorization = AuthenticationHeaderValue.Parse(value);
+        }
+        else
+        {
+            request.Headers.TryAddWithoutValidation(header, value);
+        }
+    }
+
+    public static void ApplyExtraHeaders(HttpRequestMessage request, LLMHttpOptions? options)
+    {
+        if (options is null)
+        {
+            return;
+        }
+        foreach (var pair in options.ExtraHeaders)
+        {
+            request.Headers.TryAddWithoutValidation(pair.Key, pair.Value);
+        }
+    }
+
+    public static void ApplyExtraBody(Dictionary<string, object?> payload, LLMHttpOptions? options)
+    {
+        if (options is null)
+        {
+            return;
+        }
+        foreach (var pair in options.ExtraBody)
+        {
+            payload[pair.Key] = pair.Value;
+        }
+    }
+
+    public static string NormalizeBaseUrl(string baseUrl, string versionSuffix)
+    {
+        var trimmed = baseUrl.TrimEnd('/');
+        return trimmed.EndsWith(versionSuffix, StringComparison.OrdinalIgnoreCase)
+            ? trimmed
+            : trimmed + versionSuffix;
     }
 }

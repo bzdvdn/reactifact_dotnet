@@ -30,3 +30,8 @@ coverage.*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local secrets / environment files
+.env
+.env.*
+!.env.example

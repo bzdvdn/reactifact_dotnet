@@ -14,22 +14,30 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
 {
     private const string ProviderName = "OpenAI-compatible provider";
     private readonly HttpClient _http;
+    private readonly LLMHttpOptions? _options;
 
     /// <summary>Creates a provider over an injected <see cref="HttpClient"/>.</summary>
     /// <param name="http">HTTP client used for requests; owned by the caller.</param>
     /// <param name="model">Default model id when <see cref="LLMRequest.Model"/> is null.</param>
     /// <param name="baseUrl">Base URL including API prefix, for example <c>https://api.openai.com/v1</c>.</param>
     /// <param name="apiKey">Optional bearer API key.</param>
-    public OpenAICompatibleLLMProvider(HttpClient http, string model, string baseUrl, string? apiKey = null)
+    /// <param name="options">Optional HTTP/auth/body options.</param>
+    public OpenAICompatibleLLMProvider(
+        HttpClient http,
+        string model,
+        string baseUrl,
+        string? apiKey = null,
+        LLMHttpOptions? options = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options;
         Model = !string.IsNullOrWhiteSpace(model)
             ? model
             : throw new ArgumentException("model must be non-empty", nameof(model));
         BaseUrl = !string.IsNullOrWhiteSpace(baseUrl)
             ? baseUrl.TrimEnd('/')
             : throw new ArgumentException("baseUrl must be non-empty", nameof(baseUrl));
-        ApiKey = apiKey;
+        ApiKey = options?.ApiKey ?? apiKey;
     }
 
     /// <summary>Default model id used when a request does not set one.</summary>
@@ -230,11 +238,13 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
             payload["stream"] = true;
             payload["stream_options"] = new Dictionary<string, object?> { ["include_usage"] = true };
         }
+        ProviderSupport.ApplyExtraBody(payload, _options);
         var httpRequest = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/chat/completions")
         {
             Content = ProviderSupport.JsonContent(payload),
         };
-        ProviderSupport.SetBearer(httpRequest, ApiKey);
+        ProviderSupport.ApplyAuth(httpRequest, ApiKey, _options, "Authorization", "Bearer");
+        ProviderSupport.ApplyExtraHeaders(httpRequest, _options);
         return httpRequest;
     }
 

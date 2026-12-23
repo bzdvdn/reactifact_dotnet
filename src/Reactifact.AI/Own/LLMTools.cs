@@ -31,7 +31,7 @@ public static class LLMTools
             RequiresApproval = requiresApproval,
             Handler = async (argumentsJson, context, cancellationToken) =>
             {
-                var positional = ParseArguments(argumentsJson, parameters, injected, context.Resources);
+                var positional = ParseArguments(argumentsJson, parameters, injected, context.Resources, cancellationToken);
                 var result = handler.DynamicInvoke(positional);
                 return await AwaitResultAsync(result, cancellationToken).ConfigureAwait(false);
             },
@@ -91,7 +91,7 @@ public static class LLMTools
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var effective = context.Resources ?? capturedResources ?? new RuntimeResources();
-                    var positional = ParseArguments(argumentsJson, parameters, injected, effective);
+                    var positional = ParseArguments(argumentsJson, parameters, injected, effective, cancellationToken);
                     var result = method.Invoke(method.IsStatic ? null : target, positional);
                     return await AwaitResultAsync(result, cancellationToken).ConfigureAwait(false);
                 },
@@ -104,7 +104,8 @@ public static class LLMTools
         string argumentsJson,
         ParameterInfo[] parameters,
         ISet<ParameterInfo> injected,
-        RuntimeResources resources)
+        RuntimeResources resources,
+        CancellationToken cancellationToken)
     {
         using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson);
         var root = document.RootElement;
@@ -120,6 +121,11 @@ public static class LLMTools
             {
                 positional[i] = resources.GetService(parameter.ParameterType)
                                 ?? throw new MissingResourceException(parameter.ParameterType);
+                continue;
+            }
+            if (parameter.ParameterType == typeof(CancellationToken))
+            {
+                positional[i] = cancellationToken;
                 continue;
             }
             var jsonName = JsonNamingPolicy.CamelCase.ConvertName(parameter.Name ?? $"arg{parameter.Position}");

@@ -11,26 +11,30 @@ public sealed class OllamaLLMProvider : ILLMProvider
 {
     private const string ProviderName = "Ollama provider";
     private readonly HttpClient _http;
+    private readonly LLMHttpOptions? _options;
 
     /// <summary>Creates a provider over an injected <see cref="HttpClient"/>.</summary>
     /// <param name="http">HTTP client used for requests; owned by the caller.</param>
     /// <param name="model">Default model id when <see cref="LLMRequest.Model"/> is null.</param>
     /// <param name="baseUrl">Ollama base URL (default <c>http://localhost:11434</c>).</param>
     /// <param name="apiKey">Optional bearer token for reverse proxies requiring auth.</param>
+    /// <param name="options">Optional HTTP/auth/body options.</param>
     public OllamaLLMProvider(
         HttpClient http,
         string model,
         string baseUrl = "http://localhost:11434",
-        string? apiKey = null)
+        string? apiKey = null,
+        LLMHttpOptions? options = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options;
         Model = !string.IsNullOrWhiteSpace(model)
             ? model
             : throw new ArgumentException("model must be non-empty", nameof(model));
         BaseUrl = !string.IsNullOrWhiteSpace(baseUrl)
             ? baseUrl.TrimEnd('/')
             : throw new ArgumentException("baseUrl must be non-empty", nameof(baseUrl));
-        ApiKey = apiKey;
+        ApiKey = options?.ApiKey ?? apiKey;
     }
 
     /// <summary>Default model id used when a request does not set one.</summary>
@@ -214,11 +218,13 @@ public sealed class OllamaLLMProvider : ILLMProvider
         {
             payload["options"] = options;
         }
+        ProviderSupport.ApplyExtraBody(payload, _options);
         var httpRequest = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/chat")
         {
             Content = ProviderSupport.JsonContent(payload),
         };
-        ProviderSupport.SetBearer(httpRequest, ApiKey);
+        ProviderSupport.ApplyAuth(httpRequest, ApiKey, _options, "Authorization", "Bearer");
+        ProviderSupport.ApplyExtraHeaders(httpRequest, _options);
         return httpRequest;
     }
 

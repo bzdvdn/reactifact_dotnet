@@ -12,26 +12,30 @@ public sealed class GeminiLLMProvider : ILLMProvider
 {
     private const string ProviderName = "Gemini provider";
     private readonly HttpClient _http;
+    private readonly LLMHttpOptions? _options;
 
     /// <summary>Creates a provider over an injected <see cref="HttpClient"/>.</summary>
     /// <param name="http">HTTP client used for requests; owned by the caller.</param>
     /// <param name="model">Default model id when <see cref="LLMRequest.Model"/> is null.</param>
     /// <param name="baseUrl">API base URL (default <c>https://generativelanguage.googleapis.com</c>).</param>
     /// <param name="apiKey">Google AI API key appended as the <c>key</c> query parameter.</param>
+    /// <param name="options">Optional HTTP/header options.</param>
     public GeminiLLMProvider(
         HttpClient http,
         string model,
         string baseUrl = "https://generativelanguage.googleapis.com",
-        string? apiKey = null)
+        string? apiKey = null,
+        LLMHttpOptions? options = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options;
         Model = !string.IsNullOrWhiteSpace(model)
             ? model
             : throw new ArgumentException("model must be non-empty", nameof(model));
         BaseUrl = !string.IsNullOrWhiteSpace(baseUrl)
             ? baseUrl.TrimEnd('/')
             : throw new ArgumentException("baseUrl must be non-empty", nameof(baseUrl));
-        ApiKey = apiKey;
+        ApiKey = options?.ApiKey ?? apiKey;
     }
 
     /// <summary>Default model id used when a request does not set one.</summary>
@@ -149,9 +153,12 @@ public sealed class GeminiLLMProvider : ILLMProvider
     {
         var model = request.Model ?? Model;
         var name = model.StartsWith("models/", StringComparison.Ordinal) ? model : "models/" + model;
+        var baseUrl = BaseUrl.EndsWith("/v1beta", StringComparison.OrdinalIgnoreCase)
+            ? BaseUrl
+            : BaseUrl + "/v1beta";
         var path = stream
-            ? $"{BaseUrl}/v1beta/{name}:streamGenerateContent?alt=sse"
-            : $"{BaseUrl}/v1beta/{name}:generateContent";
+            ? $"{baseUrl}/{name}:streamGenerateContent?alt=sse"
+            : $"{baseUrl}/{name}:generateContent";
         if (!string.IsNullOrWhiteSpace(ApiKey))
         {
             path += (stream ? "&" : "?") + "key=" + Uri.EscapeDataString(ApiKey);
@@ -281,10 +288,13 @@ public sealed class GeminiLLMProvider : ILLMProvider
         {
             payload["generationConfig"] = generationConfig;
         }
-        return new HttpRequestMessage(HttpMethod.Post, path)
+        ProviderSupport.ApplyExtraBody(payload, _options);
+        var httpRequest = new HttpRequestMessage(HttpMethod.Post, path)
         {
             Content = ProviderSupport.JsonContent(payload),
         };
+        ProviderSupport.ApplyExtraHeaders(httpRequest, _options);
+        return httpRequest;
     }
 
     private static LLMUsage? ReadUsage(JsonElement root)
