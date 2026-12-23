@@ -455,6 +455,23 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   активность `reactifact.tool`. Approval-отказ происходит до вызова
   инструмента и поэтому спана не создаёт (как и активности).
 
+## Уточнения v0.18: LLM-спаны в RunTrace
+
+- **`RunTrace.LlmCalls`.** `LlmCallSpan` (`Sequence`, `Model`,
+  `PromptTokens`, `CompletionTokens`, `Succeeded`, `Error`, `DurationMs`)
+  сериализуется вместе с `RunTrace`; `TraceCollector` назначает
+  последовательность через `Interlocked` и сортирует вызовы.
+- **Декоратор `TracingChatClient`.** `client.WithTracing()` возвращает
+  `IChatClient`, измеряющий вызов, читающий `response.ModelId`/`Usage` и
+  пишущий `ReactifactTelemetry.RecordLlmCall(...)` в ambient trace текущего
+  узла. Дополнительно создаётся активность `reactifact.llm` с моделью и
+  статусом. Стриминговый путь оборачивает enumerator и пишет спан один раз
+  после завершения/ошибки (usage у стрима не собирается).
+- **Границы.** Запись в trace идёт только при наличии активного
+  трассируемого узла (`Traces = true`); вне запуска декоратор работает как
+  обычный клиент. Токены берутся из `ChatResponse.Usage` провайдера (если
+  провайдер их вернул), никаких собственных оценок нет.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
