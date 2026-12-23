@@ -63,4 +63,10 @@ public sealed class ToolAgentOptions
 
     /// <summary>Optional typed loop event callback.</summary>
     public Action<ToolLoopEvent>? OnEvent { get; init; }
+
+    /// <summary>Maximum clarifying questions one agent run may ask (default 2).</summary>
+    public int MaxAsks { get; init; } = 2;
+
+    /// <summary>Optional status-announcement formatter used when a clarification is answered.</summary>
+    public Func<string, string>? ResumeAnnounce { get; init; }
 }

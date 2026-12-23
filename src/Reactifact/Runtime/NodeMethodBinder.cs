@@ -115,6 +115,11 @@ internal static class NodeMethodBinder
             plan = Special(ParameterKind.Outbox, parameter);
             return true;
         }
+        if (type == typeof(Access))
+        {
+            plan = Special(ParameterKind.Access, parameter);
+            return true;
+        }
         if (type == typeof(Human<TOut>))
         {
             plan = Special(ParameterKind.Human, parameter);
@@ -256,6 +261,7 @@ internal static class NodeMethodBinder
         CancellationToken,
         Progress,
         Outbox,
+        Access,
         Human,
         Context,
         ReadOnlyContext,
@@ -303,6 +309,7 @@ internal static class NodeMethodBinder
             var args = new object?[parameters.Length];
             Progress? progress = null;
             Outbox? outbox = null;
+            Access? access = null;
             Human<TOut>? human = null;
             IProgress<string>? stringProgress = null;
             for (var i = 0; i < plans.Length; i++)
@@ -313,6 +320,7 @@ internal static class NodeMethodBinder
                     ParameterKind.CancellationToken => context.CancellationToken,
                     ParameterKind.Progress => progress ??= new Progress(context),
                     ParameterKind.Outbox => outbox ??= new Outbox(context),
+                    ParameterKind.Access => access ??= context.Resources.CreateAccess(),
                     ParameterKind.Human => human ??= new Human<TOut>(context),
                     ParameterKind.Context => context,
                     ParameterKind.ReadOnlyContext => context.Context,

@@ -460,9 +460,20 @@ internal sealed class Runtime(
         var patches = new Patch?[executions.Count];
         for (var i = 0; i < executions.Count; i++)
         {
-            if (executions[i].Succeeded)
+            if (!executions[i].Succeeded)
             {
-                patches[i] = BuildPatch(executions[i], context, state.Resources);
+                continue;
+            }
+            try
+            {
+                var patch = BuildPatch(executions[i], context, state.Resources);
+                EnforceAuthorization(patch, state.Resources, context);
+                patches[i] = ApplyGuardrails(patch, state.Resources.Guardrails, context);
+            }
+            catch (GuardrailViolation) when (state.Isolating)
+            {
+                Interlocked.Increment(ref state.Errors);
+                patches[i] = null;
             }
         }
         var writes = new IReadOnlyList<string>?[executions.Count];
@@ -904,6 +915,7 @@ internal sealed class Runtime(
             state.Context, node, item.Trigger, item.Inputs, effects, token, state.Resources,
             progressEvent => Report(state, progressEvent), pipeline.Name, state.Iterations);
         using var traceScope = ReactifactTelemetry.BeginTraceScope(state.Trace, node.Name, state.Iterations);
+        state.Resources.RequireAuthorized("run", node.Name);
         try
         {
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
@@ -1069,6 +1081,82 @@ internal sealed class Runtime(
                     }
                 }
             }
+        }
+        return patch;
+    }
+
+    private static void EnforceAuthorization(Patch patch, RuntimeResources resources, Context context)
+    {
+        if (resources.Authorizer is null)
+        {
+            return;
+        }
+        foreach (var operation in patch.Operations)
+        {
+            switch (operation)
+            {
+                case CreateOperation create:
+                    resources.RequireAuthorized("create", create.Data.GetType().Name);
+                    break;
+                case UpdateOperation update:
+                    resources.RequireAuthorized("update", update.Data.GetType().Name);
+                    break;
+                case DeleteOperation delete:
+                    var existing = context.Get(delete.Id);
+                    resources.RequireAuthorized("delete", existing?.DataType.Name ?? "artifact");
+                    break;
+            }
+        }
+    }
+
+    private static Patch ApplyGuardrails(Patch patch, GuardrailPolicy? policy, Context context)
+    {
+        if (policy is null)
+        {
+            return patch;
+        }
+        for (var index = 0; index < patch.Operations.Count; index++)
+        {
+            var operation = patch.Operations[index];
+            object data;
+            if (operation is CreateOperation create)
+            {
+                data = create.Data;
+            }
+            else if (operation is UpdateOperation update)
+            {
+                data = update.Data;
+            }
+            else
+            {
+                continue;
+            }
+            var decision = policy.Evaluate(data, context);
+            if (decision.Action == GuardrailAction.Allow)
+            {
+                continue;
+            }
+            if (decision.Action == GuardrailAction.Redact)
+            {
+                if (decision.Data is not null)
+                {
+                    patch.Operations[index] = operation switch
+                    {
+                        CreateOperation createOp => createOp with { Data = decision.Data },
+                        UpdateOperation updateOp => updateOp with { Data = decision.Data },
+                        _ => operation,
+                    };
+                }
+                continue;
+            }
+            if (decision.Action == GuardrailAction.Flag)
+            {
+                continue;
+            }
+            throw new GuardrailViolation(
+                string.IsNullOrEmpty(decision.Guardrail) ? "guardrail" : decision.Guardrail,
+                decision.Reason,
+                data.GetType().Name);
         }
         return patch;
     }

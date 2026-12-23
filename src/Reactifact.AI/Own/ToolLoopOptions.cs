@@ -74,4 +74,10 @@ public sealed class ToolLoopOptions
 
     /// <summary>Optional lazy tool catalog; the loop forks fresh state per run and exposes its visible/built-in tools.</summary>
     public LLMToolCatalog? Catalog { get; init; }
+
+    /// <summary>Allow the model to ask the human clarifying questions via a JSON <c>{"type":"ask"}</c> reply.</summary>
+    public bool AllowClarify { get; init; }
+
+    /// <summary>Maximum clarifying questions one loop may ask (default 2).</summary>
+    public int MaxAsks { get; init; } = 2;
 }

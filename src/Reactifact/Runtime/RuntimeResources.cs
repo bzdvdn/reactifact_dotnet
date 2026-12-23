@@ -32,6 +32,35 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <summary>Optional redactor applied to trace text (never to live context state).</summary>
     public IRedactor? Redactor { get; set; }
 
+    /// <summary>Optional guardrail policy applied to agent-produced artifacts before commit.</summary>
+    public GuardrailPolicy? Guardrails { get; set; }
+
+    /// <summary>Principal the run acts for (used with <see cref="Authorizer"/>).</summary>
+    public Principal? Principal { get; set; }
+
+    /// <summary>Optional authorization policy enforced for run/create/update/delete/execute.</summary>
+    public IAuthorizer? Authorizer { get; set; }
+
+    /// <summary>Whether the current principal may perform the action on the resource; always true without a policy.</summary>
+    public bool Can(string action, string resource)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resource);
+        return Authorizer is null || Authorizer.Authorize(Principal, action, resource);
+    }
+
+    /// <summary>Throws <see cref="AuthorizationError"/> when the current principal is denied.</summary>
+    public void RequireAuthorized(string action, string resource)
+    {
+        if (!Can(action, resource))
+        {
+            throw new AuthorizationError(action, resource, Principal);
+        }
+    }
+
+    /// <summary>Creates a focused authorization collaborator bound to this registry.</summary>
+    public Access CreateAccess() => new(Authorizer, Principal);
+
     /// <summary>
     /// Optional factory for artifact ids created without an explicit id
     /// (receives the artifact type prefix). When null, content-addressed
@@ -245,7 +274,13 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
 
     private RuntimeResources Clone()
     {
-        var copy = new RuntimeResources(Services, IdFactory) { Redactor = Redactor };
+        var copy = new RuntimeResources(Services, IdFactory)
+        {
+            Redactor = Redactor,
+            Guardrails = Guardrails,
+            Principal = Principal,
+            Authorizer = Authorizer,
+        };
         foreach (var pair in _typed)
         {
             copy._typed[pair.Key] = pair.Value;

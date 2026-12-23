@@ -73,6 +73,47 @@ public static class ToolLoop
     }
 
     /// <summary>
+    /// Resumes a loop paused in <see cref="ToolLoopStatus.WaitingForClarification"/>
+    /// with the human's answer text.
+    /// </summary>
+    public static Task<ToolLoopResult> ResumeClarificationAsync(
+        ILLMProvider provider,
+        IReadOnlyList<LLMTool> tools,
+        ToolLoopState state,
+        string answer,
+        ToolLoopOptions? options = null,
+        IToolApprovalGate? approvalGate = null,
+        RuntimeResources? resources = null,
+        CancellationToken cancellationToken = default,
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress = null,
+        Action<ToolLoopEvent>? onEvent = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentException.ThrowIfNullOrWhiteSpace(answer);
+        if (state.PendingQuestionText is null)
+        {
+            throw new InvalidOperationException("tool loop state has no pending clarification");
+        }
+        var messages = new List<LLMMessage>(state.Messages) { LLMMessage.User(answer.Trim()) };
+        var resumed = state with
+        {
+            Messages = messages.ToArray(),
+            PendingQuestionText = null,
+        };
+        return DriveAsync(
+            provider,
+            tools,
+            resumed,
+            pendingDecision: null,
+            options ?? new ToolLoopOptions(),
+            approvalGate,
+            resources ?? new RuntimeResources(),
+            cancellationToken,
+            progress,
+            onEvent);
+    }
+
+    /// <summary>
     /// Runs a loop and yields typed lifecycle events live as they are emitted.
     /// The sequence completes after <see cref="FinalAnswerEvent"/>.
     /// </summary>
@@ -168,6 +209,7 @@ public static class ToolLoop
         var observations = new List<ToolObservation>(state.Observations);
         var iterations = state.Iterations;
         var executed = state.ToolCallsExecuted;
+        var asks = state.Asks;
         var lastAssistantText = "";
         var calledTools = new HashSet<string>(StringComparer.Ordinal);
         var stopReason = "completed";
@@ -203,7 +245,7 @@ public static class ToolLoop
             }
             else if (resumed.Waiting is { } waiting)
             {
-                return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed, lastAssistantText);
+                return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed, lastAssistantText, asks);
             }
             if (resumed.CallsComplete)
             {
@@ -244,6 +286,26 @@ public static class ToolLoop
             messages.Add(response.Message);
             if (calls.Count == 0)
             {
+                if (options.AllowClarify && TryParseAsk(text, out var askQuestion))
+                {
+                    if (asks >= Math.Max(0, options.MaxAsks))
+                    {
+                        messages.Add(LLMMessage.User(
+                            "You have already asked enough clarifying questions. " +
+                            "Answer with what you know or call a tool."));
+                        continue;
+                    }
+                    asks++;
+                    Emit(new ClarificationRequestedEvent(round, askQuestion));
+                    return new ToolLoopResult
+                    {
+                        Status = ToolLoopStatus.WaitingForClarification,
+                        State = BuildState(messages, observations, null, [], iterations, executed, asks, askQuestion),
+                        Observations = observations.ToArray(),
+                        StopReason = "waiting_for_clarification",
+                        LastAssistantText = lastAssistantText,
+                    };
+                }
                 var missing = options.MandatoryTools?
                     .Where(name => !calledTools.Contains(name)).Distinct(StringComparer.Ordinal).ToArray() ?? [];
                 if (missing.Length > 0 && iterations < options.MaxIterations)
@@ -258,7 +320,7 @@ public static class ToolLoop
                 return new ToolLoopResult
                 {
                     Status = ToolLoopStatus.Completed,
-                    State = BuildState(messages, observations, null, [], iterations, executed),
+                    State = BuildState(messages, observations, null, [], iterations, executed, asks),
                     Observations = observations.ToArray(),
                     FinalAnswer = answerText,
                     StopReason = final is not null && !string.Equals(answerText, text, StringComparison.Ordinal)
@@ -291,7 +353,7 @@ public static class ToolLoop
             if (processed.Waiting is { } waiting)
             {
                 return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed,
-                    lastAssistantText);
+                    lastAssistantText, asks);
             }
             if (processed.BudgetExhausted)
             {
@@ -316,7 +378,8 @@ public static class ToolLoop
             budgetSource,
             options,
             Emit,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            asks).ConfigureAwait(false);
     }
 
     private static async ValueTask<IReadOnlyList<LLMTool>> SelectToolsAsync(
@@ -440,6 +503,7 @@ public static class ToolLoop
                 AddObservation(messages, observations, missing, options, round, emit, options.OnToolResult);
                 continue;
             }
+            resources.RequireAuthorized("execute", tool.Name);
             var blocked = await EvaluateBlockAsync(tool, call, options, cancellationToken).ConfigureAwait(false);
             if (blocked is not null)
             {
@@ -820,7 +884,8 @@ public static class ToolLoop
         ToolLoopBudgetSource? budgetSource,
         ToolLoopOptions options,
         Action<ToolLoopEvent> emit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int asks = 0)
     {
         if (stopReason == "budget" && options.FinalAnswerOnBudget != ToolLoopFinalAnswerMode.Always)
         {
@@ -838,7 +903,7 @@ public static class ToolLoop
             return new ToolLoopResult
             {
                 Status = status,
-                State = BuildState(messages, observations, null, [], iterations, executed),
+                State = BuildState(messages, observations, null, [], iterations, executed, asks),
                 Observations = observations.ToArray(),
                 StopReason = "budget",
                 BudgetSource = budgetSource,
@@ -860,6 +925,20 @@ public static class ToolLoop
             .ConfigureAwait(false);
         messages.Add(response.Message);
         var rawText = response.Message.Content ?? "";
+        if (options.AllowClarify && TryParseAsk(rawText, out var finishQuestion) &&
+            asks < Math.Max(0, options.MaxAsks))
+        {
+            asks++;
+            emit(new ClarificationRequestedEvent(iterations + 1, finishQuestion));
+            return new ToolLoopResult
+            {
+                Status = ToolLoopStatus.WaitingForClarification,
+                State = BuildState(messages, observations, null, [], iterations, executed, asks, finishQuestion),
+                Observations = observations.ToArray(),
+                StopReason = "waiting_for_clarification",
+                LastAssistantText = lastAssistantText,
+            };
+        }
         var fallbackText = await FinalTextAsync(rawText, messages, options, cancellationToken).ConfigureAwait(false);
         var finalText = fallbackText ?? rawText;
         if (IsUsableAnswer(finalText) && !LooksLikeToolMarkup(finalText))
@@ -879,7 +958,7 @@ public static class ToolLoop
         return new ToolLoopResult
         {
             Status = stopStatus,
-            State = BuildState(messages, observations, null, [], iterations, executed),
+            State = BuildState(messages, observations, null, [], iterations, executed, asks),
             Observations = observations.ToArray(),
             FinalAnswer = finalText,
             StopReason = stopReason,
@@ -894,7 +973,9 @@ public static class ToolLoop
         LLMToolCall? pending,
         IReadOnlyList<LLMToolCall> remaining,
         int iterations,
-        int executed) => new()
+        int executed,
+        int asks = 0,
+        string? pendingQuestion = null) => new()
         {
             Messages = messages.ToArray(),
             Observations = observations.ToArray(),
@@ -902,6 +983,8 @@ public static class ToolLoop
             PendingRemaining = remaining,
             Iterations = iterations,
             ToolCallsExecuted = executed,
+            Asks = asks,
+            PendingQuestionText = pendingQuestion,
         };
 
     private static ToolLoopResult Waiting(
@@ -911,10 +994,11 @@ public static class ToolLoop
         IReadOnlyList<LLMToolCall> remaining,
         int iterations,
         int executed,
-        string lastAssistantText) => new()
+        string lastAssistantText,
+        int asks = 0) => new()
         {
             Status = ToolLoopStatus.WaitingForApproval,
-            State = BuildState(messages, observations, pending, remaining, iterations, executed),
+            State = BuildState(messages, observations, pending, remaining, iterations, executed, asks),
             Observations = observations.ToArray(),
             StopReason = "waiting_for_approval",
             LastAssistantText = lastAssistantText,
@@ -959,4 +1043,62 @@ public static class ToolLoop
     }
 
     private static bool IsUsableAnswer(string? text) => !string.IsNullOrWhiteSpace(text);
+
+    private static bool TryParseAsk(string? text, out string question)
+    {
+        question = "";
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+        var trimmed = text.Trim();
+        if (trimmed.StartsWith("```", StringComparison.Ordinal))
+        {
+            var firstLineEnd = trimmed.IndexOf('\n');
+            if (firstLineEnd >= 0)
+            {
+                trimmed = trimmed[(firstLineEnd + 1)..];
+            }
+            var fence = trimmed.LastIndexOf("```", StringComparison.Ordinal);
+            if (fence >= 0)
+            {
+                trimmed = trimmed[..fence];
+            }
+            trimmed = trimmed.Trim();
+        }
+        if (!trimmed.StartsWith('{') || !trimmed.EndsWith('}'))
+        {
+            return false;
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(trimmed);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("type", out var type) ||
+                !string.Equals(type.GetString(), "ask", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (root.TryGetProperty("text", out var textValue) && textValue.ValueKind == JsonValueKind.String)
+            {
+                question = (textValue.GetString() ?? "").Trim();
+            }
+            else if (root.TryGetProperty("question", out var questionValue) &&
+                     questionValue.ValueKind == JsonValueKind.String)
+            {
+                question = (questionValue.GetString() ?? "").Trim();
+            }
+            if (question.Length == 0 && root.TryGetProperty("message", out var messageValue) &&
+                messageValue.ValueKind == JsonValueKind.String)
+            {
+                question = (messageValue.GetString() ?? "").Trim();
+            }
+            return question.Length > 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 }

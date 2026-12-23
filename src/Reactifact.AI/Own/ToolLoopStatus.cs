@@ -9,6 +9,9 @@ public enum ToolLoopStatus
     /// <summary>A tool needs approval; resume with <see cref="ToolLoop.ResumeAsync"/>.</summary>
     WaitingForApproval,
 
+    /// <summary>The model asked the human a clarifying question; resume with <see cref="ToolLoop.ResumeClarificationAsync"/>.</summary>
+    WaitingForClarification,
+
     /// <summary>The maximum number of model calls was reached.</summary>
     MaxIterationsExceeded,
 

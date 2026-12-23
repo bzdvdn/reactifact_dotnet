@@ -44,9 +44,11 @@ public static class ToolAgentFlowExtensions
         ArgumentNullException.ThrowIfNull(tools);
         var effective = options ?? new ToolAgentOptions();
         var approvalPort = flow.Watch<ToolApprovalAnswer>($"{name}:approval").Optional();
+        var clarifyPort = flow.Watch<ToolClarifyAnswer>($"{name}:clarify").Optional();
         var inputs = Inputs.Of(
             ("source", source),
-            ("approval", approvalPort));
+            ("approval", approvalPort),
+            ("clarify", clarifyPort));
 
         return flow.Node<ToolAgentReply>(
             $"{name}:tool",
@@ -78,6 +80,8 @@ public static class ToolAgentFlowExtensions
             KeepRecentObservations = options.KeepRecentObservations,
             ToolPolicy = options.ToolPolicy,
             OnEvent = options.OnEvent,
+            AllowClarify = options.Hitl,
+            MaxAsks = options.MaxAsks,
         };
         var gate = options.Hitl
             ? options.ApprovalGate
@@ -101,6 +105,31 @@ public static class ToolAgentFlowExtensions
             var decision = answer.Approved ? ToolApprovalOutcome.Approved : ToolApprovalOutcome.Denied;
             var resumed = await ToolLoop.ResumeAsync(
                 provider, tools, state, decision, loopOptions, gate, ctx.Resources, ctx.CancellationToken,
+                (message, kind, data) => ctx.Progress(message, kind, data), options.OnEvent)
+                .ConfigureAwait(false);
+            return await ToOutputAsync(
+                resumed, name, ctx, tools, options, loopOptions, gate).ConfigureAwait(false);
+        }
+
+        if (trigger is not null &&
+            trigger.ArtifactType == typeof(ToolClarifyAnswer) &&
+            trigger.ArtifactId.StartsWith(
+                ArtifactTypes.PrefixOf(typeof(ToolClarifyAnswer)) + ":", StringComparison.Ordinal))
+        {
+            var questionId = trigger.ArtifactId[(ArtifactTypes.PrefixOf(typeof(ToolClarifyAnswer)).Length + 1)..];
+            var question = ctx.Context.Get<PendingQuestion>(questionId)
+                           ?? throw new InvalidOperationException(
+                               $"clarification answer '{trigger.ArtifactId}' has no question '{questionId}'");
+            var state = ReadState(question.Data, questionId);
+            var answer = ctx.Context.Get<ToolClarifyAnswer>(trigger.ArtifactId)?.Data.Answer
+                         ?? throw new InvalidOperationException(
+                             $"clarification answer '{trigger.ArtifactId}' is unavailable");
+            if (options.ResumeAnnounce is not null)
+            {
+                ctx.Progress(options.ResumeAnnounce(answer), ProgressKind.Status);
+            }
+            var resumed = await ToolLoop.ResumeClarificationAsync(
+                provider, tools, state, answer, loopOptions, gate, ctx.Resources, ctx.CancellationToken,
                 (message, kind, data) => ctx.Progress(message, kind, data), options.OnEvent)
                 .ConfigureAwait(false);
             return await ToOutputAsync(
@@ -133,6 +162,34 @@ public static class ToolAgentFlowExtensions
         IToolApprovalGate? gate,
         string? sourceId = null)
     {
+        if (result.Status == ToolLoopStatus.WaitingForClarification)
+        {
+            if (!options.Hitl)
+            {
+                return NodeOutput<ToolAgentReply>.None;
+            }
+            var source = sourceId ?? ReadSourceId(result.State, ctx);
+            var asks = result.State.Asks;
+            var questionId = $"tool-clarify:{name}:{source}:{result.State.Iterations}:{asks}";
+            ArtifactTypes.Register<ToolClarifyAnswer>();
+            var question = new PendingQuestion
+            {
+                Question = string.IsNullOrWhiteSpace(result.PendingQuestion)
+                    ? "Please provide the missing information."
+                    : result.PendingQuestion,
+                Kind = QuestionKind.Clarify,
+                AnswerTypeId = ArtifactTypes.IdOf<ToolClarifyAnswer>(),
+                Status = QuestionStatus.Pending,
+                Notes = new Dictionary<string, object?>
+                {
+                    [AgentNote] = name,
+                    [SourceNote] = source,
+                    [StateNote] = JsonSerializer.Serialize(result.State, JsonDefaults.Options),
+                },
+            };
+            ctx.Effects.Create(question, questionId);
+            return NodeOutput<ToolAgentReply>.None;
+        }
         while (result.Status == ToolLoopStatus.WaitingForApproval)
         {
             var pending = result.PendingCall

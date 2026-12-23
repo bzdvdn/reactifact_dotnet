@@ -9,6 +9,12 @@ public sealed record ToolLoopState
     /// <summary>Tool call waiting for approval, or null.</summary>
     public LLMToolCall? PendingCall { get; init; }
 
+    /// <summary>Clarifying question waiting for a human answer, or null.</summary>
+    public string? PendingQuestionText { get; init; }
+
+    /// <summary>Number of clarifying questions asked so far.</summary>
+    public int Asks { get; init; }
+
     /// <summary>Further calls from the same assistant message to process after the pending one.</summary>
     public IReadOnlyList<LLMToolCall> PendingRemaining { get; init; } = [];
 

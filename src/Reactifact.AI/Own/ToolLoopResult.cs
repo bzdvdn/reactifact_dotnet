@@ -18,6 +18,9 @@ public sealed class ToolLoopResult
     /// <summary>Pending tool call when waiting for approval, or null.</summary>
     public LLMToolCall? PendingCall => State.PendingCall;
 
+    /// <summary>Pending clarifying question when waiting for clarification, or null.</summary>
+    public string? PendingQuestion => State.PendingQuestionText;
+
     /// <summary>Full observations collected by the loop, in call order.</summary>
     public IReadOnlyList<ToolObservation> Observations { get; init; } = [];
 
