@@ -399,6 +399,25 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   трассировка tool-call'ов не входят в этот шаг: `FunctionInvokingChatClient`
   метаданные не читает — это следующий слой (policy + `FunctionInvoker`).
 
+## Уточнения v0.15: ToolCatalog и approval-gate
+
+- **Каталог инструментов.** `ToolCatalog` индексирует `AgentTool` по имени
+  (дубли отклоняются), даёт `Groups`, `Find`, `Search(query, group, tag,
+  includeDestructive)`, `ToAITools(names)` и `InvokeAsync(name, args)`;
+  `FromObject` объединяет discovery + политику одобрения.
+- **Approval-политика.** `IToolApprovalPolicy` (и синхронный
+  `DelegateToolApprovalPolicy`) вызывается только для инструментов с
+  `RequiresApproval` или `Destructive`; отказ → `ToolApprovalDeniedException`
+  без вызова инструмента. Gate подключён и в `ToolCatalog.InvokeAsync`, и в
+  `AgentChat.WithTools(policy, tools)` через
+  `FunctionInvokingChatClient.FunctionInvoker` (обёртка над вызовом функции).
+- **Наблюдаемость инструментов.** `AgentTool.InvokeAsync` открывает активность
+  `reactifact.tool` в общем `ReactifactTelemetry.Source` с тегами
+  `reactifact.tool.name/group/destructive/requires_approval/succeeded`,
+  error-статусом при исключении и стандартной длительностью активности.
+  `RunTrace` по-прежнему содержит только спаны узлов; маппинг tool-активностей
+  в `RunTrace` и пауза Flow через `PendingQuestion` — следующие шаги.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
