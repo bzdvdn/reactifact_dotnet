@@ -52,6 +52,26 @@ public class PostgresStoreTests
             Assert.False(reopenedSessions.Delete("second"));
             Assert.Equal(["user/42: сессия"], reopenedSessions.List().ToArray());
 
+            var historyContext = new Context();
+            historyContext.Create(new Seed("history"), "seed");
+            historyContext.ApplyPatch(new Patch().Create(new Answer("first"), "answer:h"));
+            var historyStore = new PostgresSessionStore(dsn, schema);
+            historyStore.Save("history", historyContext);
+            var appended = historyContext.Branch();
+            appended.ApplyPatch(new Patch().Update("answer:h", new Answer("second")));
+            historyStore.Save("history", appended);
+            var loadedHistory = new PostgresSessionStore(dsn, schema).Load("history")!;
+            Assert.Equal(2, loadedHistory.Version);
+            Assert.Equal("second", loadedHistory.Require<Answer>("answer:h").Data.Text);
+            Assert.Equal(2, loadedHistory.Checkpoints().Count);
+            var forked = historyStore.Fork("history", "history-fork", atVersion: 1);
+            Assert.Equal("first", forked.Require<Answer>("answer:h").Data.Text);
+            Assert.Equal("first", historyStore.Load("history-fork")!.Require<Answer>("answer:h").Data.Text);
+            var compacting = new PostgresSessionStore(dsn, schema, compactEvery: 1);
+            compacting.Save("compact", historyContext);
+            compacting.Save("compact", appended);
+            Assert.Equal("second", compacting.Load("compact")!.Require<Answer>("answer:h").Data.Text);
+
             var flow = new Flow("pg-trace");
             var seed = flow.Input<Seed>();
             var answer = flow.Node<Answer>(
