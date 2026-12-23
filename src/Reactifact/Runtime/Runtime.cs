@@ -1,0 +1,792 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace Reactifact;
+
+internal sealed class WorkItem(CompiledNode node, ArtifactEvent trigger, ResolvedInputs inputs)
+{
+    public CompiledNode Node { get; } = node;
+    public ArtifactEvent Trigger { get; } = trigger;
+    public ResolvedInputs Inputs { get; } = inputs;
+}
+
+internal sealed class NodeExecution
+{
+    public required WorkItem Item { get; init; }
+    public NodeContext? Context { get; init; }
+    public NodeOutput? Output { get; init; }
+    public Effects? Effects { get; init; }
+    public Exception? Error { get; init; }
+    public DateTimeOffset StartedAt { get; init; }
+    public TimeSpan Duration { get; init; }
+    public bool Succeeded => Error is null;
+}
+
+/// <summary>
+/// The reactive runtime: generations drain events, match nodes, execute them
+/// against one snapshot, then commit their patches in deterministic work order.
+/// </summary>
+internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
+{
+    public async Task<RunStats> RunAsync(Context context, Budget? budget = null, int? maxIterations = null,
+        CancellationToken cancellationToken = default)
+    {
+        budget ??= config.Budget;
+        var limit = maxIterations ?? budget.MaxIterations ?? config.MaxIterations;
+        var clock = Stopwatch.StartNew();
+        var duration = budget.MaxDuration;
+        using var timeout = duration is not null
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : null;
+        if (timeout is not null)
+        {
+            timeout.CancelAfter(duration!.Value);
+        }
+        var collector = config.Traces ? new TraceCollector(pipeline.Name, DateTimeOffset.UtcNow) : null;
+        var state = new TurnState
+        {
+            Context = context,
+            Budget = budget,
+            MaxIterations = limit,
+            Clock = clock,
+            Token = timeout?.Token ?? cancellationToken,
+            Isolating = config.IsolateErrors,
+            MaxConcurrency = Math.Max(1, config.MaxConcurrency),
+            Trace = collector,
+        };
+        try
+        {
+            BridgeResolvedQuestions(context);
+            if (pipeline.HasStages)
+            {
+                await RunStagedAsync(state).ConfigureAwait(false);
+            }
+            else
+            {
+                await RunFlatAsync(state).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (timeout is not null && timeout.IsCancellationRequested &&
+                                                   !cancellationToken.IsCancellationRequested)
+        {
+            state.Outcome = RunOutcome.BudgetTimeExceeded;
+        }
+        var stats = state.ToStats();
+        if (collector is not null)
+        {
+            var trace = collector.Build(stats, ContextHashing.ContextHash(context));
+            stats.Trace = trace;
+            if (config.TraceStore is { } store)
+            {
+                try
+                {
+                    store.Save(trace);
+                }
+                catch (Exception)
+                {
+                    // Observability is best-effort and must never break the run.
+                }
+            }
+        }
+        return stats;
+    }
+
+    // ------------------------------------------------------------ flat mode
+
+    private async Task RunFlatAsync(TurnState state)
+    {
+        var context = state.Context;
+        while (true)
+        {
+            if (state.Token.IsCancellationRequested)
+            {
+                state.Outcome = RunOutcome.BudgetTimeExceeded;
+                break;
+            }
+            if (context.PendingEvents.Count == 0)
+            {
+                break; // quiescence
+            }
+            if (state.BudgetExhausted())
+            {
+                break;
+            }
+            if (state.Iterations >= state.MaxIterations)
+            {
+                state.Outcome = RunOutcome.IterationsExhausted;
+                break;
+            }
+            state.Iterations++;
+            var events = context.DrainEvents();
+            var runs = await RunGenerationAsync(state, context, pipeline.Nodes, events)
+                .ConfigureAwait(false);
+            if (runs == 0)
+            {
+                break; // no matching work or budget cut
+            }
+        }
+    }
+
+    // ----------------------------------------------------------- staged mode
+
+    private async Task RunStagedAsync(TurnState state)
+    {
+        var context = state.Context;
+        var baseline = context.ListAll().ToDictionary(a => a.Id, a => a.Version, StringComparer.Ordinal);
+        var turnIds = context.PendingEvents.Select(e => e.ArtifactId)
+            .ToHashSet(StringComparer.Ordinal);
+        var stages = pipeline.Stages;
+        var index = 0;
+        var reentered = false;
+        while (index < stages.Count)
+        {
+            if (state.Token.IsCancellationRequested)
+            {
+                state.Outcome = RunOutcome.BudgetTimeExceeded;
+                break;
+            }
+            if (state.BudgetExhausted())
+            {
+                if (context.PendingEvents.Count == 0)
+                {
+                    state.Outcome = RunOutcome.Completed;
+                }
+                break;
+            }
+            if (state.Iterations >= state.MaxIterations)
+            {
+                if (context.PendingEvents.Count > 0)
+                {
+                    state.Outcome = RunOutcome.IterationsExhausted;
+                }
+                break;
+            }
+            await RunStageAsync(state, stages[index], baseline, turnIds, syntheticWake: !reentered)
+                .ConfigureAwait(false);
+            if (state.Outcome != RunOutcome.Completed)
+            {
+                break;
+            }
+            if (state.Iterations >= state.MaxIterations && context.PendingEvents.Count > 0)
+            {
+                state.Outcome = RunOutcome.IterationsExhausted;
+                break;
+            }
+            var reopened = FindReopen(stages, index, context);
+            if (reopened is not null)
+            {
+                index = reopened.Value;
+                reentered = true;
+                continue;
+            }
+            index++;
+            reentered = false;
+        }
+        if (state.Outcome == RunOutcome.Completed &&
+            state.Iterations >= state.MaxIterations &&
+            context.PendingEvents.Count > 0)
+        {
+            state.Outcome = RunOutcome.IterationsExhausted;
+        }
+    }
+
+    private async Task RunStageAsync(TurnState state, CompiledStage stage,
+        Dictionary<string, int> baseline, HashSet<string> turnIds, bool syntheticWake)
+    {
+        var context = state.Context;
+        var startup = syntheticWake ? BuildWakeEvents(state, stage, baseline, turnIds) : [];
+        var first = true;
+        while (true)
+        {
+            if (state.Token.IsCancellationRequested)
+            {
+                state.Outcome = RunOutcome.BudgetTimeExceeded;
+                break;
+            }
+            if (state.Outcome != RunOutcome.Completed)
+            {
+                break;
+            }
+            if (state.BudgetExhausted())
+            {
+                break;
+            }
+            if (state.Iterations >= state.MaxIterations)
+            {
+                break;
+            }
+            var pending = context.TakeEvents(evt => StageMatchesEvent(stage, evt, context));
+            var events = first ? MergeEvents(startup, pending) : pending;
+            first = false;
+            if (events.Count == 0)
+            {
+                break;
+            }
+            state.Iterations++;
+            await RunGenerationAsync(state, context, stage.Nodes, events).ConfigureAwait(false);
+        }
+    }
+
+    private List<ArtifactEvent> BuildWakeEvents(TurnState state, CompiledStage stage,
+        Dictionary<string, int> baseline, HashSet<string> turnIds)
+    {
+        if (stage.Wake == StageWake.Events)
+        {
+            return [];
+        }
+        var context = state.Context;
+        var pendingIds = context.PendingEvents.Select(e => e.ArtifactId)
+            .ToHashSet(StringComparer.Ordinal);
+        var events = new List<ArtifactEvent>();
+        var seen = new HashSet<(string Id, Type Type)>();
+        foreach (var node in stage.Nodes)
+        {
+            foreach (var binding in node.Bindings.Where(b => b.Value.IsTrigger))
+            {
+                foreach (var port in LeafPorts(binding.Value))
+                {
+                    foreach (var artifact in context.List(port.State.ArtifactType, port.State.IncludeSubclasses))
+                    {
+                        if (!port.MatchesArtifact(artifact) || pendingIds.Contains(artifact.Id))
+                        {
+                            continue;
+                        }
+                        if (stage.Wake == StageWake.Turn && !WasTouched(artifact, baseline, turnIds))
+                        {
+                            continue;
+                        }
+                        var eventType = port.CanWakeOn(EventType.ArtifactCreated)
+                            ? EventType.ArtifactCreated
+                            : port.CanWakeOn(EventType.ArtifactUpdated)
+                                ? EventType.ArtifactUpdated
+                                : (EventType?)null;
+                        if (eventType is null)
+                        {
+                            continue;
+                        }
+                        var evt = new ArtifactEvent(eventType.Value, artifact.DataType, artifact.Id);
+                        if (!node.MatchesEvent(evt, context) || !seen.Add((artifact.Id, artifact.DataType)))
+                        {
+                            continue;
+                        }
+                        events.Add(evt);
+                    }
+                }
+            }
+        }
+        return events;
+    }
+
+    private static IEnumerable<Port> LeafPorts(Port port) =>
+        port.State.AnyOfPorts is { } ports ? ports.SelectMany(LeafPorts) : [port];
+
+    private static bool WasTouched(IArtifact artifact, Dictionary<string, int> baseline,
+        HashSet<string> turnIds) =>
+        !baseline.TryGetValue(artifact.Id, out var version) ||
+        version != artifact.Version ||
+        turnIds.Contains(artifact.Id);
+
+    private static bool StageMatchesEvent(CompiledStage stage, ArtifactEvent evt, Context context) =>
+        stage.Nodes.Any(node => node.MatchesEvent(evt, context));
+
+    private static int? FindReopen(IReadOnlyList<CompiledStage> stages, int currentIndex, Context context)
+    {
+        for (var i = 0; i < currentIndex; i++)
+        {
+            if (stages[i].Reopen &&
+                context.PendingEvents.Any(evt => StageMatchesEvent(stages[i], evt, context)))
+            {
+                return i;
+            }
+        }
+        return null;
+    }
+
+    private static List<ArtifactEvent> MergeEvents(
+        IReadOnlyList<ArtifactEvent> first, IReadOnlyList<ArtifactEvent> second)
+    {
+        var seen = new HashSet<(string Id, EventType Type)>();
+        var merged = new List<ArtifactEvent>();
+        foreach (var evt in first.Concat(second))
+        {
+            if (seen.Add((evt.ArtifactId, evt.Type)))
+            {
+                merged.Add(evt);
+            }
+        }
+        return merged;
+    }
+
+    // --------------------------------------------------------- generation
+
+    private async Task<int> RunGenerationAsync(TurnState state, Context context,
+        IReadOnlyList<CompiledNode> nodes, IReadOnlyList<ArtifactEvent> events)
+    {
+        var generationClock = Stopwatch.StartNew();
+        var work = MatchEvents(context, events, nodes);
+        if (work.Count == 0)
+        {
+            RecordGeneration(state, events, 0, 0, generationClock);
+            return 0;
+        }
+        if (state.Budget.MaxRuns is { } maxRuns)
+        {
+            var remaining = maxRuns - state.Runs;
+            if (remaining <= 0)
+            {
+                state.Outcome = RunOutcome.BudgetRunsExceeded;
+                RecordGeneration(state, events, 0, 0, generationClock);
+                return 0;
+            }
+            if (work.Count > remaining)
+            {
+                work = work.Take(remaining).ToList();
+            }
+        }
+
+        var executions = await ExecuteGenerationAsync(state, work).ConfigureAwait(false);
+        // Build every patch against the snapshot first: validation failures abort
+        // the generation before any state transition is committed.
+        var patches = new Patch?[executions.Count];
+        for (var i = 0; i < executions.Count; i++)
+        {
+            if (executions[i].Succeeded)
+            {
+                patches[i] = BuildPatch(executions[i]);
+            }
+        }
+        var writes = new IReadOnlyList<string>?[executions.Count];
+        var committed = 0;
+        for (var i = 0; i < executions.Count; i++)
+        {
+            var patch = patches[i];
+            if (patch is { Operations.Count: > 0 })
+            {
+                var commit = context.ApplyPatch(patch);
+                if (commit is not null)
+                {
+                    committed++;
+                    writes[i] = commit.Writes;
+                }
+            }
+        }
+        state.Runs += executions.Count;
+        if (state.Trace is not null)
+        {
+            var spans = new List<NodeSpan>(executions.Count);
+            for (var i = 0; i < executions.Count; i++)
+            {
+                var execution = executions[i];
+                var node = execution.Item.Node;
+                var nodeWrites = writes[i];
+                spans.Add(new NodeSpan
+                {
+                    Generation = state.Iterations,
+                    Index = i,
+                    Node = node.Name,
+                    Stage = node.Stage?.Name,
+                    Priority = node.Priority,
+                    Trigger = ToTraceEvent(execution.Item.Trigger),
+                    Reads = ToReads(execution.Item.Inputs),
+                    Writes = nodeWrites ?? Array.Empty<string>(),
+                    Committed = nodeWrites is { Count: > 0 },
+                    Succeeded = execution.Succeeded,
+                    Isolated = !execution.Succeeded && state.Isolating,
+                    Error = execution.Error?.Message,
+                    OutputKind = execution.Output?.Kind.ToString(),
+                    StartedAt = execution.StartedAt,
+                    DurationMs = execution.Duration.TotalMilliseconds,
+                });
+            }
+            state.Trace.AddSpans(spans);
+        }
+        RecordGeneration(state, events, work.Count, committed, generationClock);
+        return executions.Count;
+    }
+
+    private static void RecordGeneration(TurnState state, IReadOnlyList<ArtifactEvent> events,
+        int scheduled, int committed, Stopwatch clock)
+    {
+        state.Trace?.AddGeneration(new GenerationTrace
+        {
+            Index = state.Iterations,
+            Events = events.Select(ToTraceEvent).ToArray(),
+            Scheduled = scheduled,
+            Committed = committed,
+            DurationMs = clock.Elapsed.TotalMilliseconds,
+        });
+    }
+
+    private static TraceEvent ToTraceEvent(ArtifactEvent evt) =>
+        new(evt.Type, ArtifactTypes.IdOf(evt.ArtifactType), evt.ArtifactId);
+
+    private static IReadOnlyList<ArtifactRef> ToReads(ResolvedInputs inputs)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var refs = new List<ArtifactRef>();
+        foreach (var artifact in inputs.Map.Values.SelectMany(list => list))
+        {
+            if (seen.Add(artifact.Id))
+            {
+                refs.Add(new ArtifactRef(artifact.Id, ArtifactTypes.IdOf(artifact.DataType)));
+            }
+        }
+        return refs;
+    }
+
+    private static List<WorkItem> MatchEvents(Context context, IReadOnlyList<ArtifactEvent> events,
+        IReadOnlyList<CompiledNode> nodes)
+    {
+        var ordered = nodes.OrderBy(n => n.Priority).ToList(); // stable
+        var work = new List<WorkItem>();
+        var debounced = new Dictionary<CompiledNode, WorkItem>();
+        foreach (var evt in events)
+        {
+            foreach (var node in ordered)
+            {
+                if (!node.MatchesEvent(evt, context))
+                {
+                    continue;
+                }
+                var inputs = node.Resolve(context, evt);
+                if (!node.GatePasses(inputs))
+                {
+                    continue;
+                }
+                var item = new WorkItem(node, evt, inputs);
+                if (node.IsMatchDebounced(evt, context))
+                {
+                    debounced[node] = item;
+                }
+                else
+                {
+                    work.Add(item);
+                }
+            }
+        }
+        work.AddRange(debounced.Values);
+        return work.OrderBy(w => w.Node.Priority).ToList(); // stable by priority
+    }
+
+    private async Task<List<NodeExecution>> ExecuteGenerationAsync(TurnState state, List<WorkItem> work)
+    {
+        if (state.MaxConcurrency <= 1 || work.Count == 1)
+        {
+            var sequential = new List<NodeExecution>(work.Count);
+            foreach (var item in work)
+            {
+                var execution = await ExecuteNodeAsync(state, item, state.Token).ConfigureAwait(false);
+                if (!execution.Succeeded && !state.Isolating)
+                {
+                    throw new NodeExecutionException(item.Node.Name, execution.Error!);
+                }
+                sequential.Add(execution);
+            }
+            return sequential;
+        }
+
+        // Parallel nodes run on the thread pool from the start (so synchronous
+        // CPU-bound nodes really overlap). A fail-loud error cancels siblings
+        // through the linked token; results stay indexed by work order.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(state.Token);
+        using var gate = new SemaphoreSlim(state.MaxConcurrency);
+        var results = new NodeExecution?[work.Count];
+        var failure = 0;
+
+        async Task RunOne(int index, WorkItem item)
+        {
+            var acquired = false;
+            try
+            {
+                await gate.WaitAsync(linked.Token).ConfigureAwait(false);
+                acquired = true;
+                if (linked.IsCancellationRequested)
+                {
+                    return;
+                }
+                var execution = await Task
+                    .Run(() => ExecuteNodeAsync(state, item, linked.Token), CancellationToken.None)
+                    .ConfigureAwait(false);
+                results[index] = execution;
+                if (!execution.Succeeded && !state.Isolating)
+                {
+                    Interlocked.Exchange(ref failure, 1);
+                    await linked.CancelAsync().ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (linked.IsCancellationRequested)
+            {
+                // cancelled by the turn token, the deadline or a sibling failure
+            }
+            finally
+            {
+                if (acquired)
+                {
+                    gate.Release();
+                }
+            }
+        }
+
+        var tasks = new Task[work.Count];
+        for (var i = 0; i < work.Count; i++)
+        {
+            var index = i;
+            tasks[i] = RunOne(index, work[index]);
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+
+        if (state.Token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(state.Token);
+        }
+        if (Volatile.Read(ref failure) == 1)
+        {
+            foreach (var result in results)
+            {
+                if (result is { Succeeded: false } failed)
+                {
+                    throw new NodeExecutionException(failed.Item.Node.Name, failed.Error!);
+                }
+            }
+        }
+        var executions = new List<NodeExecution>(work.Count);
+        for (var i = 0; i < results.Length; i++)
+        {
+            executions.Add(results[i] ?? new NodeExecution
+            {
+                Item = work[i],
+                Error = new OperationCanceledException(linked.Token),
+            });
+        }
+        return executions;
+    }
+
+    private static async Task<NodeExecution> ExecuteNodeAsync(
+        TurnState state, WorkItem item, CancellationToken token)
+    {
+        var node = item.Node;
+        var startedAt = DateTimeOffset.UtcNow;
+        var watch = Stopwatch.StartNew();
+        var effects = new Effects(state.Context, data => ReturnId(item.Trigger, data));
+        var nodeContext = new NodeContext(state.Context, node, item.Trigger, item.Inputs, effects, token);
+        try
+        {
+            var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
+                         ?? throw new InvalidOperationException(
+                             $"node '{node.Name}' returned null NodeOutput");
+            return new NodeExecution
+            {
+                Item = item,
+                Context = nodeContext,
+                Output = output,
+                Effects = effects,
+                StartedAt = startedAt,
+                Duration = watch.Elapsed,
+            };
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (state.Isolating)
+            {
+                Interlocked.Increment(ref state.Errors);
+            }
+            return new NodeExecution
+            {
+                Item = item,
+                Context = nodeContext,
+                Effects = effects,
+                Error = ex,
+                StartedAt = startedAt,
+                Duration = watch.Elapsed,
+            };
+        }
+    }
+
+    // ------------------------------------------------------------- patches
+
+    private static Patch BuildPatch(NodeExecution execution)
+    {
+        var node = execution.Item.Node;
+        var output = execution.Output!;
+        var inputs = execution.Item.Inputs;
+        var patch = new Patch { Author = node.Name };
+        foreach (var id in inputs.ArtifactIds.Distinct(StringComparer.Ordinal))
+        {
+            patch.Reads.Add(id);
+        }
+        var produced = new List<string>();
+        var deleted = new HashSet<string>(StringComparer.Ordinal);
+        var createdByOutput = new List<string>();
+
+        foreach (var operation in execution.Effects!.Operations)
+        {
+            switch (operation)
+            {
+                case CreateOperation create:
+                    ValidateType(node, create.Data.GetType());
+                    produced.Add(create.Id);
+                    break;
+                case UpdateOperation update:
+                    ValidateType(node, update.Data.GetType());
+                    produced.Add(update.Id);
+                    break;
+                case DeleteOperation delete:
+                    deleted.Add(delete.Id);
+                    break;
+            }
+            patch.Operations.Add(operation);
+        }
+
+        switch (output.Kind)
+        {
+            case NodeOutputKind.None:
+                break;
+            case NodeOutputKind.Create:
+                {
+                    var data = output.Payload!;
+                    ValidateType(node, data.GetType());
+                    var id = output.ExplicitId ?? ReturnId(execution.Item.Trigger, data);
+                    patch.Operations.Add(new CreateOperation(id, data));
+                    produced.Add(id);
+                    createdByOutput.Add(id);
+                    break;
+                }
+            case NodeOutputKind.Update:
+                {
+                    var data = output.Payload!;
+                    ValidateType(node, data.GetType());
+                    var id = output.ExplicitId ?? throw new InvalidOperationException(
+                        $"node '{node.Name}': Updated output requires an artifact id");
+                    patch.Operations.Add(new UpdateOperation(id, data, output.ExpectedVersion));
+                    produced.Add(id);
+                    createdByOutput.Add(id);
+                    break;
+                }
+            case NodeOutputKind.Human:
+                {
+                    var question = output.Question!;
+                    var id = output.ExplicitId ?? ReturnId(execution.Item.Trigger, question);
+                    patch.Operations.Add(new CreateOperation(id, question));
+                    produced.Add(id);
+                    createdByOutput.Add(id);
+                    break;
+                }
+            case NodeOutputKind.Delete:
+                {
+                    var id = output.ExplicitId ?? throw new InvalidOperationException(
+                        $"node '{node.Name}': Deleted output requires an artifact id");
+                    patch.Operations.Add(new DeleteOperation(id));
+                    deleted.Add(id);
+                    break;
+                }
+        }
+
+        foreach (var id in createdByOutput)
+        {
+            foreach (var link in output.Links)
+            {
+                if (link.TargetId != id)
+                {
+                    patch.Operations.Add(new LinkOperation(id, link.Relation, link.TargetId));
+                }
+            }
+        }
+
+        if (node.Provenance is { } relation)
+        {
+            foreach (var producedId in produced)
+            {
+                if (deleted.Contains(producedId))
+                {
+                    continue;
+                }
+                foreach (var binding in node.Bindings.Where(b => b.Value.IsTrigger))
+                {
+                    foreach (var input in inputs.All(binding.Key))
+                    {
+                        if (input.Id == producedId)
+                        {
+                            continue;
+                        }
+                        patch.Operations.Add(new LinkOperation(producedId, relation, input.Id));
+                    }
+                }
+            }
+        }
+        return patch;
+    }
+
+    private static void ValidateType(CompiledNode node, Type dataType)
+    {
+        if (dataType == typeof(PendingQuestion) || dataType == typeof(Deletion))
+        {
+            return;
+        }
+        if (node.OutputType.IsAssignableFrom(dataType))
+        {
+            return;
+        }
+        throw new InvalidOperationException(
+            $"node '{node.Name}' produces {node.OutputType.Name}, but returned {dataType.Name}");
+    }
+
+    private static string ReturnId(ArtifactEvent? trigger, object data)
+    {
+        if (trigger is not null)
+        {
+            var prefix = ArtifactTypes.PrefixOf(data.GetType());
+            return $"{prefix}:{trigger.ArtifactId}:{Hashing.ShortHash(data)}";
+        }
+        return AutoIds.For(data);
+    }
+
+    // --------------------------------------------------------------- HITL
+
+    private static void BridgeResolvedQuestions(Context context)
+    {
+        foreach (var questionArtifact in context.List<PendingQuestion>())
+        {
+            var question = questionArtifact.Data;
+            if (question.Status != "resolved" || question.Resolution is null)
+            {
+                continue;
+            }
+            if (!ArtifactTypes.TryResolve(question.AnswerTypeId, out var answerType) || answerType is null)
+            {
+                throw new InvalidOperationException(
+                    $"pending question '{questionArtifact.Id}': unknown answer type '{question.AnswerTypeId}'. " +
+                    "Register the answer type with ArtifactTypes.Register<T>().");
+            }
+            var answerId = $"{ArtifactTypes.PrefixOf(answerType)}:{questionArtifact.Id}";
+            if (context.Get(answerId) is not null)
+            {
+                continue;
+            }
+            var resolution = question.Resolution;
+            if (!answerType.IsInstanceOfType(resolution))
+            {
+                if (resolution is JsonElement element)
+                {
+                    resolution = JsonSerializer.Deserialize(element.GetRawText(), answerType,
+                        JsonDefaults.Options);
+                }
+                if (resolution is null || !answerType.IsInstanceOfType(resolution))
+                {
+                    throw new InvalidOperationException(
+                        $"pending question '{questionArtifact.Id}': answer is not a {answerType.Name}");
+                }
+            }
+            var patch = new Patch { Author = "human" };
+            patch.Reads.Add(questionArtifact.Id);
+            patch.Operations.Add(new CreateOperation(answerId, resolution));
+            patch.Operations.Add(new LinkOperation(answerId, Relations.DerivedFrom, questionArtifact.Id));
+            patch.Operations.Add(new UpdateOperation(questionArtifact.Id,
+                question with { Status = "answered" }, questionArtifact.Version));
+            context.ApplyPatch(patch);
+        }
+    }
+}

@@ -1,0 +1,23 @@
+namespace Reactifact;
+
+/// <summary>Execution settings owned by an <see cref="Application"/>.</summary>
+public sealed class RunConfig
+{
+    /// <summary>Default budget for runs that do not pass an explicit budget.</summary>
+    public Budget Budget { get; init; } = new();
+
+    /// <summary>Default generation limit when neither budget nor call overrides it.</summary>
+    public int MaxIterations { get; init; } = 100;
+
+    /// <summary>Isolate node failures (count them, do not commit) instead of failing loud.</summary>
+    public bool IsolateErrors { get; init; }
+
+    /// <summary>Upper bound on concurrently executing nodes within one generation.</summary>
+    public int MaxConcurrency { get; init; } = 1;
+
+    /// <summary>Collect an in-memory <see cref="RunTrace"/> for each run.</summary>
+    public bool Traces { get; init; }
+
+    /// <summary>Optional store that receives finished traces; failures are ignored.</summary>
+    public ITraceStore? TraceStore { get; init; }
+}

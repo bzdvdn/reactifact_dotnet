@@ -1,0 +1,63 @@
+namespace Reactifact;
+
+/// <summary>A stage builder: nodes registered here run after earlier stages settle.</summary>
+public sealed class FlowStage
+{
+    internal FlowStage(Flow flow, string name, bool reopen, StageWake wake)
+    {
+        Flow = flow;
+        Name = name;
+        Reopen = reopen;
+        Wake = wake;
+    }
+
+    /// <summary>The flow that owns the stage.</summary>
+    public Flow Flow { get; }
+
+    /// <summary>The unique stage name inside the flow.</summary>
+    public string Name { get; }
+
+    /// <summary>True when later events may re-enter this stage.</summary>
+    public bool Reopen { get; }
+
+    /// <summary>How the stage wakes on artifacts that already exist when it starts.</summary>
+    public StageWake Wake { get; }
+
+    internal List<NodeSpec> Nodes { get; } = [];
+
+    /// <summary>Registers a synchronous node in this stage.</summary>
+    /// <param name="name">Unique node name inside the flow.</param>
+    /// <param name="compute">Node body receiving resolved inputs.</param>
+    /// <param name="inputs">Input bindings from name to source port.</param>
+    /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
+    /// <param name="priority">Lower values run and commit first within a generation.</param>
+    public NodeHandle<TOut> Node<TOut>(
+        string name,
+        Func<NodeContext, NodeOutput<TOut>> compute,
+        IReadOnlyDictionary<string, Port>? inputs = null,
+        string? provenance = Relations.DerivedFrom,
+        int priority = 0)
+    {
+        ArgumentNullException.ThrowIfNull(compute);
+        return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this,
+            ctx => Task.FromResult((NodeOutput)compute(ctx)));
+    }
+
+    /// <summary>Registers an asynchronous node returning a typed output in this stage.</summary>
+    /// <param name="name">Unique node name inside the flow.</param>
+    /// <param name="compute">Asynchronous node body receiving resolved inputs.</param>
+    /// <param name="inputs">Input bindings from name to source port.</param>
+    /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
+    /// <param name="priority">Lower values run and commit first within a generation.</param>
+    public NodeHandle<TOut> Node<TOut>(
+        string name,
+        Func<NodeContext, Task<NodeOutput<TOut>>> compute,
+        IReadOnlyDictionary<string, Port>? inputs = null,
+        string? provenance = Relations.DerivedFrom,
+        int priority = 0)
+    {
+        ArgumentNullException.ThrowIfNull(compute);
+        return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this,
+            async ctx => (NodeOutput)await compute(ctx).ConfigureAwait(false));
+    }
+}
