@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.22` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.23` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -92,7 +92,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Патчи | `Patch`/`ApplyPatch` — атомарно, no-op не создаёт коммит; `Create` с занятым id = refresh |
 | Provenance | `RelationName` (все 8 значений как string-backed типы) + `Relations` (константы и `All`/`DefaultRelations`), `Link/Unlink`, `Related`, `Incoming`, `Why` (BFS), `Sources` (по `Locator`), автоматические рёбра из триггерных портов |
 | Хеши | Канонический JSON (сортировка ключей, инвариантная культура, нормализация чисел), `Hashing`, `ContextHashing` |
-| `Flow` | `Input<T>`, `Node<TOut>` (sync/async), `Output`, `Describe`, `Mermaid`, `Validate`, `Compile` → `CompiledFlow`, `BuildApplication` |
+| `Flow` | `Input<T>`, `Watch<T>`, `Node<TOut>` (sync/async), `Output`, `Describe`, `Mermaid`, `Validate`, `Compile` → `CompiledFlow`, `BuildApplication` |
 | Порты | `Created/Updated/Changed/Deleted`, `Readonly`, `Where`, `Debounce`, `Subclasses`, `Optional`, `Many`, `Case<U>`, `Unscoped` |
 | Композиция | `flow.AnyOf(...)` (одинаковый тип или смешанные типы через `GetAny`), `flow.Join(...)` (коррелированный all-of 2–3 портов по ключу), `Scope` (`ByField`+алиасы, `ByKey`, `WithOwner`) на узле + `Unscoped()` на привязке |
 | Ввод узла | `ctx.Get/Value/GetAll/TryGet` по имени привязки **или по экземпляру `Port`** (без строкового ключа) |
@@ -102,7 +102,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`), `OutboxRetry` (`OutboxRetryPolicy`: `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`), `OnDispatchError`; `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`, `PayloadType` (типизированный payload после `ContextSerializer`); `Context.PendingActions()`, `Context.RetryAction(id)` |
-| AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient` (текстовый `/chat/completions` с usage/ошибками), `AgentTools.Function`, `[Tool]`/`[Injected]` + `AgentTools.FromObject`, `ToolCatalog`, `IToolApprovalPolicy`/`DelegateToolApprovalPolicy` + `ToolApprovalDeniedException`, `AgentChat.WithTools(approval, tools)/AskAsync/WithTracing`, `TracingChatClient`, активности `reactifact.tool`/`reactifact.llm` |
+| AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`, `GET /ui` (встроенный дашборд traces/contracts, без CDN); `MapReactifactChat(...)` → `POST /chat`, `GET /chat/history/{sessionId}` через `ISessionStore` + `PendingAnswerFactory`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`) |
@@ -362,15 +362,13 @@ var replay = new ReplayChatClient(new FakeChatClient("r1"), "chat.jsonl"); // з
     исходный тип после snapshot/restore, а не как `JsonElement`; `Attempts`
     входит в состояние артефакта и сохраняется между запусками.
   - Отметки статуса пишутся коммитом с автором `outbox`.
-- **AI.** `Reactifact.AI` — отдельный пакет поверх `Microsoft.Extensions.AI`,
-  ядро от него не зависит. `IChatClient` инжектируется в узлы через
-  `RunConfig.Services`. `AgentTools.Function` оборачивает делегат в
-  `AIFunction` (`AIFunctionFactory`), `AgentChat.WithTools` — в
-  `FunctionInvokingChatClient`, `AgentChat.AskAsync` передаёт tools/instructions.
-  `FakeChatClient` — детерминированный сценарий для тестов без ключа;
-  `ReplayChatClient` пишет JSONL-запись (запрос-отпечаток + текст ответа) и
-  при следующем запуске воспроизводит ответы без вызова inner-клиента,
-  проверяя совпадение запросов.
+- **AI.** Основной слой — `Reactifact.AI` без внешних AI-зависимостей:
+  свои контракты `ILLMProvider`/`LLMTool`, `ToolLoop` и рецепт
+  `AddToolAgent`; провайдеры реализуют `ILLMProvider` и регистрируются как
+  typed-ресурс (`resources.Register<ILLMProvider>(provider)` или
+  `RunConfig.Services`). Опциональный пакет `Reactifact.AI.Microsoft` хранит
+  legacy-мост к `Microsoft.Extensions.AI` (старые `AgentTools`/`ToolCatalog`/
+  `AgentChat`/`IChatClient`-обёртки в том же namespace `Reactifact.AI`).
 
 ### ScenarioLab: сценарии, стабы, фолты и golden
 
@@ -834,13 +832,37 @@ app.MapReactifactChat(reactifactApp, new ReactifactChatOptions
 // GET /chat/history/{sessionId} → активные артефакты сессии.
 ```
 
-- **Провайдеры.** Готовые обёртки: `OpenAICompatibleChatClient(http, model, baseUrl,
-  apiKey)` для любых OpenAI-совместимых `/chat/completions` (OpenAI, DeepSeek,
-  Groq, Mistral, локальные серверы; текст + usage; tool-calling и настоящий
-  стриминг провайдера не реализованы — для них берите пакеты провайдеров
-  `Microsoft.Extensions.AI`). Поверх любого `IChatClient` работают
-  `WithTracing()`, `WithTools(approval, tools)`, `FakeChatClient` и
-  `ReplayChatClient`. Регистрация: `resources.Register<IChatClient>(client)`.
+- **Провайдеры.** В `Reactifact.AI` на собственном `ILLMProvider`:
+  `OpenAICompatibleLLMProvider` (`/chat/completions`: OpenAI, DeepSeek, Groq,
+  Mistral, Together, локальные серверы; tools + streaming SSE + usage),
+  `AnthropicLLMProvider` (`/v1/messages`: tool use + streaming SSE),
+  `GeminiLLMProvider` (`generateContent`/`streamGenerateContent`: function
+  calling + usage), `OllamaLLMProvider` (`/api/chat`: NDJSON streaming + tools).
+  Ошибки HTTP приходят как `LLMProviderException` (`StatusCode`, `Retryable`,
+  `ResponseBody`). Регистрация: `resources.Register<ILLMProvider>(provider)`.
+  Legacy `OpenAICompatibleChatClient` (текстовый `IChatClient`) остался в
+  `Reactifact.AI.Microsoft`.
+
+```csharp
+var provider = new OpenAICompatibleLLMProvider(
+    http, "deepseek-chat", "https://api.deepseek.com/v1", apiKey);
+var agent = flow.AddToolAgent("ops", prompt, LLMTools.FromObject(new K8sTools(k8s)),
+    goal: p => p.Text, options: new ToolAgentOptions { Provider = provider });
+```
+
+```csharp
+// Стриминг на своём слое (один и тот же интерфейс у всех провайдеров):
+await foreach (var ev in provider.StreamAsync(new LLMRequest
+{
+    Messages = [LLMMessage.User("hello")],
+    SystemPrompt = "be brief",
+}))
+{
+    if (ev.Text is { } text) Console.Write(text);
+    if (ev.ToolCall is { } call) Console.WriteLine($"tool {call.Name}({call.ArgumentsJson})");
+    if (ev.Completed) Console.WriteLine($" usage={ev.Usage?.PromptTokens}->{ev.Usage?.CompletionTokens}");
+}
+```
 - **HTTP-чат.** `MapReactifactChat` хранит `Context` сессии в `ISessionStore`:
   новая реплика создаёт seed через `SeedFactory`, при `PendingQuestion` —
   отвечает через `PendingAnswerFactory(message, answerTypeId)` и продолжает
@@ -849,7 +871,7 @@ app.MapReactifactChat(reactifactApp, new ReactifactChatOptions
 
 ### Собственный AI-слой: `ILLMProvider`, `LLMTool`, `ToolLoop`
 
-В `Reactifact.AI` появился框架-независимый слой (без `Microsoft.Extensions.AI`):
+В `Reactifact.AI` свой фреймворк-независимый слой (без `Microsoft.Extensions.AI`):
 
 ```csharp
 var provider = new FakeLLMProvider();
@@ -891,9 +913,25 @@ var done = await ToolLoop.ResumeAsync(
   `PendingRemaining`, `Iterations`, `ToolCallsExecuted`); `ResumeAsync(...,
   Approved|Denied|Pending)` продолжает с того же места. `Denied` не вызывает
   инструмент и отдаёт модели `approval denied`; `Pending` оставляет паузу.
-- Старые `AgentTool`/`ToolCatalog`/`AgentChat`/`TracingChatClient` пока
-  остаются на `Microsoft.Extensions.AI`; перевод их на собственный слой (и
-  вынос моста в опциональный пакет) — следующий шаг.
+- **Свои инструменты и обвязка.** `LLMTools.FromObject` находит
+  `[Tool]`-методы и строит JSON-схему из параметров (исключая `[Injected]`);
+  `LLMTools.Function(delegate)` оборачивает делегат; `LLMToolCatalog` умеет
+  `Search/Groups/Find/Select/InvokeAsync` с `IToolApprovalGate` и пишет
+  `RunTrace.ToolCalls`; `TracingLLMProvider`/`WithTracing()` добавляет
+  `RunTrace.LlmCalls` и активность `reactifact.llm` (в `ToolLoop` не
+  дублируется); `LLMChat.AskAsync(provider, prompt, tools?, instructions?)` —
+  простой текстовый вызов.
+- **Провайдеры.** `OpenAICompatibleLLMProvider`, `AnthropicLLMProvider`,
+  `GeminiLLMProvider`, `OllamaLLMProvider` — свои адаптеры с текстом,
+  tool-calling, streaming, usage и `LLMProviderException`; собранных
+  риелторских ретраев/таймаутов на уровне провайдера пока нет.
+- **Legacy-мост.** Старые `AgentTool`/`ToolCatalog`/`AgentChat`/
+  `TracingChatClient`/`FakeChatClient`/`ReplayChatClient`/
+  `OpenAICompatibleChatClient` перенесены в опциональный пакет
+  `Reactifact.AI.Microsoft` (namespace `Reactifact.AI`, зависимость
+  `Microsoft.Extensions.AI` только там). Основной `Reactifact.AI` от
+  `Microsoft.Extensions.AI` не зависит; `ToolAgent`-рецепт и `ToolLoop`
+  работают на собственном слое.
 
 ### Flow-рецепт tool-агента и HITL-approval через чат
 
@@ -950,7 +988,7 @@ flow.Output(final);
 | `None` из узла | `NodeOutput<T>.None` (типизированный no-op для объявленного выхода) |
 | `effects.create(...)` | `ctx.Effects.Create(...)` |
 | `flow.compile(config)` → `Application` | `flow.BuildApplication(config)` или `flow.Compile().CreateApplication(config)` |
-| `@tool` | `[Tool]`-атрибут на методе + `AgentTools.FromObject(...)` (или `AgentTools.Function(delegate)`) + `ChatOptions.Tools`/`AgentChat.AskAsync` (`Reactifact.AI`) |
+| `@tool` | `[Tool]`-атрибут на методе + `LLMTools.FromObject(...)` (или `LLMTools.Function(delegate)`) + `LLMToolCatalog`/`ToolLoop`/`LLMChat.AskAsync` (`Reactifact.AI`; legacy `AgentTools` — в `Reactifact.AI.Microsoft`) |
 | `Injected[T]`, `RuntimeResources` | `ctx.GetService<T>()` из `IServiceProvider` (`RunConfig.Services`, `Application.Override<T>`) |
 | `Outbox[T]` | `NodeOutput.Outbox<T>(payload, idempotencyKey)` + `RunConfig.Dispatcher` |
 | `ScenarioLab`, traces, sessions, CLI, HTTP, MCP | в дорожной карте |
@@ -1003,17 +1041,19 @@ src/Reactifact/
                     EvalCase, EvalDataset, EvalRunner, EvalReport,
                     EvalCaseResult, EvalFailedException
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
-src/Reactifact.AI/          FakeChatClient, ReplayChatClient, AgentTools, AgentChat
+src/Reactifact.AI/          собственный AI-слой: ILLMProvider, ToolLoop, AddToolAgent, свои провайдеры
+src/Reactifact.AI.Microsoft/ опциональный legacy-мост к Microsoft.Extensions.AI
 src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, ArtifactResponse
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     182 теста: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     196 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
-                            AI/[Tool]/каталог/approval/провайдер, собственный AI-слой/
-                            ToolLoop/HITL/AddToolAgent+чат, outbox retry/typed payload,
-                            сценарии/golden,
+                            AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
+                            ToolLoop/HITL/AddToolAgent+чат, свои tools/catalog/
+                            tracing, OpenAI/Anthropic/Gemini/Ollama (mock HTTP),
+                            outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
@@ -1030,13 +1070,13 @@ API), встроенные анализаторы .NET и `.editorconfig`.
    примеров (support, knowledge, fintech_audit, ...).
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
-3. **Собственный AI-слой дальше**: перевод `AgentTool`/`ToolCatalog`/`AgentChat`
-   на `ILLMProvider`/`LLMTool` (убрать зависимость от `Microsoft.Extensions.AI`
-   из основного пакета, оставить опциональный мост), адаптеры провайдеров
-   (OpenAI-compatible с tools/streaming, Anthropic/Gemini/Ollama), MCP-сервер,
-   веб-чаты примеров (`repair`/`devops`/`knowledge`), перевод старых
-   `AgentChat`/`ToolCatalog` на собственный слой с опциональным мостом к
-   `Microsoft.Extensions.AI`.
+3. **AI-слой и адаптеры**: MCP-сервер/клиент и перенос MCP-утилит,
+   ретраи/таймауты и structured-output на уровне провайдеров, стриминговые
+   helper'ы для `ToolLoop`/`AddToolAgent`, веб-чаты примеров
+   (`repair`/`devops`/`knowledge`), OpenAPI-описание для HTTP-адаптера.
+   Собственный AI-слой, рецепт HITL tool-агента и четыре провайдера
+   (OpenAI-compatible, Anthropic, Gemini, Ollama) уже сделаны; legacy-мост
+   вынесен в `Reactifact.AI.Microsoft`.
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
@@ -1067,10 +1107,15 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   typed-ресурсы (например, `Register<IChatClient>(...)`).
 - CLI работает с уже собранной сборкой приложения (reflection-загрузка в
   `AssemblyLoadContext.Default`); интерактивного REPL/чата и MCP пока нет.
-- `OpenAICompatibleChatClient` — только текст (без tool-calling и streaming
-  провайдера); `MapReactifactChat` не ведёт отдельную историю сообщений (только
-  артефакты сессии) и не поддерживает несколько одновременных запросов к одной
-  сессии (нет блокировки); UI-дашборд простой (JSON-просмотр).
+- Свои провайдеры (`OpenAICompatibleLLMProvider`/`AnthropicLLMProvider`/
+  `GeminiLLMProvider`/`OllamaLLMProvider`) проверены на mock HTTP; live-тесты
+  требуют ключей/серверов. У них нет собственных retry/timeout/structured
+  output, а схемы инструментов `LLMTools.FromObject` покрывают базовые типы,
+  коллекции и вложенные объекты (без `oneOf`/`anyOf` и JSON Schema drafts).
+  Legacy `OpenAICompatibleChatClient` в `Reactifact.AI.Microsoft` по-прежнему
+  только текст. `MapReactifactChat` не ведёт отдельную историю сообщений
+  (только артефакты сессии) и не поддерживает несколько одновременных
+  запросов к одной сессии (нет блокировки); UI-дашборд простой (JSON-просмотр).
 - HTTP-адаптер: `POST /run` и `/stream` засевают один артефакт (тип сида
   выводится, если у flow один тип входа, иначе задайте `SeedType`); нет
   аутентификации/авторизации/CORS/rate-limiting (это ответственность
@@ -1096,19 +1141,21 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - `Merge` сливает только активные артефакты и provenance; удаления (tombstone)
   и очередь событий второй ветки не переносятся.
 - Сервисы в `NodeContext` резолвятся из корневого `IServiceProvider`, без
-  отдельного scope на запуск; outbox-диспетчер вызывается последовательно и
-  fail-loud, без встроенных ретраев/бэкоффа (есть `Context.RetryAction`).
-- `ReplayChatClient` записывает только текст ответов (без tool-call'ов и
-  usage), а `FakeChatClient`/`AgentChat` не претендуют на роль полноценного
-  агентного цикла — цикл вызовов инструментов делает `FunctionInvokingChatClient`
-  из `Microsoft.Extensions.AI`.
-- Approval-gate в `AgentChat.WithTools(policy, tools)` бросает
-  `ToolApprovalDeniedException` при отказе (исключение уходит в tool-loop);
-  паузы Flow с `PendingQuestion` внутри tool-loop пока нет. Tool-вызовы
-  трассируются в `RunTrace.ToolCalls`, только если вызваны внутри
-  трассируемого узла; LLM-вызовы (usage/латентность) пока не спаны.
+  отдельного scope на запуск; outbox-диспетчер вызывается последовательно;
+  ретраи/бэкофф и `OnDispatchError` есть, но фонового воркера/очереди и
+  спанов outbox в `RunTrace` пока нет.
+- `ReplayChatClient` (legacy-мост `Reactifact.AI.Microsoft`) записывает только
+  текст ответов (без tool-call'ов и usage). Собственный цикл вызовов
+  инструментов делает `ToolLoop`/`AddToolAgent`; `FakeLLMProvider` умеет
+  сценарные tool calls.
+- Approval в собственном `ToolLoop` — это `IToolApprovalGate` с
+  `Approved/Denied/Pending` и `ResumeAsync`; в Flow-рецепте `AddToolAgent`
+  `Pending` превращается в `PendingQuestion`, который возобновляется из
+  `MapReactifactChat`. Legacy `AgentChat.WithTools(policy, tools)` по-прежнему
+  бросает `ToolApprovalDeniedException` синхронно (без паузы Flow).
+  Tool- и LLM-спаны пишутся в `RunTrace`, если вызов произошёл внутри
+  трассируемого узла (LLM — через `ToolLoop` или `WithTracing()`).
   `[Tool]`-методы не поддерживают generic-методы.
-- В `RunTrace` пока нет спанов LLM-вызовов и tool-call'ов.
 - Стадии: synthetic wake для `Turn`/`Context` и очередь событий; нет
   outbox-дренажа и отдельных tail-стадий.
 - `Deleted`-порт отдаёт последний снимок удалённого артефакта; маркер

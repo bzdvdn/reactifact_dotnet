@@ -563,6 +563,35 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   возвращается и при `MaxIterationsExceeded`/`MaxToolCallsExceeded` (статус
   доступен вызывающему).
 
+## Уточнения v0.23: собственные провайдеры и опциональный мост Microsoft
+
+- **Границы пакетов.** `Microsoft.Extensions.AI` исключён из `Reactifact.AI`:
+  `FakeChatClient`, `ReplayChatClient`, `TracingChatClient`,
+  `OpenAICompatibleChatClient`, `AgentChat`, `AgentTools`, `AgentTool`,
+  `ToolCatalog`, `IToolApprovalPolicy`/`DelegateToolApprovalPolicy` перенесены
+  в новый опциональный проект `Reactifact.AI.Microsoft` (namespace
+  `Reactifact.AI` сохранён). Основной `Reactifact.AI` зависит только от ядра
+  и собственного `HttpClient`/`System.Text.Json`.
+- **Свои инструменты.** `LLMTools.FromObject`/`Function` строят JSON-схему из
+  параметров (исключая `[Injected]`), поддерживают default-значения,
+  вложенные объекты, коллекции и enum; `LLMToolCatalog` даёт
+  `Search/Groups/Find/Select/InvokeAsync` с `IToolApprovalGate` и
+  телеметрией; `LLMChat.AskAsync` — тонкий helper поверх `ILLMProvider`.
+- **Трассировка.** `TracingLLMProvider`/`WithTracing()` пишет
+  `RunTrace.LlmCalls` и активность `reactifact.llm` для complete/stream;
+  `ToolLoop` не дублирует LLM-спан, если провайдер уже обёрнут.
+- **Провайдеры.** Реализованы `OpenAICompatibleLLMProvider` (chat/completions,
+  tools, SSE streaming, `stream_options.include_usage`),
+  `AnthropicLLMProvider` (messages, tool_use/tool_result, SSE),
+  `GeminiLLMProvider` (generateContent/streamGenerateContent SSE, function
+  calls) и `OllamaLLMProvider` (/api/chat, NDJSON streaming, tools). Ошибки
+  HTTP/JSON нормализованы в `LLMProviderException` (`StatusCode`, `Retryable`,
+  `ResponseBody`); HTTP-тела провайдеров тестируются через mock handler.
+- **Границы.** Провайдеры не делают retry/backoff/timeout сами (это уровень
+  потребителя/ToolLoop), structured output пока не выделен; Anthropic
+  последовательные tool-result отправляются отдельными user-сообщениями (без
+  склейки).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
