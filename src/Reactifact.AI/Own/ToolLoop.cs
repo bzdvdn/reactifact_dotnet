@@ -243,20 +243,26 @@ public static class ToolLoop
             var model = response.Model ?? request.Model;
             activity?.SetTag("reactifact.llm.model", model);
             activity?.SetTag("reactifact.llm.succeeded", true);
-            ReactifactTelemetry.RecordLlmCall(
-                model,
-                response.Usage?.PromptTokens,
-                response.Usage?.CompletionTokens,
-                true,
-                watch.Elapsed.TotalMilliseconds);
+            if (provider is not TracingLLMProvider)
+            {
+                ReactifactTelemetry.RecordLlmCall(
+                    model,
+                    response.Usage?.PromptTokens,
+                    response.Usage?.CompletionTokens,
+                    true,
+                    watch.Elapsed.TotalMilliseconds);
+            }
             return response;
         }
         catch (Exception ex)
         {
             activity?.SetTag("reactifact.llm.succeeded", false);
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            ReactifactTelemetry.RecordLlmCall(
-                request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message);
+            if (provider is not TracingLLMProvider)
+            {
+                ReactifactTelemetry.RecordLlmCall(
+                    request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message);
+            }
             throw;
         }
     }

@@ -2,7 +2,7 @@ namespace Reactifact.AI;
 
 /// <summary>
 /// Framework-owned tool definition: metadata, explicit JSON schema and a raw
-/// JSON handler. Unlike <see cref="AgentTool"/> this does not depend on any
+/// JSON handler. Unlike the optional Microsoft bridge's <c>AgentTool</c> this does not depend on any
 /// external AI library.
 /// </summary>
 public sealed class LLMTool

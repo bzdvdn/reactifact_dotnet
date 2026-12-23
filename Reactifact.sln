@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reactifact.Tests", "tests\R
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reactifact.Cli", "src\Reactifact.Cli\Reactifact.Cli.csproj", "{4D4CA3F5-CB6D-44B5-8F61-DD9BAC7F462A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reactifact.AI.Microsoft", "src\Reactifact.AI.Microsoft\Reactifact.AI.Microsoft.csproj", "{39F5FF41-7F17-41FC-9DCE-930A30283C3F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -131,6 +133,18 @@ Global
 		{4D4CA3F5-CB6D-44B5-8F61-DD9BAC7F462A}.Release|x64.Build.0 = Release|Any CPU
 		{4D4CA3F5-CB6D-44B5-8F61-DD9BAC7F462A}.Release|x86.ActiveCfg = Release|Any CPU
 		{4D4CA3F5-CB6D-44B5-8F61-DD9BAC7F462A}.Release|x86.Build.0 = Release|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Debug|x64.Build.0 = Debug|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Debug|x86.Build.0 = Debug|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Release|x64.ActiveCfg = Release|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Release|x64.Build.0 = Release|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Release|x86.ActiveCfg = Release|Any CPU
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -144,5 +158,6 @@ Global
 		{411915C5-EB3C-40F0-953D-962181DD6E41} = {B36A84DF-456D-A817-6EDD-3EC3E7F6E11F}
 		{F93CAEC1-1385-44C3-B24D-295680868E39} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{4D4CA3F5-CB6D-44B5-8F61-DD9BAC7F462A} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{39F5FF41-7F17-41FC-9DCE-930A30283C3F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
