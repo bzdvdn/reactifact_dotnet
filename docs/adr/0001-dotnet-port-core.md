@@ -592,6 +592,32 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   последовательные tool-result отправляются отдельными user-сообщениями (без
   склейки).
 
+## Уточнения v0.24: порт support-примера, веб-чат и `ChatReply.Data`
+
+- **`ChatReply.Data`.** `ReactifactChatOptions.DataFactory` проецирует
+  `RunResult` в JSON-сериализуемый объект состояния для UI; `ChatReply`
+  получил необязательное поле `Data`. Это позволяет чат-адаптеру отдавать
+  доменные подробности (сумма, order id, citations, история сообщений) без
+  изменения базового контракта `reply/waiting/pendingQuestion/hash`.
+- **`examples/Reactifact.Support`.** Порт Python support-примера на C#:
+  `Question → lookup-order (@tool fetch_order через `LLMTools`/`LLMToolCatalog`)
+  + retrieve-policy → Join → decide → reply | PendingQuestion(Approval) →
+  ApprovalDecision → finalize`. Возврат считается детерминированно в коде;
+  LLM опционален, перефразирует ответ и откатывается к базовому тексту, если
+  потерял order id или точную сумму. Менеджерский approval хранится в
+  `PendingQuestion.Notes`, ответ приходит как `ApprovalDecision` и
+  парсится `SupportChat.PendingAnswer` (yes/approve/ok vs no/deny/reject).
+- **Веб-чат.** `SupportServer.BuildWebApplication` монтирует `MapReactifact` +
+  `MapReactifactChat`, статический `web/index.html` (тёмный чат с примерами,
+  approval-карточкой, decision context и ссылкой на `/ui`), `/health`, `/traces`,
+  `/contracts/mermaid`. UI работает через JSON `POST /chat` и
+  `GET /chat/history/{sid}` (без SSE-контракта `/api/chat/stream`, как в
+  Python-версии).
+- **Границы.** Порт покрывает domain-flow, CLI и веб-чат support-примера; полный
+  набор Python-примеров (`devops` web/tools, `repair`, `knowledge`,
+  `knowledge_formats`, `forklab`, `workspaces`, ...) и общий SSE-контракт
+  чата остаются в дорожной карте.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
