@@ -1023,6 +1023,27 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   список читается и фильтруется в приложении. Masking `DictionaryDetector`
   остаётся in-memory.
 
+## Уточнения v0.40: MCP-сервер и SQLite-словарь masking
+
+- **`McpServer` в `Reactifact.Mcp`.** Транспорт-независимый JSON-RPC handler:
+  `initialize` (capabilities tools/resources/prompts, serverInfo, instructions),
+  `ping`, `tools/list` (inputSchema из `LLMTool.ParametersSchema`,
+  `destructiveHint`), `tools/call` (текстовый контент, `isError` при исключении
+  tool), `resources/templates/list` и `resources/read` для
+  `context://artifacts/{artifact_type}` (JSON-массив активных артефактов типа)
+  и `context://artifact/{artifact_id}`, `prompts/list`; `HandleJsonAsync` и
+  `ServeStdioAsync` для newline-delimited JSON. Хост HTTP/stdio остаётся на
+  стороне приложения, протокол и ресурсы общие.
+- **`MaskStorage.Sqlite`.** `DictionaryDetector` получил storage/path,
+  таблицу `terms(key, value, label)`, нормализацию/алиасы как в memory,
+  транзакционный `Extend`, reopen с сохранением count и `Close`/`IDisposable`
+  (пакет `Microsoft.Data.Sqlite`). Ошибка загрузки по-прежнему poison-ит
+  detector.
+- **Границы.** MCP-сервер не предоставляет prompts и не хостит HTTP/SSE
+  endpoint сам по себе, OAuth token storage не портирован; Postgres stores
+  остаются snapshot/JSONB без отдельных spans/tags/HITL/append-log и
+  retention; token/cost бюджеты `ToolLoop` не добавлены.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
