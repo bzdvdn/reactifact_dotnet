@@ -31,4 +31,7 @@ public sealed class ReactifactApiOptions
     /// Files missing from the directory fall back to the embedded copies.
     /// </summary>
     public string? TemplateDirectory { get; set; }
+
+    /// <summary>Optional artifact/timeline columns shown on the traces dashboard and returned as <c>fields</c>.</summary>
+    public IReadOnlyList<TraceColumn> TraceColumns { get; set; } = [];
 }

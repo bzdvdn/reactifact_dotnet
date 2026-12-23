@@ -58,7 +58,7 @@ public static class ReactifactEndpointRouteBuilderExtensions
         ReactifactPagesEndpointExtensions.MapContractsPages(
             group, effective, prefix, "Reactifact contracts", options.TemplateDirectory);
         ReactifactPagesEndpointExtensions.MapTracePages(
-            group, store, prefix, "Reactifact traces", options.TemplateDirectory);
+            group, store, prefix, "Reactifact traces", options.TemplateDirectory, options.TraceColumns);
         return group;
     }
 

@@ -16,7 +16,10 @@ public class TraceDashboardTests
     private sealed record Answer(string Text);
 
     private static async Task<(WebApplication Web, HttpClient Client, InMemoryTraceStore Store, Application App)>
-        StartAsync(Application? app = null, InMemoryTraceStore? store = null)
+        StartAsync(
+            Application? app = null,
+            InMemoryTraceStore? store = null,
+            Action<ReactifactApiOptions>? configure = null)
     {
         var flow = new Flow("ui-flow");
         var prompt = flow.Input<Prompt>();
@@ -31,7 +34,11 @@ public class TraceDashboardTests
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var web = builder.Build();
-        web.MapReactifact(application, options => options.TraceStore = traceStore);
+        web.MapReactifact(application, options =>
+        {
+            options.TraceStore = traceStore;
+            configure?.Invoke(options);
+        });
         await web.StartAsync();
         var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
         return (web, client, traceStore, application);
@@ -149,6 +156,46 @@ public class TraceDashboardTests
         Assert.Equal("assistant", trace.LlmCalls[0].Node);
         Assert.Equal(1, trace.LlmCalls[0].Generation);
         Assert.NotEmpty(trace.ToolCalls[0].Arguments!);
+    }
+
+    [Fact]
+    public async Task Trace_Columns_Project_Custom_And_Chat_Fields()
+    {
+        var columns = TraceColumns.Chat().Concat(
+        [
+            new TraceColumn
+            {
+                Label = "Answer",
+                Field = "text",
+                Agent = "answer",
+                Direction = TraceColumnDirection.Write,
+                Type = ArtifactTypes.IdOf(typeof(Answer)),
+            },
+        ]).ToArray();
+        var (web, client, store, _) = await StartAsync(configure: options => options.TraceColumns = columns);
+        await using var host = web;
+        using var http = client;
+        var response = await http.PostAsync("/run", Json("{\"text\":\"hello\"}"));
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var id = store.Latest()!.Id;
+
+        using (var columnsJson = JsonDocument.Parse(await http.GetStringAsync("/api/ui/columns")))
+        {
+            Assert.Equal(5, columnsJson.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal("Answer", columnsJson.RootElement.GetProperty("items")[4].GetProperty("label").GetString());
+        }
+        using (var list = JsonDocument.Parse(await http.GetStringAsync("/api/ui/traces")))
+        {
+            var fields = list.RootElement.GetProperty("items")[0].GetProperty("fields");
+            Assert.Equal("hello", fields.GetProperty("User message").GetString());
+            Assert.Equal("HELLO", fields.GetProperty("Assistant message").GetString());
+            Assert.Equal("HELLO", fields.GetProperty("Answer").GetString());
+        }
+        using (var detail = JsonDocument.Parse(await http.GetStringAsync("/api/ui/traces/" + id)))
+        {
+            var fields = detail.RootElement.GetProperty("fields");
+            Assert.Equal("HELLO", fields.GetProperty("Answer").GetString());
+        }
     }
 
     [Fact]

@@ -9,15 +9,17 @@ namespace Reactifact.AspNetCore;
 internal sealed class UiTraceService
 {
     private readonly ITraceStore _store;
+    private readonly IReadOnlyList<TraceColumn> _columns;
     private readonly object _gate = new();
     private readonly Dictionary<string, string> _tagColors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Dictionary<string, object?>>> _annotations =
         new(StringComparer.Ordinal);
     private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
 
-    public UiTraceService(ITraceStore store)
+    public UiTraceService(ITraceStore store, IReadOnlyList<TraceColumn>? columns = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _columns = columns ?? [];
     }
 
     public IReadOnlyList<RunTrace> AllTraces()
@@ -60,8 +62,14 @@ internal sealed class UiTraceService
         var limit = ClampInt(query["limit"], 25, 1, 200);
         var offset = Math.Max(0, ParseInt(query["offset"], 0));
         var ordered = SortTraces(items, sort, order).ToArray();
+        var allTraces = AllTraces();
         var page = ordered.Skip(offset).Take(limit)
-            .Select(trace => UiTraceProjection.Summary(trace, Annotations(trace.Id)))
+            .Select(trace =>
+            {
+                var summary = UiTraceProjection.Summary(trace, Annotations(trace.Id));
+                summary["fields"] = UiTraceColumns.Extract(_columns, trace, allTraces);
+                return summary;
+            })
             .ToArray();
         var prompt = ordered.Sum(trace => trace.LlmCalls.Sum(call => call.PromptTokens ?? 0));
         var completion = ordered.Sum(trace => trace.LlmCalls.Sum(call => call.CompletionTokens ?? 0));
@@ -84,9 +92,13 @@ internal sealed class UiTraceService
     public Dictionary<string, object?>? GetTrace(string id, int? spanLimit, int spanOffset)
     {
         var trace = Find(id);
-        return trace is null
-            ? null
-            : UiTraceProjection.Trace(trace, Annotations(id), spanLimit, spanOffset);
+        if (trace is null)
+        {
+            return null;
+        }
+        var data = UiTraceProjection.Trace(trace, Annotations(id), spanLimit, spanOffset);
+        data["fields"] = UiTraceColumns.Extract(_columns, trace, AllTraces());
+        return data;
     }
 
     public IEnumerable<RunTrace> MatchingTraces(IQueryCollection query)
@@ -97,11 +109,15 @@ internal sealed class UiTraceService
         return SortTraces(items, sort, order);
     }
 
-    public object ListColumns() => new Dictionary<string, object?>
+    public object ListColumns()
     {
-        ["items"] = Array.Empty<object>(),
-        ["total"] = 0,
-    };
+        var items = _columns.Select(column => new Dictionary<string, object?> { ["label"] = column.Label }).ToArray();
+        return new Dictionary<string, object?>
+        {
+            ["items"] = items,
+            ["total"] = items.Length,
+        };
+    }
 
     public object ListTags()
     {

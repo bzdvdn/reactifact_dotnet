@@ -22,13 +22,14 @@ public static class ReactifactPagesEndpointExtensions
         ITraceStore store,
         string prefix = "",
         string title = "Reactifact traces",
-        string? templateDirectory = null)
+        string? templateDirectory = null,
+        IReadOnlyList<TraceColumn>? traceColumns = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(store);
         var normalized = NormalizePrefix(prefix);
         var group = endpoints.MapGroup(normalized);
-        MapTracePages(group, store, normalized, title, templateDirectory);
+        MapTracePages(group, store, normalized, title, templateDirectory, traceColumns);
         return group;
     }
 
@@ -58,10 +59,11 @@ public static class ReactifactPagesEndpointExtensions
         ITraceStore? store,
         string basePath,
         string title,
-        string? templateDirectory = null)
+        string? templateDirectory = null,
+        IReadOnlyList<TraceColumn>? traceColumns = null)
     {
         _ = title;
-        UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory);
+        UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory, traceColumns);
         group.MapGet("/api/traces", () =>
             Results.Json(store?.List() ?? [], JsonDefaults.Options));
         group.MapGet("/api/traces/latest", () =>

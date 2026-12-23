@@ -12,10 +12,11 @@ internal static class UiTraceEndpointMapper
         IEndpointRouteBuilder group,
         ITraceStore? store,
         string basePath,
-        string? templateDirectory)
+        string? templateDirectory,
+        IReadOnlyList<TraceColumn>? columns = null)
     {
         var safeStore = store ?? new InMemoryTraceStore();
-        var service = new UiTraceService(safeStore);
+        var service = new UiTraceService(safeStore, columns);
         var baseUrl = (basePath ?? "").TrimEnd('/');
 
         group.MapGet("/traces/assets/app.css", () =>
@@ -57,7 +58,7 @@ internal static class UiTraceEndpointMapper
         group.MapGet("/api/ui/columns", () => Json(service.ListColumns()));
         group.MapGet("/api/columns", () => Json(service.ListColumns()));
         group.MapGet("/api/ui/traces", (HttpContext context) => Json(service.ListTraces(context.Request.Query)));
-        group.MapGet("/api/ui/traces/export", (HttpContext context) => Export(service, context.Request.Query));
+        group.MapGet("/api/ui/traces/export", (HttpContext context) => Export(service, context.Request.Query, columns));
         group.MapGet("/api/ui/traces/{id}", (string id, HttpContext context) =>
         {
             var limit = ParseNullableInt(context.Request.Query["span_limit"]) ?? 500;
@@ -260,16 +261,22 @@ internal static class UiTraceEndpointMapper
 
     private static IResult Json(object? value) => Results.Json(value, JsonDefaults.Options);
 
-    private static IResult Export(UiTraceService service, IQueryCollection query)
+    private static IResult Export(UiTraceService service, IQueryCollection query, IReadOnlyList<TraceColumn>? columns)
     {
         var ids = query["ids"].Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
         IEnumerable<RunTrace> traces = ids.Length > 0
             ? ids.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => service.Find(id!)).Where(trace => trace is not null).Select(trace => trace!)
             : service.MatchingTraces(query);
         var limit = Math.Clamp(ParseInt(query["limit"], 200), 1, 1000);
-        var items = traces.Take(limit)
-            .Select(trace => UiTraceProjection.Trace(trace, service.Annotations(trace.Id)))
-            .ToArray();
+        var allTraces = service.AllTraces();
+        var items = traces.Take(limit).Select(trace =>
+        {
+            var item = UiTraceProjection.Trace(trace, service.Annotations(trace.Id));
+            item["fields"] = columns is null
+                ? new Dictionary<string, string>()
+                : UiTraceColumns.Extract(columns, trace, allTraces);
+            return item;
+        }).ToArray();
         if (string.Equals(query["format"].FirstOrDefault(), "jsonl", StringComparison.OrdinalIgnoreCase))
         {
             var body = string.Join("\n", items.Select(item => JsonSerializer.Serialize(item, JsonDefaults.Options)));
