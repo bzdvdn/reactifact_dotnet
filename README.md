@@ -5,11 +5,12 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.5` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.6` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста (JSON, файлы, SQLite),
-> сессиями, replay-верификацией и live-наблюдаемостью (OpenTelemetry
-> `ActivitySource` + `IProgress<ProgressEvent>`). Демо из Python-версии
-> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> сессиями, replay-верификацией, live-наблюдаемостью и композицией графа
+> (`AnyOf`, коррелированный `Join`, `Branch`/`Merge`, `Scope`/`Unscoped`).
+> Демо из Python-версии воспроизведено полностью. См.
+> [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -60,12 +61,13 @@ trace          3 spans · 4 generations · 44.1 ms
 | Область | Реализовано |
 | --- | --- |
 | Артефакты | `Artifact<T>` — иммутабельный хэндл `(id, версия, content hash)`; равенство по идентичности; `ArtifactTypes` с явной регистрацией и `[ArtifactType("...")]` |
-| `Context` | `Create` (идемпотентный), `Update` с optimistic concurrency (`ArtifactConflict`), `Delete`, `Touch`, история версий, `Clone`, коммиты, события; для узлов доступен только `IReadOnlyContext` |
+| `Context` | `Create` (идемпотентный), `Update` с optimistic concurrency (`ArtifactConflict`), `Delete`, `Touch`, история версий, `Clone`/`Branch`, `Merge` с политиками конфликтов (`FailOnConflict`/`PreferCurrent`/`PreferOther`), коммиты, события; для узлов доступен только `IReadOnlyContext` |
 | Патчи | `Patch`/`ApplyPatch` — атомарно, no-op не создаёт коммит; `Create` с занятым id = refresh |
 | Provenance | `Relations` (`derived_from`, `supported_by`, …), `Link/Unlink`, `Related`, `Incoming`, `Why` (BFS), `Sources` (по `Locator`), автоматические рёбра из триггерных портов |
 | Хеши | Канонический JSON (сортировка ключей, инвариантная культура, нормализация чисел), `Hashing`, `ContextHashing` |
 | `Flow` | `Input<T>`, `Node<TOut>` (sync/async), `Output`, `Describe`, `Mermaid`, `Validate`, `Compile` → `CompiledFlow`, `BuildApplication` |
-| Порты | `Created/Updated/Changed/Deleted`, `Readonly`, `Where`, `Debounce`, `Subclasses`, `Optional`, `Many`, `Case<U>` |
+| Порты | `Created/Updated/Changed/Deleted`, `Readonly`, `Where`, `Debounce`, `Subclasses`, `Optional`, `Many`, `Case<U>`, `Unscoped` |
+| Композиция | `flow.AnyOf(...)` (одинаковый тип или смешанные типы через `GetAny`), `flow.Join(...)` (коррелированный all-of 2–3 портов по ключу), `scope: "Field"` на узле + `Unscoped()` на привязке |
 | Ввод узла | `ctx.Get/Value/GetAll/TryGet` по имени привязки **или по экземпляру `Port`** (без строкового ключа) |
 | Runtime | Генерации → матчинг событий → снимок → исполнение → коммит в порядке приоритета; реальный параллелизм (`MaxConcurrency`, включая синхронные узлы), отмена соседей при fail-loud, `IsolateErrors`, `NodeExecutionException` |
 | Стадии | `flow.Stage(name, reopen, wake)` с барьером quiescence, `wake: Turn/Context/Events` и повторным входом |
@@ -220,6 +222,57 @@ null-check. `IProgress<ProgressEvent>` синхронно получает со�
 `GenerationCompleted`, `RunCompleted`; исключения в sink-е подавляются и не
 ломают запуск.
 
+### Композиция: AnyOf, Join, Scope и Branch/Merge
+
+```csharp
+// AnyOf: пробуждение по любому из альтернативных портов
+var either = flow.AnyOf(primaryPort, fallbackPort);          // один тип payload, ctx.Value<Signal>("signal")
+var mixed = flow.AnyOf(orderPort, paymentPort);              // разные типы, ctx.GetAny("input")
+
+// Join: коррелированный all-of барьер по ключу; оба порта обязательны в inputs
+var (orderIn, paymentIn) = flow.Join(
+    orders, payments,
+    order => order.OrderId,
+    payment => payment.OrderId);
+var receipt = flow.Node<Receipt>(
+    "receipt",
+    ctx => new Receipt(ctx.Value<Order>("order").OrderId + ":" + ctx.Value<Payment>("payment").Amount),
+    Inputs.Of(("order", orderIn), ("payment", paymentIn)));
+
+// Scope: входы коррелируются с триггером по публичному полю/свойству payload
+var answer = flow.Node<Answer>(
+    "answer",
+    ctx => new Answer(ctx.Value<Memory>("memory").Text),
+    Inputs.Of(("question", questionPort), ("memory", memoryPort.Readonly())),
+    scope: "QueryId");
+var history = flow.Node<Answer>(
+    "history",
+    ctx => new Answer(string.Join(",", ctx.GetAll<Memory>("memories").Select(m => m.Data.Text))),
+    Inputs.Of(("question", questionPort), ("memories", memoryPort.Many().Readonly().Unscoped())),
+    scope: "QueryId");
+
+// Ветвление и слияние контекстов
+var branch = context.Branch();                       // изолированная копия
+var merged = branchA.Merge(branchB);                 // FailOnConflict (по умолчанию)
+var other = branchA.Merge(branchB, MergePolicy.PreferOther);
+```
+
+- `AnyOf<T>(params Port<T>[])` работает для одного типа payload; `AnyOf(params Port[])`
+  возвращает `Port<object>` для смешанных типов, значение читается через
+  `GetAny/GetAllAny`. События выбираются портами-листьями (`.Created()`,
+  `.Updated()`, `Where(...)`).
+- `Join` поддерживает 2 и 3 порта с явными селекторами ключа. Пока для ключа
+  нет артефакта хотя бы одного участника, узел не запускается; полная группа
+  по умолчанию дебаунсится (`debounce: true`) — одно пробуждение на
+  генерацию. Валидация требует привязать все порты группы. Ключи `null`
+  нормализуются в пустую строку.
+- `scope: "Field"` на узле фильтрует все обязательные входы (кроме помеченных
+  `Unscoped()`) по значению этого публичного свойства/поля из payload
+  триггерного артефакта; отсутствие поля у триггера — ошибка с именем поля.
+- `Merge` объединяет активные артефакты и provenance в новую копию контекста
+  и пишет один коммит с автором `merge`; исходные контексты не меняются.
+  Конфликт — одинаковый id с разным типом/содержимым.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -283,9 +336,9 @@ src/Reactifact/
                     InMemory/FileSessionStore, Replay, ReplayReport
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
 examples/Reactifact.Demo/   порт reactifact/demo.py
-tests/Reactifact.Tests/     86 тестов: Context, Flow, Runtime, качество, контракты,
-                            трассы, наблюдаемость, персистентность, SQLite,
-                            replay, PublicApi.approved.txt, демо-паритет
+tests/Reactifact.Tests/     95 тестов: Context, Flow, Runtime, качество, контракты,
+                            трассы, наблюдаемость, композиция, персистентность,
+                            SQLite, replay, PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -295,19 +348,17 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
-   пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
-2. **Продвинутая композиция**: `AnyOf`, коррелированный `Join`, `Branch`/merge
-   контекстов, `Scope`/`Unscoped`, подграфы.
-3. **Агентные возможности**: `Outbox` + диспетчер, DI-ресурсы/`Injected<T>`,
+1. **Агентные возможности**: `Outbox` + диспетчер, DI-ресурсы/`Injected<T>`,
    `@tool`-аналоги, LLM-провайдеры через `Microsoft.Extensions.AI`,
    `FakeLLM`/`ReplayLLM`.
-4. **Тестирование и eval**: `ScenarioLab` (stubs/faults/golden), детерминированные
+2. **Тестирование и eval**: `ScenarioLab` (stubs/faults/golden), детерминированные
    метрики, датасеты.
-5. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
+3. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
    `/traces`), MCP, чат-сессии; knowledge/eval — по необходимости.
-6. **Source generator и AOT**: compile-time проверка графа и генерация
-   регистрации узлов без рефлексии, `IsAotCompatible`.
+4. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
+   пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
+5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
+   проверка графа без рефлексии, `IsAotCompatible`.
 
 ## Известные ограничения v0.2
 
@@ -324,8 +375,13 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - Метрик (`Meter`) пока нет.
 - `FileSessionStore`/`SqliteSessionStore` синхронные и рассчитаны на локальное
   использование; распределённой блокировки и exactly-once нет.
-- Нет `Join`, `AnyOf`, ветвления по union-веткам (`Case<U>` есть на порту, но
-  `flow.branch(...)` ещё нет).
+- Нет `flow.branch(...)` по union-веткам (`Case<U>` есть на порту, но
+  ветвление-роутер не реализовано), подграфов и `Scope`-сессий между ходами.
+- `Join` поддерживает 2–3 участника с явными селекторами ключа и требует
+  привязать все порты группы; `AnyOf<T>` — один тип payload (для смешанных
+  типов используйте `AnyOf(params Port[])` и `GetAny`).
+- `Merge` сливает только активные артефакты и provenance; удаления (tombstone)
+  и очередь событий второй ветки не переносятся.
 - Нет DI-ресурсов в `NodeContext` (только `Context`, `Effects`,
   `CancellationToken`) и нет outbox-диспетчера.
 - Стадии: synthetic wake для `Turn`/`Context` и очередь событий; нет
@@ -355,7 +411,8 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 `TimeProvider`, явная регистрация типов, канонический JSON, статические
 контракты, трассы/`ITraceStore`, JSON- и файловая персистентность, сессии
 (InMemory/File/SQLite), `Context.At`, replay-верификация, live-progress,
-иерархия `ActivitySource`-активностей, снимок публичного API и паритет демо.
+иерархия `ActivitySource`-активностей, `AnyOf`, `Join`, `Scope`/`Unscoped`,
+`Branch`/`Merge`, снимок публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта
