@@ -31,4 +31,8 @@ public sealed class ScenarioLab
     /// <summary>Synchronously creates, configures and runs a scenario in one call.</summary>
     public ScenarioResult Run(string name, Action<Scenario> configure) =>
         RunAsync(name, configure).GetAwaiter().GetResult();
+
+    /// <summary>Builds a rerunnable <see cref="TraceScenario"/> from a trace, bound to this lab.</summary>
+    public TraceScenario FromTrace(RunTrace trace, object? seed = null) =>
+        TraceScenario.FromTrace(trace, seed) with { Lab = this };
 }

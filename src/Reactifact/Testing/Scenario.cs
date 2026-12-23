@@ -34,6 +34,14 @@ public sealed class Scenario
         return this;
     }
 
+    /// <summary>Seeds an artifact using a runtime-known payload type.</summary>
+    public Scenario Seed(object data, string? id = null)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        _seeds.Add(context => context.Create(data, id));
+        return this;
+    }
+
     /// <summary>Registers a stub service instance, overriding the application services for this scenario.</summary>
     public Scenario Stub<T>(T instance) where T : class
     {
