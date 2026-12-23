@@ -1,19 +1,20 @@
 using System.Text.Json;
-using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
 namespace Reactifact.AspNetCore;
 
-/// <summary>Minimal session-based chat endpoints over a Reactifact application.</summary>
+/// <summary>Session-based HTTP chat endpoints over a Reactifact application.</summary>
 public static class ReactifactChatEndpointExtensions
 {
     /// <summary>
-    /// Maps <c>POST {prefix}/chat</c> (body <see cref="ChatRequest"/>) and
-    /// <c>GET {prefix}/chat/history/{sessionId}</c>. Each turn loads the
-    /// session context, answers a pending question when possible or seeds the
-    /// user message, runs the application and saves the context back.
+    /// Maps the legacy chat endpoints (<c>POST /chat</c>, <c>POST /chat/stream</c>,
+    /// <c>GET /chat/history/{sessionId}</c>) and the canonical chat contract
+    /// (<c>POST /api/chat/stream</c> SSE with <c>session</c>/<c>status</c>/<c>tool</c>/<c>message</c>,
+    /// <c>POST /api/chat</c>, <c>GET /api/runs/{sessionId}</c>,
+    /// <c>DELETE /api/runs/{sessionId}</c> plus <c>/runs</c> aliases). All endpoints
+    /// share one <see cref="Chat"/> engine with per-session locking.
     /// </summary>
     public static RouteGroupBuilder MapReactifactChat(
         this IEndpointRouteBuilder endpoints,
@@ -28,70 +29,45 @@ public static class ReactifactChatEndpointExtensions
         {
             prefix = "/" + prefix;
         }
-        var group = endpoints.MapGroup(prefix.TrimEnd('/'));
-        group.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, application, options)));
-        group.MapPost("/chat/stream", (Delegate)((HttpContext context) => HandleChatStreamAsync(context, application, options)));
-        group.MapGet("/chat/history/{sessionId}", (string sessionId) =>
+        var chat = new Chat(application, new ChatConfig
         {
-            var saved = options.Store.Load(sessionId);
-            if (saved is null)
-            {
-                return Results.NotFound();
-            }
-            var artifacts = saved.ListAll().Select(artifact => new ArtifactResponse
-            {
-                Id = artifact.Id,
-                Type = artifact.TypeId,
-                Version = artifact.Version,
-                Sha256 = artifact.ContentHash,
-                Data = JsonSerializer.SerializeToElement(artifact.Data, artifact.DataType, JsonDefaults.Options),
-            }).ToArray();
-            return Results.Json(new ChatHistory(sessionId, artifacts), JsonDefaults.Options);
+            Store = options.Store,
+            SeedFactory = (message, _) => options.SeedFactory(message),
+            PendingAnswerFactory = options.PendingAnswerFactory,
+            ReplyFactory = options.ReplyFactory,
+            DataFactory = options.DataFactory,
+            HistoryFactory = options.HistoryFactory,
         });
+        var group = endpoints.MapGroup(prefix.TrimEnd('/'));
+        group.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, chat)));
+        group.MapPost("/chat/stream", (Delegate)((HttpContext context) => HandleLegacyChatStreamAsync(context, chat)));
+        group.MapGet("/chat/history/{sessionId}", (string sessionId) => HandleLegacyHistory(options, sessionId));
+        group.MapPost("/api/chat/stream", (Delegate)((HttpContext context) => HandleCanonicalChatStreamAsync(context, chat)));
+        group.MapPost("/api/chat", (Delegate)((HttpContext context) => HandleCanonicalChatAsync(context, chat)));
+        group.MapGet("/api/runs/{sessionId}", (string sessionId, HttpContext context) =>
+            HandleRunHistoryAsync(sessionId, context, chat));
+        group.MapDelete("/api/runs/{sessionId}", (string sessionId, HttpContext context) =>
+            HandleDeleteRunAsync(sessionId, context, chat));
+        group.MapGet("/runs/{sessionId}", (string sessionId, HttpContext context) =>
+            HandleRunHistoryAsync(sessionId, context, chat));
+        group.MapDelete("/runs/{sessionId}", (string sessionId, HttpContext context) =>
+            HandleDeleteRunAsync(sessionId, context, chat));
         return group;
     }
 
-    private static async Task<IResult> HandleChatAsync(
-        HttpContext context,
-        Application application,
-        ReactifactChatOptions options)
+    private static async Task<IResult> HandleChatAsync(HttpContext context, Chat chat)
     {
         var (request, error) = await ReadChatRequestAsync(context).ConfigureAwait(false);
-        if (error is not null)
+        if (error is not null || request is null)
         {
-            return Results.Json(new Dictionary<string, object?> { ["error"] = error },
+            return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
                 JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
-        }
-        var sessionContext = options.Store.Load(request!.SessionId) ?? new Context();
-        if (sessionContext.LatestPendingQuestion() is { } pending)
-        {
-            var answer = options.PendingAnswerFactory?.Invoke(request.Message, pending.Data.AnswerTypeId);
-            if (answer is null)
-            {
-                return Results.Json(new ChatReply(request.SessionId, "", true, pending.Data.Question,
-                    ContextHashing.ContextHash(sessionContext), RunOutcome.Completed), JsonDefaults.Options);
-            }
-            sessionContext.ResolveQuestion(pending.Id, answer);
-        }
-        else
-        {
-            sessionContext.Create(options.SeedFactory(request.Message));
         }
         try
         {
-            var result = await application.RunAsync(sessionContext, cancellationToken: context.RequestAborted)
+            var turn = await chat.InvokeAsync(request.Message, request.SessionId, context.RequestAborted)
                 .ConfigureAwait(false);
-            options.Store.Save(request.SessionId, sessionContext);
-            var waiting = sessionContext.LatestPendingQuestion();
-            var reply = new ChatReply(
-                request.SessionId,
-                options.ReplyFactory(result),
-                waiting is not null,
-                waiting?.Data.Question,
-                result.Hash,
-                result.Outcome,
-                options.DataFactory?.Invoke(result));
-            return Results.Json(reply, JsonDefaults.Options);
+            return Results.Json(ToLegacyReply(turn), JsonDefaults.Options);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -104,10 +80,7 @@ public static class ReactifactChatEndpointExtensions
         }
     }
 
-    private static async Task<IResult> HandleChatStreamAsync(
-        HttpContext context,
-        Application application,
-        ReactifactChatOptions options)
+    private static async Task<IResult> HandleLegacyChatStreamAsync(HttpContext context, Chat chat)
     {
         var (request, error) = await ReadChatRequestAsync(context).ConfigureAwait(false);
         if (error is not null || request is null)
@@ -115,73 +88,161 @@ public static class ReactifactChatEndpointExtensions
             return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
                 JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
         }
-        var sessionContext = options.Store.Load(request.SessionId) ?? new Context();
-        if (sessionContext.LatestPendingQuestion() is { } pending)
-        {
-            var answer = options.PendingAnswerFactory?.Invoke(request.Message, pending.Data.AnswerTypeId);
-            if (answer is null)
-            {
-                var waitingReply = new ChatReply(
-                    request.SessionId, "", true, pending.Data.Question,
-                    ContextHashing.ContextHash(sessionContext), RunOutcome.Completed);
-                await StartChatSseAsync(context).ConfigureAwait(false);
-                await WriteChatSseAsync(context, "message", waitingReply).ConfigureAwait(false);
-                return Results.Empty;
-            }
-            sessionContext.ResolveQuestion(pending.Id, answer);
-        }
-        else
-        {
-            sessionContext.Create(options.SeedFactory(request.Message));
-        }
         await StartChatSseAsync(context).ConfigureAwait(false);
-        var channel = Channel.CreateUnbounded<ProgressEvent>(new UnboundedChannelOptions
-        {
-            SingleReader = true,
-            SingleWriter = false,
-            AllowSynchronousContinuations = false,
-        });
-        var writer = new ChatChannelProgress(channel.Writer);
-        var drain = DrainChatProgressAsync(context.Response, channel.Reader, context.RequestAborted);
-        RunResult? result = null;
-        Exception? failure = null;
         try
         {
-            result = await application
-                .RunAsync(sessionContext, budget: null, progress: writer, cancellationToken: context.RequestAborted)
-                .ConfigureAwait(false);
+            await foreach (var item in chat.StreamAsync(request.Message, request.SessionId, context.RequestAborted)
+                               .ConfigureAwait(false))
+            {
+                if (item.Kind == ChatEventKind.Session)
+                {
+                    continue;
+                }
+                if (item.Kind is ChatEventKind.Status or ChatEventKind.Tool)
+                {
+                    var payload = new Dictionary<string, object?>
+                    {
+                        ["kind"] = item.SourceKind,
+                        ["message"] = item.Message,
+                        ["data"] = item.Data.Count == 0 ? null : item.Data,
+                    };
+                    await WriteSseAsync(context.Response, "status", payload, context.RequestAborted).ConfigureAwait(false);
+                }
+                else if (item.Result is { } result)
+                {
+                    await WriteSseAsync(context.Response, "message", ToLegacyReply(result), context.RequestAborted)
+                        .ConfigureAwait(false);
+                }
+            }
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
-            channel.Writer.TryComplete();
-            await drain.ConfigureAwait(false);
             throw;
         }
         catch (Exception ex)
         {
-            failure = ex;
+            await WriteSseAsync(context.Response, "error",
+                new Dictionary<string, object?> { ["error"] = ex.Message }, context.RequestAborted).ConfigureAwait(false);
         }
-        channel.Writer.TryComplete();
-        await drain.ConfigureAwait(false);
-        if (failure is not null)
-        {
-            await WriteChatSseAsync(context, "error",
-                new Dictionary<string, object?> { ["error"] = failure.Message }).ConfigureAwait(false);
-            return Results.Empty;
-        }
-        options.Store.Save(request.SessionId, sessionContext);
-        var waiting = sessionContext.LatestPendingQuestion();
-        var reply = new ChatReply(
-            request.SessionId,
-            options.ReplyFactory(result!),
-            waiting is not null,
-            waiting?.Data.Question,
-            result!.Hash,
-            result.Outcome,
-            options.DataFactory?.Invoke(result));
-        await WriteChatSseAsync(context, "message", reply).ConfigureAwait(false);
         return Results.Empty;
     }
+
+    private static async Task<IResult> HandleCanonicalChatStreamAsync(HttpContext context, Chat chat)
+    {
+        var (request, error) = await ReadCanonicalChatRequestAsync(context).ConfigureAwait(false);
+        if (error is not null || request is null)
+        {
+            return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
+                JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
+        }
+        await StartChatSseAsync(context).ConfigureAwait(false);
+        try
+        {
+            await foreach (var item in chat.StreamAsync(request.Value.Message, request.Value.SessionId, context.RequestAborted)
+                               .ConfigureAwait(false))
+            {
+                switch (item.Kind)
+                {
+                    case ChatEventKind.Session:
+                        await WriteSseAsync(context.Response, "session",
+                            new Dictionary<string, object?> { ["session_id"] = item.SessionId },
+                            context.RequestAborted).ConfigureAwait(false);
+                        break;
+                    case ChatEventKind.Status:
+                    case ChatEventKind.Tool:
+                        var payload = new Dictionary<string, object?>
+                        {
+                            ["message"] = item.Message,
+                            ["source_kind"] = item.SourceKind,
+                        };
+                        if (item.Data.Count > 0)
+                        {
+                            payload["data"] = item.Data;
+                        }
+                        await WriteSseAsync(context.Response,
+                            item.Kind == ChatEventKind.Tool ? "tool" : "status",
+                            payload, context.RequestAborted).ConfigureAwait(false);
+                        break;
+                    case ChatEventKind.Message:
+                        if (item.Result is { } result)
+                        {
+                            await WriteSseAsync(context.Response, "message", result, context.RequestAborted)
+                                .ConfigureAwait(false);
+                        }
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await WriteSseAsync(context.Response, "error", new Dictionary<string, object?>
+            {
+                ["error"] = new Dictionary<string, object?>
+                {
+                    ["code"] = ex.GetType().Name,
+                    ["message"] = ex.Message,
+                },
+                ["message"] = ex.Message,
+            }, context.RequestAborted).ConfigureAwait(false);
+        }
+        return Results.Empty;
+    }
+
+    private static async Task<IResult> HandleCanonicalChatAsync(HttpContext context, Chat chat)
+    {
+        var (request, error) = await ReadCanonicalChatRequestAsync(context).ConfigureAwait(false);
+        if (error is not null || request is null)
+        {
+            return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
+                JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
+        }
+        var turn = await chat.InvokeAsync(request.Value.Message, request.Value.SessionId, context.RequestAborted)
+            .ConfigureAwait(false);
+        return Results.Json(turn, JsonDefaults.Options);
+    }
+
+    private static async Task<IResult> HandleRunHistoryAsync(string sessionId, HttpContext context, Chat chat)
+    {
+        var state = await chat.HistoryAsync(sessionId, context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(state, JsonDefaults.Options);
+    }
+
+    private static async Task<IResult> HandleDeleteRunAsync(string sessionId, HttpContext context, Chat chat)
+    {
+        await chat.DeleteSessionAsync(sessionId, context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(new Dictionary<string, object?> { ["ok"] = true }, JsonDefaults.Options);
+    }
+
+    private static IResult HandleLegacyHistory(ReactifactChatOptions options, string sessionId)
+    {
+        var saved = options.Store.Load(sessionId);
+        if (saved is null)
+        {
+            return Results.NotFound();
+        }
+        var artifacts = saved.ListAll().Select(artifact => new ArtifactResponse
+        {
+            Id = artifact.Id,
+            Type = artifact.TypeId,
+            Version = artifact.Version,
+            Sha256 = artifact.ContentHash,
+            Data = JsonSerializer.SerializeToElement(artifact.Data, artifact.DataType, JsonDefaults.Options),
+        }).ToArray();
+        return Results.Json(new ChatHistory(sessionId, artifacts), JsonDefaults.Options);
+    }
+
+    private static ChatReply ToLegacyReply(ChatTurnResult result) => new(
+        result.SessionId,
+        result.Reply,
+        result.Waiting,
+        result.PendingQuestion,
+        result.Hash,
+        result.Outcome,
+        result.Data);
 
     private static async Task<(ChatRequest? Request, string? Error)> ReadChatRequestAsync(HttpContext context)
     {
@@ -203,6 +264,50 @@ public static class ReactifactChatEndpointExtensions
         return (request, null);
     }
 
+    private static async Task<((string Message, string? SessionId)? Request, string? Error)> ReadCanonicalChatRequestAsync(
+        HttpContext context)
+    {
+        JsonDocument document;
+        try
+        {
+            document = await JsonDocument
+                .ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted)
+                .ConfigureAwait(false);
+        }
+        catch (JsonException ex)
+        {
+            return (null, "invalid JSON: " + ex.Message);
+        }
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return (null, "message is required");
+            }
+            string? message = null;
+            if (root.TryGetProperty("message", out var messageElement) && messageElement.ValueKind == JsonValueKind.String)
+            {
+                message = messageElement.GetString();
+            }
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                return (null, "message is required");
+            }
+            string? sessionId = null;
+            if (root.TryGetProperty("session_id", out var snake) && snake.ValueKind == JsonValueKind.String)
+            {
+                sessionId = snake.GetString();
+            }
+            if (string.IsNullOrWhiteSpace(sessionId) &&
+                root.TryGetProperty("sessionId", out var camel) && camel.ValueKind == JsonValueKind.String)
+            {
+                sessionId = camel.GetString();
+            }
+            return ((message!, string.IsNullOrWhiteSpace(sessionId) ? null : sessionId), null);
+        }
+    }
+
     private static async Task StartChatSseAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status200OK;
@@ -212,40 +317,7 @@ public static class ReactifactChatEndpointExtensions
         await context.Response.StartAsync(context.RequestAborted).ConfigureAwait(false);
     }
 
-    private static async Task DrainChatProgressAsync(
-        HttpResponse response,
-        ChannelReader<ProgressEvent> reader,
-        CancellationToken cancellationToken)
-    {
-        await foreach (var progress in reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-        {
-            var message = progress.Message ?? progress.Kind switch
-            {
-                ProgressKind.NodeStarted => $"Running {progress.Node}…",
-                ProgressKind.GenerationStarted => "Thinking…",
-                ProgressKind.RunStarted => "Starting…",
-                _ => "",
-            };
-            if (message.Length == 0 && progress.Kind is not (ProgressKind.Status or ProgressKind.Agent or ProgressKind.Tool))
-            {
-                continue;
-            }
-            var payload = new Dictionary<string, object?>
-            {
-                ["kind"] = KindName(progress.Kind),
-                ["message"] = message,
-                ["node"] = progress.Node,
-                ["generation"] = progress.Generation,
-                ["data"] = progress.Data,
-            };
-            await WriteChatSseRawAsync(response, "status", payload, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private static Task WriteChatSseAsync(HttpContext context, string eventName, object payload) =>
-        WriteChatSseRawAsync(context.Response, eventName, payload, context.RequestAborted);
-
-    private static async Task WriteChatSseRawAsync(
+    private static async Task WriteSseAsync(
         HttpResponse response,
         string eventName,
         object payload,
@@ -254,24 +326,5 @@ public static class ReactifactChatEndpointExtensions
         var json = JsonSerializer.Serialize(payload, JsonDefaults.Options);
         await response.WriteAsync($"event: {eventName}\ndata: {json}\n\n", cancellationToken).ConfigureAwait(false);
         await response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static string KindName(ProgressKind kind) => kind switch
-    {
-        ProgressKind.RunStarted => "run_start",
-        ProgressKind.Status => "status",
-        ProgressKind.Agent => "agent",
-        ProgressKind.Tool => "tool",
-        ProgressKind.RunCompleted => "run_end",
-        ProgressKind.NodeStarted => "node_start",
-        ProgressKind.NodeCompleted => "node_end",
-        ProgressKind.GenerationStarted => "generation_start",
-        ProgressKind.GenerationCompleted => "generation_end",
-        _ => kind.ToString().ToLowerInvariant(),
-    };
-
-    private sealed class ChatChannelProgress(ChannelWriter<ProgressEvent> writer) : IProgress<ProgressEvent>
-    {
-        public void Report(ProgressEvent value) => writer.TryWrite(value);
     }
 }

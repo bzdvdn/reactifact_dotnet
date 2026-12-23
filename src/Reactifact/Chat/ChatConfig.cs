@@ -1,0 +1,27 @@
+namespace Reactifact;
+
+/// <summary>Configuration for the core session-based <see cref="Chat"/> facade.</summary>
+public sealed class ChatConfig
+{
+    /// <summary>Session store used to persist context snapshots between turns.</summary>
+    public ISessionStore Store { get; init; } = new InMemorySessionStore();
+
+    /// <summary>Builds the seed artifact for a new user message (receives message and session id).</summary>
+    public required Func<string, string, object> SeedFactory { get; init; }
+
+    /// <summary>Optional answer bridge for a pending question; return null to keep waiting.</summary>
+    public Func<string, string, object?>? PendingAnswerFactory { get; init; }
+
+    /// <summary>Projects a finished run into reply text for the terminal frame.</summary>
+    public Func<RunResult, string> ReplyFactory { get; init; } =
+        result => result.Context.ListAll().LastOrDefault()?.Data?.ToString() ?? "";
+
+    /// <summary>Optional projection of a finished run into UI state carried as <see cref="ChatTurnResult.Data"/>.</summary>
+    public Func<RunResult, object?>? DataFactory { get; init; }
+
+    /// <summary>Optional projection of a persisted session context returned by history/runs endpoints.</summary>
+    public Func<IReadOnlyContext, object?>? HistoryFactory { get; init; }
+
+    /// <summary>Reply used when a turn fails before producing a terminal result.</summary>
+    public string FallbackReply { get; init; } = "No reply assembled.";
+}

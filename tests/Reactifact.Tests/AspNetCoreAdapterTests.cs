@@ -325,6 +325,121 @@ public class AspNetCoreAdapterTests
     }
 
     [Fact]
+    public async Task Chat_Canonical_Api_Streams_Session_Status_Tool_Message_And_Runs_History_Delete()
+    {
+        var flow = new Flow("canonical-chat");
+        var prompt = flow.Input<HttpPrompt>();
+        var answer = flow.Node<HttpAnswer>(
+            "work",
+            ctx =>
+            {
+                ctx.Progress("Working on it…", ProgressKind.Agent);
+                ctx.Progress("Running tool get_answer…", ProgressKind.Tool,
+                    new Dictionary<string, object?> { ["tool"] = "get_answer" });
+                return new HttpAnswer(ctx.Value<HttpPrompt>(prompt).Text.ToUpperInvariant());
+            },
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapReactifactChat(flow.BuildApplication(), new ReactifactChatOptions
+        {
+            Store = new InMemorySessionStore(),
+            SeedFactory = message => new HttpPrompt(message),
+            ReplyFactory = result => result.Context.Latest<HttpAnswer>()?.Data.Text ?? "",
+        });
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var stream = await client.PostAsync(
+            "/api/chat/stream",
+            Json("{\"session_id\":\"canon-1\",\"message\":\"hi\"}"));
+        Assert.Equal(System.Net.HttpStatusCode.OK, stream.StatusCode);
+        Assert.StartsWith("text/event-stream", stream.Content.Headers.ContentType!.ToString());
+        var body = await stream.Content.ReadAsStringAsync();
+        Assert.Contains("event: session", body);
+        Assert.Contains("\"session_id\":\"canon-1\"", body);
+        Assert.Contains("event: status", body);
+        Assert.Contains("Working on it…", body);
+        Assert.Contains("\"source_kind\":\"agent\"", body);
+        Assert.Contains("event: tool", body);
+        Assert.Contains("Running tool get_answer…", body);
+        Assert.Contains("\"source_kind\":\"tool\"", body);
+        Assert.Contains("event: message", body);
+        Assert.Contains("\"reply\":\"HI\"", body);
+        Assert.Contains("\"waiting\":false", body);
+
+        using (var runs = JsonDocument.Parse(await client.GetStringAsync("/api/runs/canon-1")))
+        {
+            Assert.Equal("canon-1", runs.RootElement.GetProperty("sessionId").GetString());
+            Assert.Equal(2, runs.RootElement.GetProperty("messages").GetArrayLength());
+            Assert.Equal("user", runs.RootElement.GetProperty("messages")[0].GetProperty("role").GetString());
+            Assert.Equal("hi", runs.RootElement.GetProperty("messages")[0].GetProperty("text").GetString());
+            Assert.Equal("assistant", runs.RootElement.GetProperty("messages")[1].GetProperty("role").GetString());
+            Assert.Equal("HI", runs.RootElement.GetProperty("messages")[1].GetProperty("text").GetString());
+            Assert.Equal(2, runs.RootElement.GetProperty("artifacts").GetArrayLength());
+            Assert.False(runs.RootElement.GetProperty("waiting").GetBoolean());
+        }
+
+        var delete = await client.DeleteAsync("/api/runs/canon-1");
+        using (var deleted = JsonDocument.Parse(await delete.Content.ReadAsStringAsync()))
+        {
+            Assert.True(deleted.RootElement.GetProperty("ok").GetBoolean());
+        }
+        using (var gone = JsonDocument.Parse(await client.GetStringAsync("/api/runs/canon-1")))
+        {
+            Assert.Equal(0, gone.RootElement.GetProperty("messages").GetArrayLength());
+            Assert.Equal(0, gone.RootElement.GetProperty("artifacts").GetArrayLength());
+        }
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await client.GetAsync("/chat/history/canon-1")).StatusCode);
+
+        var invoke = await client.PostAsync(
+            "/api/chat",
+            Json("{\"session_id\":\"canon-2\",\"message\":\"again\"}"));
+        using (var invoked = JsonDocument.Parse(await invoke.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("canon-2", invoked.RootElement.GetProperty("sessionId").GetString());
+            Assert.Equal("AGAIN", invoked.RootElement.GetProperty("reply").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Chat_Canonical_Stream_Generates_Session_And_Reports_Validation_Errors()
+    {
+        var flow = new Flow("canonical-new-session");
+        var prompt = flow.Input<HttpPrompt>();
+        var answer = flow.Node<HttpAnswer>(
+            "echo",
+            ctx => new HttpAnswer(ctx.Value<HttpPrompt>(prompt).Text),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapReactifactChat(flow.BuildApplication(), new ReactifactChatOptions
+        {
+            Store = new InMemorySessionStore(),
+            SeedFactory = message => new HttpPrompt(message),
+            ReplyFactory = result => result.Context.Latest<HttpAnswer>()?.Data.Text ?? "",
+        });
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var stream = await client.PostAsync("/api/chat/stream", Json("{\"message\":\"fresh\"}"));
+        var body = await stream.Content.ReadAsStringAsync();
+        Assert.Contains("event: session", body);
+        Assert.Contains("\"session_id\":\"", body);
+        Assert.Contains("\"reply\":\"fresh\"", body);
+        var bad = await client.PostAsync("/api/chat/stream", Json("{\"session_id\":\"x\"}"));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, bad.StatusCode);
+        var deleteRuns = await client.DeleteAsync("/runs/missing");
+        Assert.Equal(System.Net.HttpStatusCode.OK, deleteRuns.StatusCode);
+    }
+
+    [Fact]
     public async Task MapReactifact_Requires_SeedType_When_Flow_Has_Multiple_Input_Types()
     {
         var flow = new Flow("multi");

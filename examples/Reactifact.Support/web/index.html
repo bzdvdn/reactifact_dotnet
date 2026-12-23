@@ -213,7 +213,7 @@ function applyMessage(payload) {
   if (last) renderContext(last);
 }
 async function streamChat(text) {
-  const resp = await fetch("/chat/stream", {
+  const resp = await fetch("/api/chat/stream", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({sessionId: sid, message: text}),
@@ -240,9 +240,10 @@ async function streamChat(text) {
       }
       if (!data) continue;
       const payload = JSON.parse(data);
-      if (event === "status") setStatus(payload.message || payload.kind, payload.kind);
+      if (event === "status") setStatus(payload.message || payload.source_kind || payload.kind, payload.source_kind || payload.kind);
+      else if (event === "tool") setStatus(payload.message || "Running tool…", "tool");
       else if (event === "message") applyMessage(payload);
-      else if (event === "error") throw new Error(payload.error || "stream error");
+      else if (event === "error") throw new Error(payload.error?.message || payload.message || payload.error || "stream error");
     }
   }
 }
@@ -278,7 +279,7 @@ function newSession() {
 }
 async function loadHistory() {
   try {
-    const resp = await fetch("/chat/history/" + sid);
+    const resp = await fetch("/api/runs/" + sid);
     if (!resp.ok) { showWelcome(); return; }
     const history = await resp.json();
     let count = 0;
