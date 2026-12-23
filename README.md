@@ -5,14 +5,15 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.16` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.17` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
 > `QuestionKind`/статусами и `Scope`, `[Tool]`-атрибутом, `ToolCatalog` и
-> approval-политикой, per-run `ResourcesFactory`, `ScenarioLab`, eval,
-> HTTP-адаптером ASP.NET Core, CLI и примером `Reactifact.DevOps`. Демо из
-> Python-версии воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> approval-политикой, per-run `ResourcesFactory`, tool-call спанами в
+> `RunTrace`, `ScenarioLab`, eval, HTTP-адаптером ASP.NET Core, CLI и примером
+> `Reactifact.DevOps`. Демо из Python-версии воспроизведено полностью. См.
+> [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -109,7 +110,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
 | Время | `Context(TimeProvider)` — тестируемые детерминированные метки времени |
 | Контракты | `flow.Wiring()` / `CompiledFlow.Wiring()` — `WiringReport` (входы, выходы, узлы, привязки, стадии, рёбра); `WiringJson()` |
-| Трассы | `RunConfig { Traces = true }` → `RunResult.Trace` (`RunTrace`: генерации, `NodeSpan` с reads/writes/trigger/duration/error); `ITraceStore` / `InMemoryTraceStore` / `SqliteTraceStore` |
+| Трассы | `RunConfig { Traces = true }` → `RunResult.Trace` (`RunTrace`: генерации, `NodeSpan` с reads/writes/trigger/duration/error, `ToolCallSpan` с name/group/destructive/requiresApproval/succeeded/error/duration); `ITraceStore` / `InMemoryTraceStore` / `SqliteTraceStore` |
 | Персистентность | `ContextSerializer` (`ToSnapshot`/`FromSnapshot`, `ToJson`/`FromJson`, `SaveFile`/`LoadFile`) — активные и удалённые артефакты, история версий, provenance, события, коммиты; валидация типов и content hash |
 | Сессии | `ISessionStore`: `InMemorySessionStore`, `FileSessionStore` (атомарная запись, безопасные имена), `SqliteSessionStore` (пакет `Reactifact.Sqlite`) |
 | Replay и история | `Replay.Verify/VerifyAsync` (прогон → восстановление из снимка → повторный прогон → сравнение хешей/исходов); `Context.At(version)` — состояние после указанного коммита |
@@ -785,42 +786,12 @@ var chat = chatClient.WithTools(approvalPolicy, tools, maxIterations: 8);
   `ToolCatalog.InvokeAsync` или approval-обёртку) создаёт активность
   `reactifact.tool` в `ReactifactTelemetry.Source` с тегами имени, группы,
   `destructive`, `requires_approval`, `succeeded` и error-статусом при сбое.
-
-### Per-run ресурсы: `ResourcesFactory` и `ResourceContext`
-
-```csharp
-var app = flow
-    .BuildApplication(new RunConfig
-    {
-        ResourcesFactory = ctx =>
-        {
-            var resources = new RuntimeResources();
-            resources.Register<IChatClient>(BuildClientFor(ctx.SessionId));
-            resources.Register(new HttpScope(), owned: true); // закроется в конце RunAsync
-            return resources;
-        },
-    })
-    .WithResourceContext(new ResourceContext
-    {
-        SessionId = "s-42",
-        Request = new Dictionary<string, object?> { ["user"] = "alice" },
-        Tick = 7,
-    });
-
-var result = await app.RunAsync(seed);          // фабрика вызывается на каждый запуск
-var overridden = app.Override<IChatClient>(new FakeChatClient()); // override применяется поверх
-```
-
-- `RunConfig.ResourcesFactory` вызывается один раз на `RunAsync` и получает
-  `ResourceContext` (задаётся через `Application.WithResourceContext`, по
-  умолчанию пустой). Созданные ресурсы используются узлами на время запуска и
-  автоматически закрываются (`DisposeAsync`, LIFO) в конце — в том числе при
-  ошибке узла. Каждый запуск получает свежий экземпляр.
-- `Application.Override<T>`/`ScenarioLab.Stub/Fault` применяются поверх
-  результатов фабрики (копия с override, исходные owned-ресурсы закрываются
-  после запуска). `WithResourceContext`/`WithResources`/`WithServices`
-  возвращают копии приложения и не мутируют исходное.
-
+- Если инструмент вызван внутри трассируемого узла (`Traces = true`,
+  `RunResult.Trace != null`), вызов попадает в `RunTrace.ToolCalls` как
+  `ToolCallSpan` (`Sequence`, `Name`, `Group`, `Destructive`,
+  `RequiresApproval`, `Succeeded`, `Error`, `DurationMs`). Контекст трассы
+  передаётся через `AsyncLocal`, поэтому параллельные запуски не смешиваются,
+  а вызовы вне трассируемого узла просто ничего не пишут в trace.
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -896,11 +867,12 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     160 тестов: Context, Flow, Runtime, качество, контракты,
-                            трассы, наблюдаемость, композиция, Scope, kinds, персистентность,
-                            SQLite, ресурсы/DI, outbox, AI/[Tool]/каталог/approval,
-                            сценарии/golden, eval, HTTP, CLI, DevOps-пример, replay,
-                            PublicApi.approved.txt, демо-паритет
+tests/Reactifact.Tests/     162 теста: Context, Flow, Runtime, качество, контракты,
+                            трассы/tool-calls, наблюдаемость, композиция, Scope, kinds,
+                            персистентность, SQLite, ресурсы/DI, outbox,
+                            AI/[Tool]/каталог/approval, сценарии/golden, eval, HTTP,
+                            CLI, DevOps-пример, replay, PublicApi.approved.txt,
+                            демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -914,10 +886,9 @@ API), встроенные анализаторы .NET и `.editorconfig`.
    для HTTP-адаптера.
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
-3. **Агентные возможности дальше**: tool-call спаны в `RunTrace` (сейчас
-   инструменты пишут активность `reactifact.tool`), streaming-ответы LLM,
-   ретраи/бэкофф outbox, HITL-approval, приостанавливающий Flow до ответа
-   человека.
+3. **Агентные возможности дальше**: спаны LLM-вызовов (usage/латентность) в
+   `RunTrace`, streaming-ответы LLM, ретраи/бэкофф outbox, HITL-approval,
+   приостанавливающий Flow до ответа человека.
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
@@ -982,8 +953,9 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - Approval-gate в `AgentChat.WithTools(policy, tools)` бросает
   `ToolApprovalDeniedException` при отказе (исключение уходит в tool-loop);
   паузы Flow с `PendingQuestion` внутри tool-loop пока нет. Tool-вызовы
-  трассируются как активности `reactifact.tool`, но не как `NodeSpan`/`RunTrace`-
-  шаги. `[Tool]`-методы не поддерживают generic-методы.
+  трассируются в `RunTrace.ToolCalls`, только если вызваны внутри
+  трассируемого узла; LLM-вызовы (usage/латентность) пока не спаны.
+  `[Tool]`-методы не поддерживают generic-методы.
 - В `RunTrace` пока нет спанов LLM-вызовов и tool-call'ов.
 - Стадии: synthetic wake для `Turn`/`Context` и очередь событий; нет
   outbox-дренажа и отдельных tail-стадий.

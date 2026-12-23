@@ -438,6 +438,23 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   перечитывает `context.Resources`, поэтому overrides и per-run ресурсы видны
   в `NodeContext.Resources`/`ctx.GetService<T>()`.
 
+## Уточнения v0.17: tool-call спаны в RunTrace
+
+- **`RunTrace.ToolCalls`.** Добавлен `ToolCallSpan` (`Sequence`, `Name`,
+  `Group`, `Destructive`, `RequiresApproval`, `Succeeded`, `Error`,
+  `DurationMs`), сериализуемый в JSON вместе с `RunTrace`. Секвенция
+  назначается `TraceCollector` при записи, спаны сортируются по ней.
+- **Ambient-контекст трассы.** `Runtime` открывает
+  `ReactifactTelemetry.BeginTraceScope(state.Trace)` вокруг выполнения узла
+  (`AsyncLocal`), поэтому tool-вызовы внутри узла (включая параллельные и
+  асинхронные) попадают в трассу своего запуска. Публичный
+  `ReactifactTelemetry.RecordToolCall(...)` — no-op вне трассируемого узла;
+  ручные вызовы вне `RunAsync` не ломаются и ничего не пишут.
+- **AI-пакет пишет спаны.** `AgentTool.InvokeAsync` измеряет длительность,
+  пишет успех/ошибку в trace через `RecordToolCall` и по-прежнему создаёт
+  активность `reactifact.tool`. Approval-отказ происходит до вызова
+  инструмента и поэтому спана не создаёт (как и активности).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
