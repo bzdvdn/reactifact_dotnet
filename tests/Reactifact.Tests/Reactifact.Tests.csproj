@@ -20,10 +20,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.Demo\Reactifact.Demo.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Sqlite\Reactifact.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.DevOps\Reactifact.DevOps.csproj" />
   </ItemGroup>
 
 </Project>

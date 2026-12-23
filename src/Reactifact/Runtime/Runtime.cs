@@ -29,7 +29,7 @@ internal sealed class NodeExecution
 internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceProvider? services = null)
 {
     public async Task<RunStats> RunAsync(Context context, Budget? budget = null, int? maxIterations = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, IProgress<ProgressEvent>? progress = null)
     {
         budget ??= config.Budget;
         var limit = maxIterations ?? budget.MaxIterations ?? config.MaxIterations;
@@ -55,7 +55,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
             Isolating = config.IsolateErrors,
             MaxConcurrency = Math.Max(1, config.MaxConcurrency),
             Trace = collector,
-            Progress = config.Progress,
+            Progress = progress ?? config.Progress,
             Services = services ?? config.Services,
             Dispatcher = config.Dispatcher,
         };

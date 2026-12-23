@@ -135,23 +135,36 @@ public sealed class Context : IReadOnlyContext
     /// or bump <see cref="Version"/>; use <see cref="ApplyPatch"/> for
     /// committed transitions.
     /// </summary>
-    public Artifact<T> Create<T>(T data, string? id = null) where T : notnull
+    public Artifact<T> Create<T>(T data, string? id = null) where T : notnull =>
+        (Artifact<T>)CreateCore(typeof(T), data, id);
+
+    /// <summary>
+    /// Creates an artifact for a runtime-known payload type (for example a
+    /// deserialized seed in an HTTP adapter) under the same uncommitted seed
+    /// semantics as the generic overload.
+    /// </summary>
+    public IArtifact Create(object data, string? id = null)
     {
         ArgumentNullException.ThrowIfNull(data);
-        var type = typeof(T);
+        return CreateCore(data.GetType(), data, id);
+    }
+
+    private IArtifact CreateCore(Type type, object data, string? id)
+    {
+        ArgumentNullException.ThrowIfNull(data);
         id ??= AutoIds.For(data);
         if (_artifacts.TryGetValue(id, out var existing))
         {
-            if (existing is Artifact<T> typed)
+            if (existing.DataType == type)
             {
-                return typed;
+                return existing;
             }
             throw new ArtifactTypeMismatch(id, existing.DataType, type);
         }
 
         var hash = Hashing.ContentHash(data);
         var now = _time.GetUtcNow();
-        var artifact = (Artifact<T>)ArtifactFactory.Create(type, id, data, 1, hash, now, null);
+        var artifact = ArtifactFactory.Create(type, id, data, 1, hash, now, null);
         _artifacts[id] = artifact;
         _order.Add(id);
         _deletedSnapshots.Remove(id);

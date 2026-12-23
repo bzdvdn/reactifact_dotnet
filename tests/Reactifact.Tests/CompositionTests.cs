@@ -32,7 +32,7 @@ public class CompositionTests
         var first = await app.RunAsync(context);
         Assert.Equal("primary:p1", first.Require<Answer>().Data.Text);
         var wiringBinding = flow.Wiring().Nodes.Single(node => node.Name == "answer").Inputs.Single();
-        Assert.Equal(2, wiringBinding.AnyOfTypes.Count);
+        Assert.Single(wiringBinding.AnyOfTypes);
         Assert.Contains(ArtifactTypes.IdOf(typeof(Signal)), wiringBinding.AnyOfTypes);
 
         context.Create(new Signal("fallback", "f1"), "fallback:1");

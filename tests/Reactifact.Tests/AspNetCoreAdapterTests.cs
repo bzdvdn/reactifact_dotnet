@@ -1,0 +1,213 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Reactifact;
+using Reactifact.AspNetCore;
+
+namespace Reactifact.Tests;
+
+public class AspNetCoreAdapterTests
+{
+    private sealed record HttpPrompt(string Text);
+    private sealed record HttpAnswer(string Text);
+    private sealed record OtherInput(string Text);
+
+    private static Flow BuildEchoFlow()
+    {
+        var flow = new Flow("http-echo");
+        var prompt = flow.Input<HttpPrompt>();
+        var answer = flow.Node<HttpAnswer>(
+            "answer",
+            ctx => new HttpAnswer(ctx.Value<HttpPrompt>(prompt).Text.ToUpperInvariant()),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        return flow;
+    }
+
+    private sealed class TestServer : IAsyncDisposable
+    {
+        public required WebApplication App { get; init; }
+        public required HttpClient Client { get; init; }
+        public required InMemoryTraceStore Store { get; init; }
+        public required Application Application { get; init; }
+
+        public async ValueTask DisposeAsync()
+        {
+            Client.Dispose();
+            await App.StopAsync();
+            await App.DisposeAsync();
+        }
+    }
+
+    private static async Task<TestServer> StartServerAsync(Action<ReactifactApiOptions>? configure = null)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var web = builder.Build();
+        var application = BuildEchoFlow().BuildApplication(new RunConfig { Budget = new Budget { MaxRuns = 10 } });
+        var store = new InMemoryTraceStore();
+        web.MapReactifact(application, options =>
+        {
+            options.TraceStore = store;
+            configure?.Invoke(options);
+        });
+        await web.StartAsync();
+        var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+        return new TestServer { App = web, Client = client, Store = store, Application = application };
+    }
+
+    private static StringContent Json(string body) =>
+        new(body, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
+
+    [Fact]
+    public async Task Run_Endpoint_Returns_State_Hash_Artifacts_Relations_And_Trace()
+    {
+        await using var server = await StartServerAsync();
+
+        var response = await server.Client.PostAsync("/run", Json("{\"text\":\"hi\"}"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+        Assert.Equal("http-echo", root.GetProperty("flow").GetString());
+        Assert.Equal("completed", root.GetProperty("outcome").GetString());
+        Assert.Equal(64, root.GetProperty("hash").GetString()!.Length);
+        Assert.Equal(1, root.GetProperty("runs").GetInt32());
+        Assert.Equal(0, root.GetProperty("errors").GetInt32());
+        var artifacts = root.GetProperty("artifacts");
+        Assert.Equal(2, artifacts.GetArrayLength());
+        var answerArtifact = artifacts.EnumerateArray()
+            .Single(artifact => artifact.GetProperty("type").GetString()!.EndsWith("HttpAnswer", StringComparison.Ordinal));
+        Assert.Equal("HI", answerArtifact.GetProperty("data").GetProperty("text").GetString());
+        Assert.Equal(1, answerArtifact.GetProperty("version").GetInt32());
+        Assert.Equal(1, root.GetProperty("relations").GetArrayLength());
+        var trace = root.GetProperty("trace");
+        Assert.Equal(1, trace.GetProperty("spans").GetArrayLength());
+        Assert.Equal("answer", trace.GetProperty("spans")[0].GetProperty("node").GetString());
+        Assert.Equal(server.Store.Latest()!.Id, trace.GetProperty("id").GetString());
+
+        var invalid = await server.Client.PostAsync("/run", Json("{oops"));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var invalidDocument = JsonDocument.Parse(await invalid.Content.ReadAsStringAsync());
+        Assert.Contains("invalid JSON", invalidDocument.RootElement.GetProperty("error").GetString());
+
+        var empty = await server.Client.PostAsync("/run", new StringContent(""));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, empty.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contracts_Endpoints_Expose_Wiring_Describe_And_Mermaid()
+    {
+        await using var server = await StartServerAsync();
+
+        var contracts = await server.Client.GetAsync("/contracts");
+        Assert.Equal(System.Net.HttpStatusCode.OK, contracts.StatusCode);
+        using var document = JsonDocument.Parse(await contracts.Content.ReadAsStringAsync());
+        Assert.Equal("http-echo", document.RootElement.GetProperty("flow").GetString());
+        Assert.Equal(1, document.RootElement.GetProperty("nodes").GetArrayLength());
+        Assert.Equal(1, document.RootElement.GetProperty("edges").GetArrayLength());
+
+        var describe = await server.Client.GetStringAsync("/contracts/describe");
+        Assert.Contains("Flow 'http-echo'", describe);
+        var mermaid = await server.Client.GetStringAsync("/contracts/mermaid");
+        Assert.Contains("flowchart LR", mermaid);
+        Assert.Contains("node_answer", mermaid);
+    }
+
+    [Fact]
+    public async Task Traces_Endpoints_Serve_Recorded_Traces()
+    {
+        await using var server = await StartServerAsync();
+        Assert.Equal("[]", await server.Client.GetStringAsync("/traces"));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/traces/latest")).StatusCode);
+
+        var runResponse = await server.Client.PostAsync("/run", Json("{\"text\":\"hi\"}"));
+        using var runDocument = JsonDocument.Parse(await runResponse.Content.ReadAsStringAsync());
+        var traceId = runDocument.RootElement.GetProperty("trace").GetProperty("id").GetString()!;
+
+        using (var traces = JsonDocument.Parse(await server.Client.GetStringAsync("/traces")))
+        {
+            Assert.Equal(1, traces.RootElement.GetArrayLength());
+            Assert.Equal(traceId, traces.RootElement[0].GetProperty("id").GetString());
+        }
+        using (var latest = JsonDocument.Parse(await server.Client.GetStringAsync("/traces/latest")))
+        {
+            Assert.Equal(traceId, latest.RootElement.GetProperty("id").GetString());
+        }
+        using (var byId = JsonDocument.Parse(await server.Client.GetStringAsync("/traces/" + traceId)))
+        {
+            Assert.Equal("http-echo", byId.RootElement.GetProperty("flow").GetString());
+        }
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/traces/missing")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Stream_Endpoint_Sends_Progress_And_Result_As_Server_Sent_Events()
+    {
+        await using var server = await StartServerAsync();
+
+        var response = await server.Client.PostAsync("/stream", Json("{\"text\":\"hi\"}"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.StartsWith("text/event-stream", response.Content.Headers.ContentType!.ToString());
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("event: progress", body);
+        Assert.Contains("\"kind\":\"runStarted\"", body);
+        Assert.Contains("\"kind\":\"nodeStarted\"", body);
+        Assert.Contains("\"kind\":\"runCompleted\"", body);
+        Assert.Contains("event: result", body);
+
+        var resultLine = body.Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
+            .Single(block => block.StartsWith("event: result", StringComparison.Ordinal))
+            .Split('\n')
+            .Single(line => line.StartsWith("data: ", StringComparison.Ordinal))["data: ".Length..];
+        using var result = JsonDocument.Parse(resultLine);
+        Assert.Equal("completed", result.RootElement.GetProperty("outcome").GetString());
+        Assert.Equal(64, result.RootElement.GetProperty("hash").GetString()!.Length);
+        Assert.Equal(2, result.RootElement.GetProperty("artifacts").GetArrayLength());
+        Assert.Equal(1, result.RootElement.GetProperty("trace").GetProperty("spans").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task PathPrefix_And_IncludeTrace_Options_Are_Applied()
+    {
+        await using var server = await StartServerAsync(options =>
+        {
+            options.PathPrefix = "/api/reactifact/";
+            options.IncludeTrace = false;
+        });
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/run")).StatusCode);
+        var response = await server.Client.PostAsync("/api/reactifact/run", Json("{\"text\":\"hi\"}"));
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(document.RootElement.TryGetProperty("trace", out _));
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await server.Client.GetAsync("/api/reactifact/contracts")).StatusCode);
+    }
+
+    [Fact]
+    public async Task MapReactifact_Requires_SeedType_When_Flow_Has_Multiple_Input_Types()
+    {
+        var flow = new Flow("multi");
+        var first = flow.Input<HttpPrompt>();
+        var second = flow.Input<OtherInput>();
+        var answer = flow.Node<HttpAnswer>(
+            "answer",
+            ctx => new HttpAnswer(ctx.Value<HttpPrompt>(first).Text),
+            Inputs.Of(("first", first), ("second", second)));
+        flow.Output(answer);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        await using var web = builder.Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            web.MapReactifact(flow.BuildApplication()));
+
+        Assert.Contains("SeedType", exception.Message);
+    }
+}

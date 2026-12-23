@@ -1,0 +1,74 @@
+using Reactifact;
+using Reactifact.DevOps;
+
+namespace Reactifact.Tests;
+
+public class DevOpsExampleTests
+{
+    [Theory]
+    [InlineData("pods are crashlooping in production", "k8s", "3 pods CrashLoopBackOff in production")]
+    [InlineData("gitlab pipeline failed in project-42", "gitlab", "pipeline #128 failed on main in project-42")]
+    [InlineData("ansible playbook failed in inventory-prod", "ansible", "deploy.yml failed at task restart-api in inventory-prod")]
+    public async Task Domain_Request_Routes_To_Specialist_And_Builds_Reply(
+        string text,
+        string domain,
+        string summary)
+    {
+        using var services = DevOpsFlow.BuildServices();
+        var app = DevOpsFlow.BuildApplication(services);
+
+        var result = await app.RunAsync(new UserRequest(text));
+
+        Assert.Equal(RunOutcome.Completed, result.Outcome);
+        var report = result.Require<InvestigationReport>();
+        Assert.Equal(domain, report.Data.Domain);
+        Assert.Equal(summary, report.Data.Summary);
+        Assert.Single(result.Context.List<InvestigationReport>());
+        var reply = result.Require<FinalReply>();
+        Assert.Contains($"[{domain}] {summary}", reply.Data.Text);
+        Assert.Equal(3, result.Runs);
+        Assert.Equal(
+            ["route", "investigate_" + domain, "reply"],
+            result.Trace!.Spans.Select(span => span.Node).ToArray());
+        Assert.Contains(result.Context.Relations(sourceId: reply.Id),
+            relation => relation.RelationName == Relations.DerivedFrom &&
+                        result.Context.Get(relation.TargetId) is Artifact<InvestigationReport>);
+    }
+
+    [Fact]
+    public async Task Domain_Functions_Work_Without_Flow_Or_Runtime()
+    {
+        var routed = DevOpsDomain.Route(new UserRequest("pods are crashlooping in production"));
+        Assert.Equal("k8s", routed.Domain);
+        Assert.Equal("production", routed.Target);
+        Assert.Equal("gitlab", DevOpsDomain.Route(new UserRequest("gitlab pipeline failed")).Domain);
+        Assert.Equal("ansible", DevOpsDomain.Route(new UserRequest("playbook failed")).Domain);
+
+        var report = await DevOpsDomain.InvestigateK8sAsync(routed, new FakeK8sClient(), CancellationToken.None);
+        var reply = DevOpsDomain.FormatReply(report);
+        Assert.Contains("3 pods CrashLoopBackOff in production", reply.Text);
+    }
+
+    [Fact]
+    public void Wiring_Shows_Specialist_FanIn_Edges_For_AnyOf()
+    {
+        var flow = DevOpsFlow.BuildFlow();
+
+        Assert.Empty(flow.Validate());
+        var wiring = flow.Wiring();
+        Assert.Equal("devops-assistant", wiring.Flow);
+        var reply = wiring.Nodes.Single(node => node.Name == "reply");
+        var binding = Assert.Single(reply.Inputs);
+        Assert.Contains(ArtifactTypes.IdOf(typeof(InvestigationReport)), binding.AnyOfTypes);
+        var fanIn = wiring.Edges.Where(edge => edge.ToNode == "reply").ToArray();
+        Assert.Equal(3, fanIn.Length);
+        Assert.Equal(
+            ["investigate_ansible", "investigate_gitlab", "investigate_k8s"],
+            fanIn.Select(edge => edge.FromNode ?? "").OrderBy(name => name, StringComparer.Ordinal).ToArray());
+        Assert.All(fanIn, edge => Assert.Equal(ArtifactTypes.IdOf(typeof(InvestigationReport)), edge.Type));
+        Assert.Equal(3, wiring.Edges.Count(edge => edge.FromNode == "route"));
+        var mermaid = flow.Mermaid();
+        Assert.Contains("node_investigate_k8s --> node_reply", mermaid);
+        Assert.Contains("node_route --> node_investigate_gitlab", mermaid);
+    }
+}

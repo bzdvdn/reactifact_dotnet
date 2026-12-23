@@ -40,6 +40,9 @@ public sealed class CompiledFlow
     /// <summary>True when the flow is organized into stages.</summary>
     public bool HasStages => _stages.Count > 0;
 
+    /// <summary>Distinct CLR types declared as flow inputs, in declaration order.</summary>
+    public IReadOnlyList<Type> InputTypes => Inputs.Select(port => port.ArtifactType).Distinct().ToArray();
+
     internal IReadOnlyList<CompiledNode> Nodes => _nodes;
 
     internal IReadOnlyList<CompiledStage> Stages => _stages;
@@ -171,6 +174,7 @@ public sealed class CompiledFlow
                 {
                     AnyOfTypes = binding.Value.State.AnyOfPorts?
                         .Select(port => ArtifactTypes.IdOf(port.ArtifactType))
+                        .Distinct(StringComparer.Ordinal)
                         .ToArray() ?? [],
                     JoinGroup = binding.Value.State.Join?.Id,
                     Unscoped = binding.Value.State.IsUnscoped,
@@ -184,16 +188,22 @@ public sealed class CompiledFlow
                 stage.Reopen,
                 stage.Nodes.Select(node => node.Name).ToArray()))
             .ToArray();
-        var edges = _nodes
-            .SelectMany(node => node.Bindings
-                .Where(binding => binding.Value.State.IsTrigger)
-                .Select(binding => new EdgeWiring(
-                    binding.Value.State.SourceNode,
-                    ArtifactTypes.IdOf(binding.Value.State.ArtifactType),
-                    node.Name,
-                    binding.Key,
-                    binding.Value.State.Event)))
-            .ToArray();
+        var edges = new List<EdgeWiring>();
+        foreach (var node in _nodes)
+        {
+            foreach (var binding in node.Bindings.Where(binding => binding.Value.State.IsTrigger))
+            {
+                foreach (var leaf in TriggerLeaves(binding.Value))
+                {
+                    edges.Add(new EdgeWiring(
+                        leaf.State.SourceNode,
+                        ArtifactTypes.IdOf(leaf.State.ArtifactType),
+                        node.Name,
+                        binding.Key,
+                        leaf.State.Event));
+                }
+            }
+        }
         return new WiringReport(Name, inputs, outputs, nodes, stages, edges);
     }
 
@@ -253,10 +263,13 @@ public sealed class CompiledFlow
         {
             foreach (var binding in node.Bindings.Where(b => b.Value.IsTrigger))
             {
-                var source = binding.Value.State.SourceNode is { } sourceNode
-                    ? Id("node", sourceNode)
-                    : Id("in", TypeName(binding.Value.ArtifactType));
-                builder.AppendLine($"  {source} --> {Id("node", node.Name)}");
+                foreach (var leaf in TriggerLeaves(binding.Value))
+                {
+                    var source = leaf.State.SourceNode is { } sourceNode
+                        ? Id("node", sourceNode)
+                        : Id("in", TypeName(leaf.ArtifactType));
+                    builder.AppendLine($"  {source} --> {Id("node", node.Name)}");
+                }
             }
         }
         foreach (var output in Outputs)
@@ -269,6 +282,9 @@ public sealed class CompiledFlow
         }
         return builder.ToString().TrimEnd();
     }
+
+    private static IEnumerable<Port> TriggerLeaves(Port port) =>
+        port.State.AnyOfPorts is { } leaves ? leaves.SelectMany(TriggerLeaves) : [port];
 
     private static string DescribeNode(CompiledNode node)
     {

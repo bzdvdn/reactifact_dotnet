@@ -41,18 +41,29 @@ public sealed class Application
     public Application WithTraces(bool enabled = true) =>
         new(_pipeline, CopyConfig(_config, traces: enabled), _services);
 
-    private static RunConfig CopyConfig(RunConfig source, IOutboxDispatcher? dispatcher = null, bool? traces = null) => new()
+    /// <summary>Returns a copy of this application that saves traces to the supplied store (enabling traces).</summary>
+    public Application WithTraceStore(ITraceStore store)
     {
-        Budget = source.Budget,
-        MaxIterations = source.MaxIterations,
-        IsolateErrors = source.IsolateErrors,
-        MaxConcurrency = source.MaxConcurrency,
-        Traces = traces ?? source.Traces,
-        TraceStore = source.TraceStore,
-        Progress = source.Progress,
-        Services = source.Services,
-        Dispatcher = dispatcher ?? source.Dispatcher,
-    };
+        ArgumentNullException.ThrowIfNull(store);
+        return new Application(_pipeline, CopyConfig(_config, traceStore: store, traces: true), _services);
+    }
+
+    private static RunConfig CopyConfig(
+        RunConfig source,
+        IOutboxDispatcher? dispatcher = null,
+        bool? traces = null,
+        ITraceStore? traceStore = null) => new()
+        {
+            Budget = source.Budget,
+            MaxIterations = source.MaxIterations,
+            IsolateErrors = source.IsolateErrors,
+            MaxConcurrency = source.MaxConcurrency,
+            Traces = traces ?? source.Traces,
+            TraceStore = traceStore ?? source.TraceStore,
+            Progress = source.Progress,
+            Services = source.Services,
+            Dispatcher = dispatcher ?? source.Dispatcher,
+        };
 
     /// <summary>
     /// Returns a copy of this application where <typeparamref name="T"/> resolves
@@ -73,12 +84,26 @@ public sealed class Application
         return RunAsync(context, budget, cancellationToken);
     }
 
+    /// <summary>Seeds one artifact and runs with a per-run progress sink.</summary>
+    public Task<RunResult> RunAsync<T>(T seed, Budget? budget, IProgress<ProgressEvent>? progress,
+        CancellationToken cancellationToken = default) where T : notnull
+    {
+        var context = new Context();
+        context.Create(seed);
+        return RunAsync(context, budget, progress, cancellationToken);
+    }
+
     /// <summary>Runs over a prepared context.</summary>
-    public async Task<RunResult> RunAsync(Context context, Budget? budget = null,
+    public Task<RunResult> RunAsync(Context context, Budget? budget = null,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(context, budget, progress: null, cancellationToken);
+
+    /// <summary>Runs over a prepared context with a per-run progress sink overriding the configured one.</summary>
+    public async Task<RunResult> RunAsync(Context context, Budget? budget, IProgress<ProgressEvent>? progress,
         CancellationToken cancellationToken = default)
     {
         var runtime = new Runtime(_pipeline, _config, _services);
-        var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken)
+        var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken, progress: progress)
             .ConfigureAwait(false);
         return new RunResult(context, stats);
     }
