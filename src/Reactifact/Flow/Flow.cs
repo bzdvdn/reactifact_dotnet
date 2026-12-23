@@ -54,6 +54,24 @@ public sealed class Flow
         return port;
     }
 
+    /// <summary>
+    /// Declares a non-input observation port that wakes on created/updated
+    /// artifacts of <typeparamref name="T"/> at any point in the run. Useful
+    /// for recipes that need to resume when a bridge or external node commits
+    /// an artifact type that is not part of the flow inputs.
+    /// </summary>
+    /// <param name="name">Optional human-readable port name for contracts.</param>
+    public Port<T> Watch<T>(string? name = null) =>
+        new(new PortState
+        {
+            Flow = this,
+            ArtifactType = typeof(T),
+            ValueType = typeof(T),
+            Event = PortEvent.Changed,
+            IsTrigger = true,
+            Name = name,
+        });
+
     // -------------------------------------------------------------- nodes
 
     /// <summary>Registers a synchronous node. The lambda may return <typeparamref name="TOut"/> directly.</summary>
