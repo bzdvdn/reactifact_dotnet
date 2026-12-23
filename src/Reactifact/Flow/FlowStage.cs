@@ -31,15 +31,17 @@ public sealed class FlowStage
     /// <param name="inputs">Input bindings from name to source port.</param>
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
+    /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext, NodeOutput<TOut>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
-        int priority = 0)
+        int priority = 0,
+        string? scope = null)
     {
         ArgumentNullException.ThrowIfNull(compute);
-        return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this,
+        return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
             ctx => Task.FromResult((NodeOutput)compute(ctx)));
     }
 
@@ -49,15 +51,17 @@ public sealed class FlowStage
     /// <param name="inputs">Input bindings from name to source port.</param>
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
+    /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext, Task<NodeOutput<TOut>>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
-        int priority = 0)
+        int priority = 0,
+        string? scope = null)
     {
         ArgumentNullException.ThrowIfNull(compute);
-        return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this,
+        return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
             async ctx => (NodeOutput)await compute(ctx).ConfigureAwait(false));
     }
 }

@@ -555,7 +555,11 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
                 {
                     continue;
                 }
-                var inputs = node.Resolve(context, evt);
+                if (!TryMatchJoin(node, evt, context, out var joinGroup, out var joinKey))
+                {
+                    continue;
+                }
+                var inputs = node.Resolve(context, evt, joinGroup, joinKey);
                 if (!node.GatePasses(inputs))
                 {
                     continue;
@@ -573,6 +577,62 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
         }
         work.AddRange(debounced.Values);
         return work.OrderBy(w => w.Node.Priority).ToList(); // stable by priority
+    }
+
+    private static bool TryMatchJoin(
+        CompiledNode node,
+        ArtifactEvent evt,
+        Context context,
+        out JoinGroup? group,
+        out string? key)
+    {
+        group = null;
+        key = null;
+        foreach (var binding in node.Bindings)
+        {
+            var port = binding.Value;
+            if (!port.IsTrigger || port.State.Join is not { } join || !port.MatchesEvent(evt, context))
+            {
+                continue;
+            }
+            group = join;
+            var triggerArtifact = evt.Type == EventType.ArtifactDeleted
+                ? context.LastDeleted(evt.ArtifactId)
+                : context.Get(evt.ArtifactId);
+            if (triggerArtifact is null)
+            {
+                return false;
+            }
+            var member = port.State.JoinMember!;
+            key = member.Key(triggerArtifact.Data) ?? "";
+            foreach (var candidate in join.Members)
+            {
+                var satisfied = false;
+                foreach (var artifact in context.List(
+                             candidate.Port.State.ArtifactType,
+                             candidate.Port.State.IncludeSubclasses))
+                {
+                    if (candidate.Port.MatchesArtifact(artifact) &&
+                        string.Equals(candidate.Key(artifact.Data) ?? "", key, StringComparison.Ordinal))
+                    {
+                        satisfied = true;
+                        break;
+                    }
+                }
+                if (!satisfied && ReferenceEquals(candidate, member) &&
+                    candidate.Port.MatchesArtifact(triggerArtifact) &&
+                    string.Equals(candidate.Key(triggerArtifact.Data) ?? "", key, StringComparison.Ordinal))
+                {
+                    satisfied = true; // the deleted trigger artifact is no longer active
+                }
+                if (!satisfied)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return true;
     }
 
     private async Task<List<NodeExecution>> ExecuteGenerationAsync(TurnState state, List<WorkItem> work)

@@ -48,6 +48,12 @@ public sealed class Port<T> : Port
     /// <summary>Reads all matching artifacts instead of the latest one.</summary>
     public Port<T> Many() => With(State with { IsMany = true });
 
+    /// <summary>
+    /// Ignores the node-level correlation scope on this binding and reads
+    /// matching artifacts across all scopes.
+    /// </summary>
+    public Port<T> Unscoped() => With(State with { IsUnscoped = true });
+
     /// <summary>Selects one branch of a discriminated artifact hierarchy.</summary>
     public Port<U> Case<U>() where U : T => new(State with
     {

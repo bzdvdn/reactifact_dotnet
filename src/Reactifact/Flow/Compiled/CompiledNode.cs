@@ -1,6 +1,6 @@
 namespace Reactifact;
 
-/// <summary>Compiled node with input resolution and event matching helpers.</summary>
+/// <summary>Compiled node with input resolution, join correlation and event matching helpers.</summary>
 internal sealed class CompiledNode(NodeSpec spec)
 {
     public NodeSpec Spec { get; } = spec;
@@ -8,6 +8,7 @@ internal sealed class CompiledNode(NodeSpec spec)
     public int Priority => Spec.Priority;
     public IReadOnlyList<KeyValuePair<string, Port>> Bindings => Spec.Bindings;
     public string? Provenance => Spec.Provenance;
+    public string? ScopeField => Spec.Scope;
     public Type OutputType => Spec.OutputType;
     public FlowStage? Stage => Spec.Stage;
 
@@ -20,12 +21,42 @@ internal sealed class CompiledNode(NodeSpec spec)
         return matching.Count > 0 && matching.All(b => b.Value.IsDebounced);
     }
 
-    public ResolvedInputs Resolve(IReadOnlyContext context, ArtifactEvent? trigger)
+    public ResolvedInputs Resolve(
+        IReadOnlyContext context,
+        ArtifactEvent? trigger,
+        JoinGroup? joinGroup = null,
+        string? joinKey = null)
     {
+        var scopeField = ScopeField;
+        object? scopeValue = null;
+        var scoped = scopeField is not null && trigger is not null;
+        if (scoped)
+        {
+            var triggerArtifact = trigger!.Type == EventType.ArtifactDeleted
+                ? context.LastDeleted(trigger.ArtifactId)
+                : context.Get(trigger.ArtifactId);
+            if (triggerArtifact is not null)
+            {
+                scopeValue = ScopeValues.Read(triggerArtifact.Data, scopeField!);
+            }
+            else
+            {
+                scoped = false;
+            }
+        }
+
         var map = new Dictionary<string, List<IArtifact>>(StringComparer.Ordinal);
         foreach (var binding in Bindings)
         {
-            map[binding.Key] = ResolvePort(context, binding.Value, trigger);
+            map[binding.Key] = ResolvePort(
+                context,
+                binding.Value,
+                trigger,
+                joinGroup,
+                joinKey,
+                scoped,
+                scopeField,
+                scopeValue);
         }
         return new ResolvedInputs(map);
     }
@@ -33,17 +64,55 @@ internal sealed class CompiledNode(NodeSpec spec)
     public bool GatePasses(ResolvedInputs inputs) =>
         Bindings.All(b => b.Value.IsOptional || inputs.All(b.Key).Count > 0);
 
-    private static List<IArtifact> ResolvePort(IReadOnlyContext context, Port port, ArtifactEvent? trigger)
+    private static List<IArtifact> ResolvePort(
+        IReadOnlyContext context,
+        Port port,
+        ArtifactEvent? trigger,
+        JoinGroup? joinGroup,
+        string? joinKey,
+        bool scoped,
+        string? scopeField,
+        object? scopeValue)
     {
         var result = new List<IArtifact>();
         var state = port.State;
+
+        bool Accept(IArtifact artifact)
+        {
+            if (!port.MatchesArtifact(artifact))
+            {
+                return false;
+            }
+            if (state.Join is { } group && joinGroup is not null && ReferenceEquals(group, joinGroup))
+            {
+                var key = state.JoinMember!.Key(artifact.Data) ?? "";
+                if (!string.Equals(key, joinKey ?? "", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+            if (scoped && !state.IsUnscoped && scopeField is not null &&
+                !ScopeValues.Matches(artifact.Data, scopeField, scopeValue))
+            {
+                return false;
+            }
+            return true;
+        }
 
         if (state.AnyOfPorts is not null)
         {
             var fromTrigger = trigger is not null && port.IsTrigger && port.MatchesEvent(trigger, context);
             foreach (var sub in state.AnyOfPorts)
             {
-                var candidates = ResolvePort(context, sub, fromTrigger ? trigger : null);
+                var candidates = ResolvePort(
+                    context,
+                    sub,
+                    fromTrigger ? trigger : null,
+                    joinGroup,
+                    joinKey,
+                    scoped,
+                    scopeField,
+                    scopeValue);
                 if (state.IsMany)
                 {
                     result.AddRange(candidates);
@@ -62,7 +131,7 @@ internal sealed class CompiledNode(NodeSpec spec)
             var artifact = trigger!.Type == EventType.ArtifactDeleted
                 ? context.LastDeleted(trigger.ArtifactId)
                 : context.Get(trigger.ArtifactId);
-            if (artifact is not null && port.MatchesArtifact(artifact))
+            if (artifact is not null && Accept(artifact))
             {
                 result.Add(artifact);
             }
@@ -72,7 +141,7 @@ internal sealed class CompiledNode(NodeSpec spec)
         {
             foreach (var artifact in context.List(state.ArtifactType, state.IncludeSubclasses))
             {
-                if (port.MatchesArtifact(artifact))
+                if (Accept(artifact))
                 {
                     result.Add(artifact);
                 }
@@ -85,8 +154,7 @@ internal sealed class CompiledNode(NodeSpec spec)
             return result;
         }
 
-        var latest = context.List(state.ArtifactType, state.IncludeSubclasses)
-            .LastOrDefault(port.MatchesArtifact);
+        var latest = context.List(state.ArtifactType, state.IncludeSubclasses).LastOrDefault(Accept);
         if (latest is not null)
         {
             result.Add(latest);

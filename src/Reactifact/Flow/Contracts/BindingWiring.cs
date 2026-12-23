@@ -17,4 +17,14 @@ public sealed record BindingWiring(
     bool Optional,
     bool Many,
     bool Debounced,
-    bool IncludeSubclasses);
+    bool IncludeSubclasses)
+{
+    /// <summary>Stable type ids of the alternative ports for an AnyOf binding.</summary>
+    public IReadOnlyList<string> AnyOfTypes { get; init; } = [];
+
+    /// <summary>Join group id for correlated join bindings, or null.</summary>
+    public int? JoinGroup { get; init; }
+
+    /// <summary>True when the binding ignores the node-level correlation scope.</summary>
+    public bool Unscoped { get; init; }
+}

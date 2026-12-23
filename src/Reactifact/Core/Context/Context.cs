@@ -835,6 +835,65 @@ public sealed class Context : IReadOnlyContext
             record.CreatedAt ?? default,
             producedBy);
 
+    /// <summary>Creates an isolated branch of the context; artifacts are immutable and shared safely.</summary>
+    public Context Branch() => Clone();
+
+    /// <summary>
+    /// Merges active artifacts and provenance edges of another context into a
+    /// copy of this one. Same-id artifacts with different content are conflicts
+    /// resolved by <paramref name="policy"/>; the merge itself is recorded as a
+    /// single commit when it changes state.
+    /// </summary>
+    /// <exception cref="MergeConflictException">Conflicts exist and the policy is <see cref="MergePolicy.FailOnConflict"/>.</exception>
+    public Context Merge(Context other, MergePolicy policy = MergePolicy.FailOnConflict)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        var conflicts = new List<MergeConflict>();
+        foreach (var artifact in other.ListAll())
+        {
+            var current = Get(artifact.Id);
+            if (current is not null &&
+                (current.DataType != artifact.DataType || current.ContentHash != artifact.ContentHash))
+            {
+                conflicts.Add(new MergeConflict(artifact.Id, current.ContentHash, artifact.ContentHash));
+            }
+        }
+        if (conflicts.Count > 0 && policy == MergePolicy.FailOnConflict)
+        {
+            throw new MergeConflictException(conflicts);
+        }
+
+        var merged = Clone();
+        var patch = new Patch { Author = "merge" };
+        foreach (var artifact in other.ListAll())
+        {
+            var current = merged.Get(artifact.Id);
+            if (current is null)
+            {
+                patch.Operations.Add(new CreateOperation(artifact.Id, artifact.Data));
+            }
+            else if (current.DataType != artifact.DataType || current.ContentHash != artifact.ContentHash)
+            {
+                if (policy == MergePolicy.PreferOther)
+                {
+                    patch.Operations.Add(new UpdateOperation(artifact.Id, artifact.Data));
+                }
+            }
+        }
+        foreach (var relation in other.Relations())
+        {
+            if (!merged.Relations().Contains(relation))
+            {
+                patch.Operations.Add(new LinkOperation(relation.SourceId, relation.RelationName, relation.TargetId));
+            }
+        }
+        if (patch.Operations.Count > 0)
+        {
+            merged.ApplyPatch(patch);
+        }
+        return merged;
+    }
+
     /// <summary>Creates an isolated copy for parallel explorations; artifacts are immutable.</summary>
     public Context Clone()
     {

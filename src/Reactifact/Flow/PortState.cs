@@ -17,4 +17,7 @@ internal sealed record PortState
     public string? SourceNode { get; init; }
     public string? Name { get; init; }
     public IReadOnlyList<Port>? AnyOfPorts { get; init; }
+    public JoinGroup? Join { get; init; }
+    public JoinMember? JoinMember { get; init; }
+    public bool IsUnscoped { get; init; }
 }

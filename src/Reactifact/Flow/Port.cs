@@ -51,10 +51,15 @@ public abstract class Port
     internal bool MatchesArtifact(IArtifact artifact) =>
         MatchesType(artifact.DataType) && MatchesPayload(artifact.Data);
 
-    internal bool MatchesPayload(object data) =>
-        State.AnyOfPorts is not null
-            ? State.AnyOfPorts.Any(p => p.MatchesType(data.GetType()) && p.MatchesPayload(data))
-            : State.Predicate is null || State.Predicate(data);
+    internal bool MatchesPayload(object data)
+    {
+        if (State.Predicate is not null && !State.Predicate(data))
+        {
+            return false;
+        }
+        return State.AnyOfPorts is null ||
+               State.AnyOfPorts.Any(p => p.MatchesType(data.GetType()) && p.MatchesPayload(data));
+    }
 
     internal bool MatchesType(Type actual) =>
         actual == State.ArtifactType ||

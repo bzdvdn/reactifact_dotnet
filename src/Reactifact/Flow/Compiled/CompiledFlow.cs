@@ -85,6 +85,26 @@ public sealed class CompiledFlow
             {
                 errors.Add($"node '{node.Name}' has no wake trigger (all bindings are read-only)");
             }
+            var boundPorts = new HashSet<Port>(
+                node.Bindings.Select(binding => binding.Value),
+                ReferenceEqualityComparer.Instance);
+            var checkedGroups = new HashSet<JoinGroup>(ReferenceEqualityComparer.Instance);
+            foreach (var binding in node.Bindings)
+            {
+                if (binding.Value.State.Join is not { } group || !checkedGroups.Add(group))
+                {
+                    continue;
+                }
+                foreach (var member in group.Members)
+                {
+                    if (!boundPorts.Contains(member.Port))
+                    {
+                        errors.Add(
+                            $"node '{node.Name}': join group {group.Id} must bind all member ports; " +
+                            $"missing {TypeName(member.Port.State.ArtifactType)}");
+                    }
+                }
+            }
         }
 
         var outputs = _definition.Outputs;
@@ -147,7 +167,15 @@ public sealed class CompiledFlow
                     binding.Value.State.IsOptional,
                     binding.Value.State.IsMany,
                     binding.Value.State.IsDebounced,
-                    binding.Value.State.IncludeSubclasses)).ToArray()))
+                    binding.Value.State.IncludeSubclasses)
+                {
+                    AnyOfTypes = binding.Value.State.AnyOfPorts?
+                        .Select(port => ArtifactTypes.IdOf(port.ArtifactType))
+                        .ToArray() ?? [],
+                    JoinGroup = binding.Value.State.Join?.Id,
+                    Unscoped = binding.Value.State.IsUnscoped,
+                }).ToArray(),
+                node.ScopeField))
             .ToArray();
         var stages = _stages
             .Select(stage => new StageWiring(

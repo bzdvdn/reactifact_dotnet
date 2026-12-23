@@ -12,6 +12,7 @@ public sealed class Flow
     private readonly List<FlowStage> _stages = [];
     private readonly List<Port> _inputs = [];
     private readonly List<Port> _outputs = [];
+    private int _nextJoinId;
 
     /// <summary>Creates a named flow.</summary>
     /// <param name="name">Flow name shown in contracts and diagnostics.</param>
@@ -61,15 +62,17 @@ public sealed class Flow
     /// <param name="inputs">Input bindings from name to source port.</param>
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
+    /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext, NodeOutput<TOut>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
-        int priority = 0)
+        int priority = 0,
+        string? scope = null)
     {
         ArgumentNullException.ThrowIfNull(compute);
-        return RegisterNode<TOut>(name, inputs, provenance, priority, null,
+        return RegisterNode<TOut>(name, inputs, provenance, priority, null, scope,
             ctx => Task.FromResult((NodeOutput)compute(ctx)));
     }
 
@@ -79,15 +82,17 @@ public sealed class Flow
     /// <param name="inputs">Input bindings from name to source port.</param>
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
+    /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext, Task<NodeOutput<TOut>>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
-        int priority = 0)
+        int priority = 0,
+        string? scope = null)
     {
         ArgumentNullException.ThrowIfNull(compute);
-        return RegisterNode<TOut>(name, inputs, provenance, priority, null,
+        return RegisterNode<TOut>(name, inputs, provenance, priority, null, scope,
             async ctx => (NodeOutput)await compute(ctx).ConfigureAwait(false));
     }
 
@@ -107,6 +112,114 @@ public sealed class Flow
         var stage = new FlowStage(this, name, reopen, wake);
         _stages.Add(stage);
         return stage;
+    }
+
+    /// <summary>
+    /// Fans in alternative ports of one payload type: a matching event on any
+    /// of the ports wakes the node. Read the input with <c>Get&lt;T&gt;</c> or
+    /// <c>GetAll&lt;T&gt;</c> like a regular binding.
+    /// </summary>
+    public Port<T> AnyOf<T>(params Port<T>[] ports)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+        if (ports.Length < 2)
+        {
+            throw new ArgumentException("AnyOf needs at least two ports", nameof(ports));
+        }
+        var leaves = new List<Port>(ports.Length);
+        foreach (var port in ports)
+        {
+            ArgumentNullException.ThrowIfNull(port);
+            EnsureOwned(port, nameof(ports));
+            leaves.Add(port);
+        }
+        return new Port<T>(new PortState
+        {
+            Flow = this,
+            ArtifactType = typeof(T),
+            ValueType = typeof(T),
+            Event = PortEvent.Created,
+            IsTrigger = true,
+            AnyOfPorts = leaves,
+        });
+    }
+
+    /// <summary>
+    /// Fans in alternative ports of any payload types: a matching event on any
+    /// of the ports wakes the node. Read the resolved artifact with
+    /// <c>GetAny</c> or cast the result of <c>GetAllAny</c>.
+    /// </summary>
+    public Port<object> AnyOf(params Port[] ports)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+        if (ports.Length < 2)
+        {
+            throw new ArgumentException("AnyOf needs at least two ports", nameof(ports));
+        }
+        var leaves = new List<Port>(ports.Length);
+        foreach (var port in ports)
+        {
+            ArgumentNullException.ThrowIfNull(port);
+            EnsureOwned(port, nameof(ports));
+            leaves.Add(port);
+        }
+        return new Port<object>(new PortState
+        {
+            Flow = this,
+            ArtifactType = typeof(object),
+            ValueType = typeof(object),
+            Event = PortEvent.Created,
+            IsTrigger = true,
+            AnyOfPorts = leaves,
+        });
+    }
+
+    /// <summary>
+    /// Correlates two trigger ports into one all-of join group. The node wakes
+    /// once when artifacts for every joined port with the same key exist; bind
+    /// both returned ports as node inputs.
+    /// </summary>
+    public (Port<T1> First, Port<T2> Second) Join<T1, T2>(
+        Port<T1> first,
+        Port<T2> second,
+        Func<T1, string?> firstKey,
+        Func<T2, string?> secondKey,
+        bool debounce = true)
+    {
+        ValidateJoinPort(first, nameof(first));
+        ValidateJoinPort(second, nameof(second));
+        ArgumentNullException.ThrowIfNull(firstKey);
+        ArgumentNullException.ThrowIfNull(secondKey);
+        var group = new JoinGroup(_nextJoinId++, debounce);
+        var taggedFirst = TagJoin(first, group, new JoinMember(data => firstKey((T1)data)), debounce);
+        var taggedSecond = TagJoin(second, group, new JoinMember(data => secondKey((T2)data)), debounce);
+        return (taggedFirst, taggedSecond);
+    }
+
+    /// <summary>
+    /// Correlates three trigger ports into one all-of join group. The node
+    /// wakes once when artifacts for every joined port with the same key exist.
+    /// </summary>
+    public (Port<T1> First, Port<T2> Second, Port<T3> Third) Join<T1, T2, T3>(
+        Port<T1> first,
+        Port<T2> second,
+        Port<T3> third,
+        Func<T1, string?> firstKey,
+        Func<T2, string?> secondKey,
+        Func<T3, string?> thirdKey,
+        bool debounce = true)
+    {
+        ValidateJoinPort(first, nameof(first));
+        ValidateJoinPort(second, nameof(second));
+        ValidateJoinPort(third, nameof(third));
+        ArgumentNullException.ThrowIfNull(firstKey);
+        ArgumentNullException.ThrowIfNull(secondKey);
+        ArgumentNullException.ThrowIfNull(thirdKey);
+        var group = new JoinGroup(_nextJoinId++, debounce);
+        var taggedFirst = TagJoin(first, group, new JoinMember(data => firstKey((T1)data)), debounce);
+        var taggedSecond = TagJoin(second, group, new JoinMember(data => secondKey((T2)data)), debounce);
+        var taggedThird = TagJoin(third, group, new JoinMember(data => thirdKey((T3)data)), debounce);
+        return (taggedFirst, taggedSecond, taggedThird);
     }
 
     // ------------------------------------------------------------ outputs
@@ -172,6 +285,7 @@ public sealed class Flow
         string? provenance,
         int priority,
         FlowStage? stage,
+        string? scope,
         Func<NodeContext, Task<NodeOutput>> compute)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -205,6 +319,7 @@ public sealed class Flow
             Bindings = bindings,
             Provenance = provenance,
             Priority = priority,
+            Scope = scope,
             Stage = stage,
         };
         if (stage is null)
@@ -216,5 +331,36 @@ public sealed class Flow
             stage.Nodes.Add(spec);
         }
         return new NodeHandle<TOut>(spec);
+    }
+
+    private void EnsureOwned(Port port, string paramName)
+    {
+        if (!ReferenceEquals(port.State.Flow, this))
+        {
+            throw new ArgumentException("port belongs to another flow", paramName);
+        }
+    }
+
+    private void ValidateJoinPort(Port port, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(port, paramName);
+        EnsureOwned(port, paramName);
+        if (port.State.Join is not null)
+        {
+            throw new ArgumentException("port is already part of a join group", paramName);
+        }
+    }
+
+    private Port<T> TagJoin<T>(Port<T> source, JoinGroup group, JoinMember member, bool debounce)
+    {
+        var tagged = new Port<T>(source.State with
+        {
+            Join = group,
+            JoinMember = member,
+            IsDebounced = source.IsDebounced || debounce,
+        });
+        member.Port = tagged;
+        group.Members.Add(member);
+        return tagged;
     }
 }
