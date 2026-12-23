@@ -46,6 +46,9 @@ public interface IReadOnlyContext
     /// <summary>Returns the latest pending human question, or null.</summary>
     Artifact<PendingQuestion>? LatestPendingQuestion();
 
+    /// <summary>Returns committed outbox actions still waiting for dispatch.</summary>
+    IReadOnlyList<Artifact<PendingAction>> PendingActions();
+
     /// <summary>Returns the last snapshot of a deleted artifact, or null.</summary>
     IArtifact? LastDeleted(string id);
 

@@ -23,4 +23,10 @@ public sealed class RunConfig
 
     /// <summary>Optional live progress sink; callbacks are best-effort and never fail the run.</summary>
     public IProgress<ProgressEvent>? Progress { get; init; }
+
+    /// <summary>Optional service provider for node collaborators (resolved via <c>NodeContext.GetService</c>).</summary>
+    public IServiceProvider? Services { get; init; }
+
+    /// <summary>Optional outbox dispatcher; without it committed actions stay pending.</summary>
+    public IOutboxDispatcher? Dispatcher { get; init; }
 }

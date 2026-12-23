@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>Reactifact.AI</PackageId>
+    <Version>0.7.0</Version>
+    <Description>Microsoft.Extensions.AI helpers for Reactifact: fake and replay chat clients, tool helpers and agent chat loop.</Description>
+    <Authors>bzdvdn</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <PackageTags>agents;flow;ai;llm;testing</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI" Version="11.1.0" />
+  </ItemGroup>
+
+</Project>

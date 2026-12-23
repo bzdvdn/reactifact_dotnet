@@ -19,4 +19,7 @@ public sealed record PendingAction
 
     /// <summary>Number of dispatch attempts made so far.</summary>
     [JsonIgnore] public int Attempts { get; init; }
+
+    /// <summary>Last dispatch error message, when the action failed.</summary>
+    public string? Error { get; init; }
 }

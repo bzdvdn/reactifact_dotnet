@@ -17,4 +17,7 @@ public enum NodeOutputKind
 
     /// <summary>Ask a human a typed question and pause the flow.</summary>
     Human,
+
+    /// <summary>Record a typed outbox intent to be dispatched after commit.</summary>
+    Outbox,
 }

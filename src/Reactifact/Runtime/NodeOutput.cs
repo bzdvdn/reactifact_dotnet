@@ -14,6 +14,7 @@ public abstract class NodeOutput
     internal bool HasPayload { get; init; }
     internal IReadOnlyList<ProvenanceLink> Links { get; init; } = [];
     internal PendingQuestion? Question { get; init; }
+    internal PendingAction? Action { get; init; }
 
     /// <summary>Creates a result that creates an artifact, or refreshes it when the id exists.</summary>
     /// <param name="data">Artifact payload.</param>
@@ -65,6 +66,43 @@ public abstract class NodeOutput
             Kind = NodeOutputKind.Delete,
             ExplicitId = id,
             DeletionReason = reason,
+        };
+    }
+
+    /// <summary>
+    /// Records a typed outbox intent. The runtime commits a
+    /// <see cref="PendingAction"/> artifact with id <c>action:{idempotencyKey}</c>
+    /// (idempotent on repeated produces) and dispatches it after commit through
+    /// <see cref="RunConfig.Dispatcher"/>.
+    /// </summary>
+    /// <param name="payload">Typed action payload.</param>
+    /// <param name="idempotencyKey">Stable key that makes dispatch safe to retry.</param>
+    /// <param name="kind">Dispatcher routing kind; defaults to the payload type prefix.</param>
+    /// <param name="id">Optional explicit action artifact id.</param>
+    public static NodeOutput<T> Outbox<T>(
+        T payload,
+        string idempotencyKey,
+        string? kind = null,
+        string? id = null)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        if (kind is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        }
+        return new NodeOutput<T>
+        {
+            Kind = NodeOutputKind.Outbox,
+            ExplicitId = id,
+            Action = new PendingAction
+            {
+                IdempotencyKey = idempotencyKey,
+                Kind = kind ?? ArtifactTypes.PrefixOf(typeof(T)),
+                Payload = payload,
+                Status = "pending",
+                Attempts = 0,
+            },
         };
     }
 

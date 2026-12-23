@@ -3,6 +3,7 @@
     <Project Path="examples/Reactifact.Demo/Reactifact.Demo.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Reactifact.AI/Reactifact.AI.csproj" />
     <Project Path="src/Reactifact.Sqlite/Reactifact.Sqlite.csproj" />
     <Project Path="src/Reactifact/Reactifact.csproj" />
   </Folder>

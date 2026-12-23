@@ -10,6 +10,7 @@ public sealed class NodeContext
     private readonly ResolvedInputs _inputs;
     private readonly ArtifactEvent? _trigger;
     private readonly Dictionary<Port, string> _bindingNames;
+    private readonly IServiceProvider? _services;
 
     internal NodeContext(
         Context context,
@@ -17,7 +18,8 @@ public sealed class NodeContext
         ArtifactEvent? trigger,
         ResolvedInputs inputs,
         Effects effects,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IServiceProvider? services = null)
     {
         Context = context;
         _node = node;
@@ -25,6 +27,7 @@ public sealed class NodeContext
         _inputs = inputs;
         Effects = effects;
         CancellationToken = cancellationToken;
+        _services = services;
         _bindingNames = new Dictionary<Port, string>(ReferenceEqualityComparer.Instance);
         foreach (var binding in node.Bindings)
         {
@@ -46,6 +49,14 @@ public sealed class NodeContext
 
     /// <summary>Cancellation token cancelled on timeout or on a sibling's fail-loud error.</summary>
     public CancellationToken CancellationToken { get; }
+
+    /// <summary>Resolves a registered collaborator service, or null when it is not registered.</summary>
+    public T? TryGetService<T>() where T : class => _services?.GetService(typeof(T)) as T;
+
+    /// <summary>Resolves a required collaborator service from the application service provider.</summary>
+    /// <exception cref="MissingResourceException">No service of <typeparamref name="T"/> is registered.</exception>
+    public T GetService<T>() where T : class =>
+        TryGetService<T>() ?? throw new MissingResourceException(typeof(T));
 
     /// <summary>Returns a resolved input by binding name, or null when absent.</summary>
     /// <exception cref="InvalidOperationException">The input resolved to another payload type.</exception>

@@ -26,7 +26,7 @@ internal sealed class NodeExecution
 /// The reactive runtime: generations drain events, match nodes, execute them
 /// against one snapshot, then commit their patches in deterministic work order.
 /// </summary>
-internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
+internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceProvider? services = null)
 {
     public async Task<RunStats> RunAsync(Context context, Budget? budget = null, int? maxIterations = null,
         CancellationToken cancellationToken = default)
@@ -56,6 +56,8 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
             MaxConcurrency = Math.Max(1, config.MaxConcurrency),
             Trace = collector,
             Progress = config.Progress,
+            Services = services ?? config.Services,
+            Dispatcher = config.Dispatcher,
         };
         Report(state, new ProgressEvent
         {
@@ -75,6 +77,19 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
                 else
                 {
                     await RunFlatAsync(state).ConfigureAwait(false);
+                }
+                var hadPendingActions = state.Dispatcher is not null && context.PendingActions().Count > 0;
+                await DrainOutboxAsync(state, context).ConfigureAwait(false);
+                if (hadPendingActions && context.PendingEvents.Count > 0 && state.Outcome == RunOutcome.Completed)
+                {
+                    if (pipeline.HasStages)
+                    {
+                        await RunStagedAsync(state).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await RunFlatAsync(state).ConfigureAwait(false);
+                    }
                 }
             }
             catch (OperationCanceledException) when (timeout is not null && timeout.IsCancellationRequested &&
@@ -429,7 +444,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
         {
             if (executions[i].Succeeded)
             {
-                patches[i] = BuildPatch(executions[i]);
+                patches[i] = BuildPatch(executions[i], context);
             }
         }
         var writes = new IReadOnlyList<string>?[executions.Count];
@@ -448,6 +463,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
             }
         }
         state.Runs += executions.Count;
+        await DrainOutboxAsync(state, context).ConfigureAwait(false);
         var spans = state.Trace is null ? null : new List<NodeSpan>(executions.Count);
         for (var i = 0; i < executions.Count; i++)
         {
@@ -755,7 +771,8 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
             Timestamp = DateTimeOffset.UtcNow,
         });
         var effects = new Effects(state.Context, data => ReturnId(item.Trigger, data));
-        var nodeContext = new NodeContext(state.Context, node, item.Trigger, item.Inputs, effects, token);
+        var nodeContext = new NodeContext(
+            state.Context, node, item.Trigger, item.Inputs, effects, token, state.Services);
         try
         {
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
@@ -801,7 +818,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
 
     // ------------------------------------------------------------- patches
 
-    private static Patch BuildPatch(NodeExecution execution)
+    private static Patch BuildPatch(NodeExecution execution, Context snapshot)
     {
         var node = execution.Item.Node;
         var output = execution.Output!;
@@ -876,6 +893,18 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
                     deleted.Add(id);
                     break;
                 }
+            case NodeOutputKind.Outbox:
+                {
+                    var action = output.Action!;
+                    var id = output.ExplicitId ?? $"action:{action.IdempotencyKey}";
+                    if (snapshot.Get(id) is null)
+                    {
+                        patch.Operations.Add(new CreateOperation(id, action));
+                        produced.Add(id);
+                        createdByOutput.Add(id);
+                    }
+                    break;
+                }
         }
 
         foreach (var id in createdByOutput)
@@ -915,7 +944,8 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
 
     private static void ValidateType(CompiledNode node, Type dataType)
     {
-        if (dataType == typeof(PendingQuestion) || dataType == typeof(Deletion))
+        if (dataType == typeof(PendingQuestion) || dataType == typeof(Deletion) ||
+            dataType == typeof(PendingAction))
         {
             return;
         }
@@ -925,6 +955,51 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
         }
         throw new InvalidOperationException(
             $"node '{node.Name}' produces {node.OutputType.Name}, but returned {dataType.Name}");
+    }
+
+    private static async Task DrainOutboxAsync(TurnState state, Context context)
+    {
+        var dispatcher = state.Dispatcher;
+        if (dispatcher is null)
+        {
+            return;
+        }
+        var pending = context.PendingActions();
+        foreach (var action in pending)
+        {
+            try
+            {
+                await dispatcher.DispatchAsync(action, state.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (state.Token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                MarkAction(context, action, "failed", ex.Message, incrementAttempt: true);
+                throw;
+            }
+            MarkAction(context, action, "dispatched", null, incrementAttempt: false);
+        }
+    }
+
+    private static void MarkAction(
+        Context context,
+        Artifact<PendingAction> action,
+        string status,
+        string? error,
+        bool incrementAttempt)
+    {
+        var updated = action.Data with
+        {
+            Status = status,
+            Error = error,
+            Attempts = action.Data.Attempts + (incrementAttempt ? 1 : 0),
+        };
+        var patch = new Patch { Author = "outbox" };
+        patch.Operations.Add(new UpdateOperation(action.Id, updated, action.Version));
+        context.ApplyPatch(patch);
     }
 
     private static string ReturnId(ArtifactEvent? trigger, object data)

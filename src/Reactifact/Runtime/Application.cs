@@ -5,11 +5,13 @@ public sealed class Application
 {
     private readonly CompiledFlow _pipeline;
     private readonly RunConfig _config;
+    private readonly IServiceProvider? _services;
 
-    internal Application(CompiledFlow pipeline, RunConfig? config)
+    internal Application(CompiledFlow pipeline, RunConfig? config, IServiceProvider? services = null)
     {
         _pipeline = pipeline;
         _config = config ?? new RunConfig();
+        _services = services ?? _config.Services;
     }
 
     /// <summary>The compiled flow definition snapshot.</summary>
@@ -20,6 +22,23 @@ public sealed class Application
 
     /// <summary>The flow name.</summary>
     public string Name => _pipeline.Name;
+
+    /// <summary>Returns a copy of this application that resolves services from the supplied provider.</summary>
+    public Application WithServices(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return new Application(_pipeline, _config, services);
+    }
+
+    /// <summary>
+    /// Returns a copy of this application where <typeparamref name="T"/> resolves
+    /// to <paramref name="instance"/> before falling back to the current services.
+    /// </summary>
+    public Application Override<T>(T instance) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        return new Application(_pipeline, _config, new OverrideServiceProvider(_services, typeof(T), instance));
+    }
 
     /// <summary>Seeds one artifact in a fresh context and runs to quiescence.</summary>
     public Task<RunResult> RunAsync<T>(T seed, Budget? budget = null,
@@ -34,7 +53,7 @@ public sealed class Application
     public async Task<RunResult> RunAsync(Context context, Budget? budget = null,
         CancellationToken cancellationToken = default)
     {
-        var runtime = new Runtime(_pipeline, _config);
+        var runtime = new Runtime(_pipeline, _config, _services);
         var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return new RunResult(context, stats);

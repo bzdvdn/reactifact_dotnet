@@ -116,6 +116,10 @@ public sealed class Context : IReadOnlyContext
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<Artifact<PendingAction>> PendingActions() =>
+        List<PendingAction>().Where(action => action.Data.Status == "pending").ToArray();
+
+    /// <inheritdoc />
     public IArtifact? LastDeleted(string id) =>
         _deletedSnapshots.TryGetValue(id, out var snapshot) ? snapshot : null;
 
@@ -228,6 +232,21 @@ public sealed class Context : IReadOnlyContext
             return null;
         }
         return Update(questionId, question.Data with { Status = "resolved", Resolution = answer });
+    }
+
+    /// <summary>
+    /// Resets a failed outbox action to <c>pending</c> (clearing the error) so
+    /// the next runtime pass dispatches it again.
+    /// </summary>
+    public Artifact<PendingAction>? RetryAction(string actionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actionId);
+        var action = Get<PendingAction>(actionId);
+        if (action is null)
+        {
+            return null;
+        }
+        return Update(actionId, action.Data with { Status = "pending", Error = null });
     }
 
     /// <summary>Queues an updated event for an existing artifact without changing it.</summary>
