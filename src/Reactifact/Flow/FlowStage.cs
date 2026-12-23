@@ -64,4 +64,32 @@ public sealed class FlowStage
         return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
             async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false));
     }
+
+    /// <summary>Registers a bindable node method in this stage with automatic parameter injection.</summary>
+    public NodeHandle<TOut> Node<TOut>(
+        string name,
+        Delegate compute,
+        IReadOnlyDictionary<string, Port>? inputs = null,
+        string? provenance = Relations.DerivedFrom,
+        int priority = 0,
+        Scope? scope = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(compute);
+        var bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
+        return Node<TOut>(name, bound, inputs, provenance, priority, scope);
+    }
+
+    /// <summary>Registers a bindable node method without an explicit name; defaults to the method name.</summary>
+    public NodeHandle<TOut> Node<TOut>(
+        Delegate compute,
+        IReadOnlyDictionary<string, Port>? inputs = null,
+        string? name = null,
+        string? provenance = Relations.DerivedFrom,
+        int priority = 0,
+        Scope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(compute);
+        return Node<TOut>(name ?? compute.Method.Name, compute, inputs, provenance, priority, scope);
+    }
 }

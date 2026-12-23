@@ -16,14 +16,10 @@ public static class DevOpsFlow
         var flow = new Flow("devops-assistant");
         var request = flow.Input<UserRequest>();
 
-        // Pure domain function -> artifact. No I/O here.
+        // Pure domain function -> artifact, bound via [Node] auto-injection.
         var routed = flow.Node<RoutedProblem>(
             "route",
-            ctx =>
-            {
-                ctx.Progress("Parsing the question…");
-                return DevOpsDomain.Route(ctx.Value<UserRequest>(request));
-            },
+            RouteStep,
             Inputs.Of(("request", request)));
 
         // Specialists are selected by the routed Domain; each gets its client via DI.
@@ -66,6 +62,13 @@ public static class DevOpsFlow
             Inputs.Of(("report", anyReport)));
         flow.Output(reply);
         return flow;
+    }
+
+    [Node]
+    private static RoutedProblem RouteStep(UserRequest request, Progress progress)
+    {
+        progress.Report("Parsing the question…");
+        return DevOpsDomain.Route(request);
     }
 
     /// <summary>Registers the external clients used by the specialists.</summary>

@@ -118,6 +118,52 @@ public sealed class Flow
             async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false));
     }
 
+    /// <summary>
+    /// Registers a node from a decorated/bindable method delegate. Parameters
+    /// are injected automatically: Flow inputs by name (payload or
+    /// <c>Artifact&lt;T&gt;</c>), <see cref="Progress"/>, <see cref="Outbox"/>,
+    /// <see cref="Human{TOut}"/>, <see cref="NodeContext"/>, services,
+    /// <see cref="CancellationToken"/>, and more. Return types <c>TOut</c>,
+    /// <see cref="NodeOutput{TOut}"/> and their <c>Task</c>/<c>ValueTask</c>
+    /// variants are accepted.
+    /// </summary>
+    public NodeHandle<TOut> Node<TOut>(
+        string name,
+        Delegate compute,
+        IReadOnlyDictionary<string, Port>? inputs = null,
+        string? provenance = Relations.DerivedFrom,
+        int priority = 0,
+        Scope? scope = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(compute);
+        var bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
+        return Node<TOut>(name, bound, inputs, provenance, priority, scope);
+    }
+
+    /// <summary>
+    /// Registers a bindable node method without an explicit name; the node
+    /// name defaults to the method name. Pass <paramref name="name"/> to
+    /// override it (for example <c>"reply"</c>).
+    /// </summary>
+    public NodeHandle<TOut> Node<TOut>(
+        Delegate compute,
+        IReadOnlyDictionary<string, Port>? inputs = null,
+        string? name = null,
+        string? provenance = Relations.DerivedFrom,
+        int priority = 0,
+        Scope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(compute);
+        return Node<TOut>(
+            name ?? compute.Method.Name,
+            compute,
+            inputs,
+            provenance,
+            priority,
+            scope);
+    }
+
     // ------------------------------------------------------------- stages
 
     /// <summary>Declares an ordered execution stage. Staged and flat nodes cannot be mixed.</summary>
