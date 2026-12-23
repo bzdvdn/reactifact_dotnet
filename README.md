@@ -5,12 +5,12 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.11` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.12` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
-> возможностями, `ScenarioLab`, eval, HTTP-адаптером ASP.NET Core, CLI и
-> примером `Reactifact.DevOps` со своими доменными классами и функциями.
-> Демо из Python-версии воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> возможностями, `RuntimeResources`, `ScenarioLab`, eval, HTTP-адаптером
+> ASP.NET Core, CLI и примером `Reactifact.DevOps`. Демо из Python-версии
+> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -95,7 +95,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Стадии | `flow.Stage(name, reopen, wake)` с барьером quiescence, `wake: Turn/Context/Events` и повторным входом |
 | Бюджеты | `Budget { MaxRuns, MaxIterations, MaxDuration }`; исходы `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted` |
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
-| DI-сервисы | `RunConfig.Services` (`IServiceProvider`), `Application.WithServices/Override<T>`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
+| Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); статусы `pending`/`dispatched`/`failed`, `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `AgentChat.WithTools/AskAsync` |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
@@ -602,6 +602,58 @@ reactifact traces --db traces.db --id <trace-id>
 - `traces --db <sqlite>` читает `SqliteTraceStore` (список, `--latest`,
   `--id`).
 
+### RuntimeResources: типизированные ресурсы, владение и IdFactory
+
+```csharp
+using var services = new ServiceCollection()
+    .AddSingleton<IChatClient>(new FakeChatClient("hi"))
+    .BuildServiceProvider();
+
+var resources = new RuntimeResources(
+    services: services,                                  // fallback IServiceProvider
+    idFactory: RuntimeResources.CounterIdFactory());     // детерминированные auto-id
+resources.Register<IK8sClient>(new FakeK8sClient());     // ключ — CLR-тип
+var replicaKey = new ResourceKey<Store>("replica");
+var replica = resources.Register(replicaKey, new Store("replica"), owned: true);
+resources.Set("tenant", "acme");                         // строковые extras
+
+var app = flow.BuildApplication(new RunConfig { Resources = resources });
+var overridden = app.Override<IK8sClient>(new OtherK8sClient()); // копия без мутации
+var replaced = app.WithResources(new RuntimeResources(services));
+
+// В узле:
+var k8s = ctx.Resources.Require<IK8sClient>();           // typed / override / fallback
+var maybe = ctx.TryGetService<IOptional>();              // null, если нет
+var replicaStore = ctx.Resources.Require(replicaKey);    // именованный ресурс того же типа
+var tenant = ctx.Resources.Get("tenant");                // extra
+
+await using var scope = RuntimeResources.OpenScope(() => BuildResources());
+// на выходе scope owned-ресурсы закрываются LIFO (IAsyncDisposable/IDisposable)
+```
+
+- **Приоритет разрешения:** typed-регистрация/override (`Register`, `Override<T>`,
+  `WithOverride`, `ScenarioLab.Stub/Fault`) → fallback `IServiceProvider`
+  (`RunConfig.Services`, `WithServices`). `RuntimeResources` сам реализует
+  `IServiceProvider` и возвращает себя для `RuntimeResources`/`IServiceProvider`.
+- **Типизированные ключи:** `ResourceKey<T>("имя")` позволяет держать несколько
+  ресурсов одного CLR-типа (primary/replica); ключи равны по имени и типу.
+- **Владение:** `Register(..., owned: true)` передаёт ресурс реестру.
+  `DisposeAsync()`/`Dispose()` закрывают owned-ресурсы в обратном порядке
+  регистрации (сначала `IAsyncDisposable`, затем `IDisposable`), собирают все
+  ошибки в `AggregateException` и очищают список (повторный вызов безопасен).
+  `WithOverride`/`WithOverrides`/`WithServices` создают копии, не забирая
+  владение исходными ресурсами. `ResourceScope` (`OpenScope`/`OpenScopeAsync`)
+  создаёт ресурсы на область и закрывает их на выходе.
+- **IdFactory:** вызывается для auto-id артефактов без явного id
+  (`Context.Create` без id, seed-артефакт `Application.RunAsync(seed)`).
+  Приоритет: явный `id` → `IdFactory` → текущий content-addressed `AutoIds`.
+  Идентификаторы узлов с триггером (`prefix:triggerId:hash`) остаются
+  детерминированными и `IdFactory` не используют. `Context(resources)` и
+  `Application.RunAsync(seed)` привязывают ресурсы к контексту.
+- **Совместимость:** старые `RunConfig.Services`, `ctx.GetService<T>()` и
+  `ScenarioLab.Stub/Fault` работают через `RuntimeResources`; DevOps-пример
+  использует `ctx.Resources.Require<IK8sClient>()`.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -662,7 +714,8 @@ src/Reactifact/
   Flow/Contracts/   WiringReport, NodeWiring, BindingWiring, EdgeWiring, ...
   Tracing/          RunTrace, GenerationTrace, NodeSpan, ITraceStore, InMemoryTraceStore
   Observability/    ReactifactTelemetry (ActivitySource), ProgressEvent, ProgressKind
-  Runtime/          NodeContext, NodeOutput, Effects, Runtime, Application, RunConfig
+  Runtime/          NodeContext, NodeOutput, Effects, Runtime, Application, RunConfig,
+                    RuntimeResources, ResourceKey, ResourceScope, ResourceContext
   Persistence/      ContextSerializer, ContextSnapshot, ISessionStore,
                     InMemory/FileSessionStore, Replay, ReplayReport
   Testing/          ScenarioLab, Scenario, ScenarioResult,
@@ -676,11 +729,11 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     139 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     146 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы, наблюдаемость, композиция, персистентность,
-                            SQLite, DI, outbox, AI, сценарии/golden, eval, HTTP,
-                            CLI, DevOps-пример, replay, PublicApi.approved.txt,
-                            демо-паритет
+                            SQLite, ресурсы/DI, outbox, AI, сценарии/golden, eval,
+                            HTTP, CLI, DevOps-пример, replay,
+                            PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -695,7 +748,8 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
 3. **Агентные возможности дальше**: streaming-ответы LLM и tool-call
-   трассировка в `RunTrace`, ретраи/бэкофф outbox, scoped-сервисы на запуск.
+   трассировка в `RunTrace`, ретраи/бэкофф outbox, per-run `ResourcesFactory`
+   (`ResourceContext`) с автоматическим закрытием ресурсов на turn.
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
@@ -714,6 +768,12 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - Live-progress синхронный (`IProgress<ProgressEvent>`), без собственной
   очереди/буферизации; исключения sink-а подавляются.
 - Метрик (`Meter`) пока нет.
+- `RuntimeResources` пока не создаёт ресурсы автоматически на каждый turn:
+  `ResourceContext`/фабрика per-run заложены в API, но подключение появится
+  вместе с чат-сессиями/daemon. Встроенные поля Python (`llm`, `embedder`,
+  `guardrails`, `quota` и т.д.) не выделены отдельными свойствами — любые
+  такие зависимости регистрируются как typed-ресурсы (например,
+  `Register<IChatClient>(...)`).
 - CLI работает с уже собранной сборкой приложения (reflection-загрузка в
   `AssemblyLoadContext.Default`); интерактивного REPL/чата и MCP пока нет.
 - HTTP-адаптер: `POST /run` и `/stream` засевают один артефакт (тип сида
@@ -782,8 +842,9 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 агрегацией ожиданий и golden-снимками, детерминированные метрики/JSON-дифф/
 citations, датасеты и отчёты `EvalRunner`, ASP.NET Core endpoint'ы `/run`,
 `/stream` (SSE), `/contracts`, `/traces`, CLI `run`/`contracts`/`traces`,
-DevOps-пример с собственными доменными классами/функциями и DI, снимок
-публичного API и паритет демо.
+`RuntimeResources` (typed/keyed registry, extras, владение/LIFO-закрытие,
+`ResourceScope`, `IdFactory`), DevOps-пример с собственными доменными
+классами/функциями и DI, снимок публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта

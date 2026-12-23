@@ -329,6 +329,36 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   запуск Demo/DevOps) и классический `Reactifact.sln` рядом с `.slnx` для
   совместимости Roslyn/OmniSharp.
 
+## Уточнения v0.12: RuntimeResources
+
+- **Типизированный реестр поверх `IServiceProvider`.** `RuntimeResources`
+  хранит ресурсы по CLR-типу или `ResourceKey<T>` (несколько экземпляров
+  одного типа), строковые extras, опциональный fallback `IServiceProvider` и
+  `IdFactory`. `Resolve<T>/Get<T>/Require<T>/Has<T>` идут по цепочке typed
+  (включая override-копии) → fallback-сервисы; ресурс `RuntimeResources` и
+  `IServiceProvider` разрешается в сам реестр. `RunConfig.Services` и
+  `Application.WithServices/Override` сохранены: `Application` оборачивает
+  `Services` в `RuntimeResources`, `Override<T>` делает `WithOverride<T>`-копию,
+  поэтому `ScenarioLab.Stub/Fault` продолжают работать без изменений.
+- **Владение и scope.** `Register(..., owned: true)` + `DisposeAsync()/Dispose()`
+  закрывают owned-ресурсы LIFO (`IAsyncDisposable` → `IDisposable`), собирают
+  ошибки в `AggregateException`, очищают список и идемпотентны. Копии
+  (`WithOverride`/`WithOverrides`/`WithServices`) не наследуют владение.
+  `ResourceScope` (`RuntimeResources.OpenScope/OpenScopeAsync`) строит ресурсы
+  на область и закрывает их на выходе. `ResourceContext` заложен для будущих
+  per-run фабрик (chat/daemon), пока не подключён.
+- **`IdFactory`.** Опциональная фабрика (`CounterIdFactory` — детерминированный
+  счётчик) используется для auto-id артефактов без явного id в `Context.Create`
+  и seed-артефактов `Application.RunAsync(seed)`; приоритет: явный id →
+  `IdFactory` → `AutoIds`. Узлы с триггером по-прежнему получают
+  детерминированный `prefix:triggerId:hash`, поэтому `IdFactory` не меняет
+  существующие хеши. `Context` принимает `RuntimeResources` (конструктор или
+  свойство) и сохраняет их в `Clone`.
+- **Доступ из узлов.** `NodeContext.Resources` — основной путь
+  (`ctx.Resources.Require<IK8sClient>()`), `ctx.GetService<T>()` —
+  совместимый алиас `Resources.Require<T>()`. DevOps-пример переведён на
+  `Resources.Require`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
