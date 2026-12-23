@@ -315,7 +315,7 @@ type Reactifact.Commit : System.Object | System.IEquatable<Reactifact.Commit>
   prop System.Int32 Version { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> Writes { get; set; }
   method Reactifact.Commit <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.35.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
+  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.36.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
   method System.Boolean Equals(Reactifact.Commit)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -982,7 +982,7 @@ type Reactifact.NodeWiring : System.Object | System.IEquatable<Reactifact.NodeWi
   prop System.String Scope { get; set; }
   prop System.String Stage { get; set; }
   method Reactifact.NodeWiring <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.35.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
+  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.36.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
   method System.Boolean Equals(Reactifact.NodeWiring)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -1411,6 +1411,7 @@ type Reactifact.Scenario : System.Object
   method Reactifact.Scenario Fault<T>(System.Exception)
   method Reactifact.ScenarioResult Run(System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<Reactifact.ScenarioResult> RunAsync(System.Threading.CancellationToken)
+  method Reactifact.Scenario Seed(System.Object, System.String)
   method Reactifact.Scenario Seed<T>(T, System.String)
   method Reactifact.Scenario Stub<T>(T)
   method Reactifact.Scenario WithBudget(Reactifact.Budget)
@@ -1420,9 +1421,12 @@ type Reactifact.ScenarioAssertionException : System.Exception | System.Runtime.S
   prop System.Collections.Generic.IReadOnlyList<System.String> Failures { get; }
   prop Reactifact.ScenarioResult Result { get; }
   prop System.String Scenario { get; }
+type Reactifact.ScenarioException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
 type Reactifact.ScenarioLab : System.Object
   ctor (Reactifact.Application)
   prop Reactifact.Application Application { get; }
+  method Reactifact.TraceScenario FromTrace(Reactifact.RunTrace, System.Object)
   method Reactifact.ScenarioResult Run(System.String, System.Action<Reactifact.Scenario>)
   method System.Threading.Tasks.Task<Reactifact.ScenarioResult> RunAsync(System.String, System.Action<Reactifact.Scenario>, System.Threading.CancellationToken)
   method Reactifact.Scenario Scenario(System.String)
@@ -1516,6 +1520,42 @@ type Reactifact.TraceRelation : System.Object | System.IEquatable<Reactifact.Tra
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.TraceRelation, Reactifact.TraceRelation)
   method static System.Boolean op_Inequality(Reactifact.TraceRelation, Reactifact.TraceRelation)
+type Reactifact.TraceScenario : System.Object | System.IEquatable<Reactifact.TraceScenario>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<System.String> Agents { get; set; }
+  prop Reactifact.ScenarioLab Lab { get; set; }
+  prop System.String Outcome { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Request { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.TraceScenarioSeed> Seeds { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Tools { get; set; }
+  prop System.String TraceId { get; set; }
+  prop System.Int32 Version { get; set; }
+  method Reactifact.TraceScenario <Clone>$()
+  method System.Boolean Equals(Reactifact.TraceScenario)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.TraceScenario FromJson(System.String)
+  method static Reactifact.TraceScenario FromTrace(Reactifact.RunTrace, System.Object)
+  method virtual System.Int32 GetHashCode()
+  method static Reactifact.TraceScenario Load(System.String)
+  method System.Void Save(System.String)
+  method System.String ToJson()
+  method virtual System.String ToString()
+  method System.Threading.Tasks.Task<Reactifact.ScenarioResult> VerifyAsync(Reactifact.ScenarioLab, System.Int32, System.Threading.CancellationToken)
+  method static System.Boolean op_Equality(Reactifact.TraceScenario, Reactifact.TraceScenario)
+  method static System.Boolean op_Inequality(Reactifact.TraceScenario, Reactifact.TraceScenario)
+type Reactifact.TraceScenarioSeed : System.Object | System.IEquatable<Reactifact.TraceScenarioSeed>
+  ctor (System.String, System.String, System.Text.Json.JsonElement)
+  prop System.String ArtifactId { get; set; }
+  prop System.Text.Json.JsonElement Data { get; set; }
+  prop System.String DataType { get; set; }
+  method Reactifact.TraceScenarioSeed <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&, System.Text.Json.JsonElement&)
+  method System.Boolean Equals(Reactifact.TraceScenarioSeed)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.TraceScenarioSeed, Reactifact.TraceScenarioSeed)
+  method static System.Boolean op_Inequality(Reactifact.TraceScenarioSeed, Reactifact.TraceScenarioSeed)
 type Reactifact.UnlinkOperation : Reactifact.PatchOperation | System.IEquatable<Reactifact.PatchOperation>, System.IEquatable<Reactifact.UnlinkOperation>
   ctor (System.String, System.String, System.String)
   prop System.String Relation { get; set; }
@@ -1553,7 +1593,7 @@ type Reactifact.WiringReport : System.Object | System.IEquatable<Reactifact.Wiri
   prop System.Collections.Generic.IReadOnlyList<Reactifact.OutputWiring> Outputs { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.StageWiring> Stages { get; set; }
   method Reactifact.WiringReport <Clone>$()
-  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.35.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.35.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.35.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.35.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.35.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.36.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.36.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.36.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.36.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.36.0.0, Culture=neutral, PublicKeyToken=null]]&)
   method System.Boolean Equals(Reactifact.WiringReport)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
