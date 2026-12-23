@@ -46,6 +46,7 @@ public sealed class TracingLLMProvider(ILLMProvider inner) : ILLMProvider
                 availableTools: tools,
                 toolCalls: response.ToolCalls.Select(call => new LlmToolCallTrace(
                     call.Id, call.Name, call.ArgumentsJson)).ToArray(),
+                reasoning: response.Reasoning,
                 startedAt: startedAt);
             return response;
         }

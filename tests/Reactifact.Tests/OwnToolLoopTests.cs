@@ -195,11 +195,12 @@ public class OwnToolLoopTests
     public async Task Own_ToolLoop_Stops_At_Max_Iterations()
     {
         var provider = new FakeLLMProvider();
-        for (var index = 0; index < 5; index++)
+        for (var index = 0; index < 2; index++)
         {
             provider.Enqueue(LLMResponse.WithToolCalls(
                 [new LLMToolCall("c" + index, "echo", "{}")], model: "fake"));
         }
+        provider.Enqueue(LLMResponse.Text("final from budget", "fake"));
         var tool = new LLMTool
         {
             Name = "echo",
@@ -213,8 +214,10 @@ public class OwnToolLoopTests
             new ToolLoopOptions { MaxIterations = 2 });
 
         Assert.Equal(ToolLoopStatus.MaxIterationsExceeded, result.Status);
+        Assert.Equal("final from budget", result.FinalText);
         Assert.Equal(2, result.State.Iterations);
         Assert.Equal(2, result.State.ToolCallsExecuted);
-        Assert.Equal(2, provider.Requests.Count);
+        Assert.Equal(3, provider.Requests.Count);
+        Assert.Empty(provider.Requests[2].Tools);
     }
 }

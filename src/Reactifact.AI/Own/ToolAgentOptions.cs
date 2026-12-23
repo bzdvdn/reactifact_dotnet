@@ -45,4 +45,22 @@ public sealed class ToolAgentOptions
 
     /// <summary>Priority passed to the flow node registration.</summary>
     public int Priority { get; init; }
+
+    /// <summary>Use the provider streaming API and emit typed text/reasoning/tool deltas.</summary>
+    public bool Stream { get; init; }
+
+    /// <summary>How a final answer is produced after reaching a budget or round limit.</summary>
+    public ToolLoopFinalAnswerMode FinalAnswerOnBudget { get; init; } = ToolLoopFinalAnswerMode.Always;
+
+    /// <summary>Optional truncation limit for model-facing tool output.</summary>
+    public int? MaxObservationChars { get; init; }
+
+    /// <summary>Optional number of newest tool observations kept inline.</summary>
+    public int? KeepRecentObservations { get; init; }
+
+    /// <summary>Optional declarative tool policy evaluated before approval gates and execution.</summary>
+    public IToolPolicy? ToolPolicy { get; init; }
+
+    /// <summary>Optional typed loop event callback.</summary>
+    public Action<ToolLoopEvent>? OnEvent { get; init; }
 }

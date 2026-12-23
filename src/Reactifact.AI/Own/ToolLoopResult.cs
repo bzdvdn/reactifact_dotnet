@@ -14,4 +14,22 @@ public sealed class ToolLoopResult
 
     /// <summary>Pending tool call when waiting for approval, or null.</summary>
     public LLMToolCall? PendingCall => State.PendingCall;
+
+    /// <summary>Full observations collected by the loop, in call order.</summary>
+    public IReadOnlyList<ToolObservation> Observations { get; init; } = [];
+
+    /// <summary>Normalized stop reason: completed, max_rounds, budget or fallback.</summary>
+    public string StopReason { get; init; } = "completed";
+
+    /// <summary>Budget limit that stopped the loop, when any.</summary>
+    public ToolLoopBudgetSource? BudgetSource { get; init; }
+
+    /// <summary>Last usable assistant text observed during the run.</summary>
+    public string LastAssistantText { get; init; } = "";
+
+    /// <summary>Human-readable failure detail, when the loop stopped without a usable answer.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>Tool names used in call order.</summary>
+    public IReadOnlyList<string> ToolsUsed => Observations.Select(observation => observation.Tool).ToArray();
 }

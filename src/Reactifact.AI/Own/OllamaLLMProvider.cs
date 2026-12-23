@@ -73,6 +73,7 @@ public sealed class OllamaLLMProvider : ILLMProvider
             Model = ProviderSupport.GetString(root, "model") ?? request.Model ?? Model,
             Usage = ReadUsage(root),
             FinishReason = ProviderSupport.GetString(root, "done_reason") ?? (root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True ? "stop" : null),
+            Reasoning = ProviderSupport.GetString(message, "thinking"),
         };
     }
 

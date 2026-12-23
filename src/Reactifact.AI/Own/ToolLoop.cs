@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 
 namespace Reactifact.AI;
 
@@ -20,7 +23,8 @@ public static class ToolLoop
         IToolApprovalGate? approvalGate = null,
         RuntimeResources? resources = null,
         CancellationToken cancellationToken = default,
-        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress = null) =>
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress = null,
+        Action<ToolLoopEvent>? onEvent = null) =>
         DriveAsync(
             provider,
             tools,
@@ -30,7 +34,8 @@ public static class ToolLoop
             approvalGate,
             resources ?? new RuntimeResources(),
             cancellationToken,
-            progress);
+            progress,
+            onEvent);
 
     /// <summary>Resumes a loop paused in <see cref="ToolLoopStatus.WaitingForApproval"/> with an approval decision.</summary>
     public static Task<ToolLoopResult> ResumeAsync(
@@ -42,7 +47,8 @@ public static class ToolLoop
         IToolApprovalGate? approvalGate = null,
         RuntimeResources? resources = null,
         CancellationToken cancellationToken = default,
-        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress = null)
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress = null,
+        Action<ToolLoopEvent>? onEvent = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.PendingCall is null)
@@ -62,7 +68,54 @@ public static class ToolLoop
             approvalGate,
             resources ?? new RuntimeResources(),
             cancellationToken,
-            progress);
+            progress,
+            onEvent);
+    }
+
+    /// <summary>
+    /// Runs a loop and yields typed lifecycle events live as they are emitted.
+    /// The sequence completes after <see cref="FinalAnswerEvent"/>.
+    /// </summary>
+    public static async IAsyncEnumerable<ToolLoopEvent> RunEventsAsync(
+        ILLMProvider provider,
+        IReadOnlyList<LLMMessage> messages,
+        IReadOnlyList<LLMTool> tools,
+        ToolLoopOptions? options = null,
+        IToolApprovalGate? approvalGate = null,
+        RuntimeResources? resources = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var channel = Channel.CreateUnbounded<ToolLoopEvent>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            AllowSynchronousContinuations = false,
+        });
+        var run = Task.Run(async () =>
+        {
+            try
+            {
+                await RunAsync(
+                    provider,
+                    messages,
+                    tools,
+                    options,
+                    approvalGate,
+                    resources,
+                    cancellationToken,
+                    progress: null,
+                    onEvent: item => channel.Writer.TryWrite(item)).ConfigureAwait(false);
+            }
+            finally
+            {
+                channel.Writer.TryComplete();
+            }
+        }, CancellationToken.None);
+        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            yield return item;
+        }
+        await run.ConfigureAwait(false);
     }
 
     private static async Task<ToolLoopResult> DriveAsync(
@@ -74,17 +127,41 @@ public static class ToolLoop
         IToolApprovalGate? gate,
         RuntimeResources resources,
         CancellationToken cancellationToken,
-        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress)
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress,
+        Action<ToolLoopEvent>? onEvent)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(tools);
-        if (options.MaxIterations < 1 || options.MaxToolCalls < 1)
+        if (options.MaxIterations < 1)
         {
-            throw new ArgumentOutOfRangeException(nameof(options), "loop limits must be positive");
+            throw new ArgumentOutOfRangeException(nameof(options), "MaxIterations must be positive");
         }
+        if (options.MaxToolCalls < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "MaxToolCalls must be non-negative");
+        }
+        if (options.KeepRecentObservations is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "KeepRecentObservations must be non-negative");
+        }
+        if (options.MaxObservationChars is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "MaxObservationChars must be positive");
+        }
+        void Emit(ToolLoopEvent item)
+        {
+            options.OnEvent?.Invoke(item);
+            onEvent?.Invoke(item);
+        }
+
         var messages = new List<LLMMessage>(state.Messages);
+        var observations = new List<ToolObservation>(state.Observations);
         var iterations = state.Iterations;
         var executed = state.ToolCallsExecuted;
+        var lastAssistantText = "";
+        var stopReason = "completed";
+        ToolLoopBudgetSource? budgetSource = null;
+        var query = messages.LastOrDefault(message => message.Role == LLMRole.User)?.Content ?? "";
 
         if (pendingDecision is not null && state.PendingCall is { } pending)
         {
@@ -93,76 +170,231 @@ public static class ToolLoop
             var calls = new List<LLMToolCall> { pending };
             calls.AddRange(state.PendingRemaining);
             var resumed = await ProcessCallsAsync(
-                calls, pendingDecision, tools, messages, executed, options.MaxToolCalls,
-                gate, resources, cancellationToken, progress).ConfigureAwait(false);
+                iterations + 1,
+                calls,
+                pendingDecision,
+                tools,
+                messages,
+                observations,
+                executed,
+                options,
+                gate,
+                resources,
+                cancellationToken,
+                progress,
+                Emit).ConfigureAwait(false);
             executed = resumed.Executed;
-            if (resumed.Waiting is { } waiting)
+            if (resumed.BudgetExhausted)
             {
-                return Waiting(messages, waiting.Call, waiting.Remaining, iterations, executed);
+                stopReason = "budget";
+                budgetSource = ToolLoopBudgetSource.ToolCalls;
             }
-            if (resumed.LimitReached)
+            else if (resumed.Waiting is { } waiting)
             {
-                return LimitReached(messages, iterations, executed);
+                return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed, lastAssistantText);
+            }
+            if (resumed.CallsComplete)
+            {
+                await CompactAndFoldAsync(messages, observations, iterations, options, Emit, cancellationToken)
+                    .ConfigureAwait(false);
             }
         }
 
         while (iterations < options.MaxIterations)
         {
+            var round = iterations + 1;
+            Emit(new RoundStartedEvent(round));
+            var roundTools = await SelectToolsAsync(tools, round, query, observations, options, cancellationToken)
+                .ConfigureAwait(false);
             var request = new LLMRequest
             {
                 Messages = messages.ToArray(),
-                Tools = tools,
+                Tools = roundTools,
                 Model = options.Model,
                 SystemPrompt = options.SystemPrompt,
                 Temperature = options.Temperature,
                 MaxOutputTokens = options.MaxOutputTokens,
+                ResponseFormat = options.ResponseFormat,
             };
             progress?.Invoke("Thinking…", ProgressKind.Agent,
                 new Dictionary<string, object?> { ["model"] = request.Model ?? options.Model ?? "default" });
-            var response = await CompleteAsync(provider, request, cancellationToken).ConfigureAwait(false);
-            iterations++;
-            messages.Add(response.Message);
-            if (response.ToolCalls.Count == 0)
+            var response = await CompleteAsync(provider, request, options.Stream, round, Emit, cancellationToken)
+                .ConfigureAwait(false);
+            iterations = round;
+            var text = response.Message.Content ?? "";
+            if (IsUsableAnswer(text))
             {
-                return Completed(messages, iterations, executed);
+                lastAssistantText = text;
             }
+            var calls = response.ToolCalls;
+            Emit(new RoundEndedEvent(round, response.FinishReason, text, calls.Select(call => call.Name).ToArray()));
+            messages.Add(response.Message);
+            if (calls.Count == 0)
+            {
+                Emit(new FinalAnswerEvent(text, ToolLoopStatus.Completed, "completed"));
+                return new ToolLoopResult
+                {
+                    Status = ToolLoopStatus.Completed,
+                    State = BuildState(messages, observations, null, [], iterations, executed),
+                    Observations = observations.ToArray(),
+                    StopReason = "completed",
+                    LastAssistantText = lastAssistantText,
+                };
+            }
+            Emit(new ToolCallsReadyEvent(round, calls));
             var processed = await ProcessCallsAsync(
-                response.ToolCalls, null, tools, messages, executed, options.MaxToolCalls,
-                gate, resources, cancellationToken, progress).ConfigureAwait(false);
+                round,
+                calls,
+                firstDecision: null,
+                roundTools,
+                messages,
+                observations,
+                executed,
+                options,
+                gate,
+                resources,
+                cancellationToken,
+                progress,
+                Emit).ConfigureAwait(false);
             executed = processed.Executed;
+            if (processed.CallsComplete)
+            {
+                await CompactAndFoldAsync(messages, observations, round, options, Emit, cancellationToken)
+                    .ConfigureAwait(false);
+            }
             if (processed.Waiting is { } waiting)
             {
-                return Waiting(messages, waiting.Call, waiting.Remaining, iterations, executed);
+                return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed,
+                    lastAssistantText);
             }
-            if (processed.LimitReached)
+            if (processed.BudgetExhausted)
             {
-                return LimitReached(messages, iterations, executed);
+                stopReason = "budget";
+                budgetSource = ToolLoopBudgetSource.ToolCalls;
+                break;
             }
         }
-        return new ToolLoopResult
+
+        if (stopReason == "completed")
         {
-            Status = ToolLoopStatus.MaxIterationsExceeded,
-            State = new ToolLoopState
-            {
-                Messages = messages.ToArray(),
-                Iterations = iterations,
-                ToolCallsExecuted = executed,
-            },
-        };
+            stopReason = "max_rounds";
+        }
+        return await FinishAsync(
+            provider,
+            messages,
+            observations,
+            iterations,
+            executed,
+            lastAssistantText,
+            stopReason,
+            budgetSource,
+            options,
+            Emit,
+            cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<(int Executed, (LLMToolCall Call, IReadOnlyList<LLMToolCall> Remaining)? Waiting, bool LimitReached)>
-        ProcessCallsAsync(
-            IReadOnlyList<LLMToolCall> calls,
-            ToolApprovalOutcome? firstDecision,
-            IReadOnlyList<LLMTool> tools,
-            List<LLMMessage> messages,
-            int executed,
-            int maxToolCalls,
-            IToolApprovalGate? gate,
-            RuntimeResources resources,
-            CancellationToken cancellationToken,
-            Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress)
+    private static async ValueTask<IReadOnlyList<LLMTool>> SelectToolsAsync(
+        IReadOnlyList<LLMTool> tools,
+        int round,
+        string query,
+        IReadOnlyList<ToolObservation> observations,
+        ToolLoopOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (options.ToolSelector is null)
+        {
+            return tools;
+        }
+        var context = new ToolSelectionContext(
+            round,
+            query,
+            observations.ToArray(),
+            tools.Select(tool => tool.Name).ToArray());
+        var selected = await options.ToolSelector(context, cancellationToken).ConfigureAwait(false);
+        return selected ?? tools;
+    }
+
+    private static async ValueTask CompactAndFoldAsync(
+        List<LLMMessage> messages,
+        List<ToolObservation> observations,
+        int round,
+        ToolLoopOptions options,
+        Action<ToolLoopEvent> emit,
+        CancellationToken cancellationToken)
+    {
+        if (options.KeepRecentObservations is { } keepRecent && observations.Count > keepRecent)
+        {
+            var recent = observations
+                .Skip(Math.Max(0, observations.Count - keepRecent))
+                .Select(observation => observation.Call.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            var folded = 0;
+            var charsBefore = 0;
+            var charsAfter = 0;
+            var foldedTools = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index < messages.Count; index++)
+            {
+                var message = messages[index];
+                if (message.Role != LLMRole.Tool ||
+                    string.IsNullOrEmpty(message.ToolCallId) ||
+                    recent.Contains(message.ToolCallId) ||
+                    (message.Content ?? "").StartsWith("[folded ", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                var observation = observations.LastOrDefault(item =>
+                    string.Equals(item.Call.Id, message.ToolCallId, StringComparison.Ordinal));
+                if (observation is null)
+                {
+                    continue;
+                }
+                var content = message.Content ?? "";
+                charsBefore += content.Length;
+                var source = !string.IsNullOrEmpty(observation.ModelOutput)
+                    ? observation.ModelOutput
+                    : !string.IsNullOrEmpty(observation.Output) ? observation.Output : observation.Error;
+                var excerpt = source.Length > 240 ? source[..240] + "…" : source;
+                var replacement = $"[folded {observation.Tool}] {excerpt}";
+                charsAfter += replacement.Length;
+                messages[index] = message with { Content = replacement };
+                folded++;
+                foldedTools.Add(observation.Tool);
+            }
+            if (folded > 0)
+            {
+                emit(new ObservationsFoldedEvent(round, folded, keepRecent, charsBefore, charsAfter,
+                    foldedTools.OrderBy(name => name, StringComparer.Ordinal).ToArray()));
+            }
+        }
+        if (options.CompactHistory is not null)
+        {
+            var rewritten = await options.CompactHistory(messages.ToArray(), observations.ToArray(), round,
+                cancellationToken).ConfigureAwait(false);
+            messages.Clear();
+            messages.AddRange(rewritten);
+        }
+    }
+
+    private sealed record ProcessResult(
+        int Executed,
+        (LLMToolCall Call, IReadOnlyList<LLMToolCall> Remaining)? Waiting,
+        bool BudgetExhausted,
+        bool CallsComplete);
+
+    private static async Task<ProcessResult> ProcessCallsAsync(
+        int round,
+        IReadOnlyList<LLMToolCall> calls,
+        ToolApprovalOutcome? firstDecision,
+        IReadOnlyList<LLMTool> tools,
+        List<LLMMessage> messages,
+        List<ToolObservation> observations,
+        int executed,
+        ToolLoopOptions options,
+        IToolApprovalGate? gate,
+        RuntimeResources resources,
+        CancellationToken cancellationToken,
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress,
+        Action<ToolLoopEvent> emit)
     {
         for (var index = 0; index < calls.Count; index++)
         {
@@ -171,7 +403,27 @@ public static class ToolLoop
                 string.Equals(candidate.Name, call.Name, StringComparison.Ordinal));
             if (tool is null)
             {
-                messages.Add(LLMMessage.ToolResult(call.Id, call.Name, $"error: tool '{call.Name}' not found"));
+                var missing = new ToolObservation
+                {
+                    Call = call,
+                    Output = $"error: tool '{call.Name}' not found",
+                    ModelOutput = $"error: tool '{call.Name}' not found",
+                    Error = $"tool '{call.Name}' not found",
+                };
+                AddObservation(messages, observations, missing, options, round, emit, options.OnToolResult);
+                continue;
+            }
+            var blocked = await EvaluateBlockAsync(tool, call, options, cancellationToken).ConfigureAwait(false);
+            if (blocked is not null)
+            {
+                var blockedObservation = new ToolObservation
+                {
+                    Call = call,
+                    Output = "TOOL_BLOCKED: " + blocked,
+                    ModelOutput = "TOOL_BLOCKED: " + blocked,
+                    Error = blocked,
+                };
+                AddObservation(messages, observations, blockedObservation, options, round, emit, options.OnToolResult);
                 continue;
             }
             if (tool.RequiresApproval || tool.Destructive)
@@ -192,18 +444,39 @@ public static class ToolLoop
                             ["destructive"] = tool.Destructive,
                             ["requiresApproval"] = tool.RequiresApproval,
                         });
-                    return (executed, (call, calls.Skip(index + 1).ToArray()), false);
+                    var remaining = calls.Skip(index + 1).ToArray();
+                    return new ProcessResult(executed, (call, remaining), false, false);
                 }
                 if (decision == ToolApprovalOutcome.Denied)
                 {
-                    messages.Add(LLMMessage.ToolResult(call.Id, call.Name, "approval denied"));
+                    var denied = new ToolObservation
+                    {
+                        Call = call,
+                        Output = "approval denied",
+                        ModelOutput = "approval denied",
+                        Error = "approval denied",
+                    };
+                    AddObservation(messages, observations, denied, options, round, emit, options.OnToolResult);
                     continue;
                 }
             }
-            if (executed >= maxToolCalls)
+            if (executed >= options.MaxToolCalls)
             {
-                return (executed, null, true);
+                for (var skippedIndex = index; skippedIndex < calls.Count; skippedIndex++)
+                {
+                    var skippedCall = calls[skippedIndex];
+                    var skipped = new ToolObservation
+                    {
+                        Call = skippedCall,
+                        Output = "tool-call budget exhausted; answer from the data already gathered",
+                        ModelOutput = "tool-call budget exhausted; answer from the data already gathered",
+                        Error = "tool-call budget exhausted; answer from the data already gathered",
+                    };
+                    AddObservation(messages, observations, skipped, options, round, emit, options.OnToolResult);
+                }
+                return new ProcessResult(executed, null, true, false);
             }
+            emit(new ToolCallStartedEvent(round, call, tool.Name));
             progress?.Invoke($"Running tool '{tool.Name}'…", ProgressKind.Tool,
                 new Dictionary<string, object?>
                 {
@@ -212,14 +485,65 @@ public static class ToolLoop
                     ["destructive"] = tool.Destructive,
                     ["requiresApproval"] = tool.RequiresApproval,
                 });
-            var content = await ExecuteToolAsync(tool, call, resources, cancellationToken).ConfigureAwait(false);
-            messages.Add(LLMMessage.ToolResult(call.Id, call.Name, content));
+            var observation = await ExecuteToolAsync(tool, call, resources, cancellationToken).ConfigureAwait(false);
+            if (options.MaxObservationChars is { } maxChars && observation.ModelOutput.Length > maxChars)
+            {
+                observation = observation with { ModelOutput = observation.ModelOutput[..maxChars] + "…" };
+            }
+            AddObservation(messages, observations, observation, options, round, emit, options.OnToolResult);
             executed++;
         }
-        return (executed, null, false);
+        return new ProcessResult(executed, null, false, true);
     }
 
-    private static async Task<string> ExecuteToolAsync(
+    private static void AddObservation(
+        List<LLMMessage> messages,
+        List<ToolObservation> observations,
+        ToolObservation observation,
+        ToolLoopOptions options,
+        int round,
+        Action<ToolLoopEvent> emit,
+        Action<ToolObservation>? onToolResult)
+    {
+        _ = options;
+        observations.Add(observation);
+        onToolResult?.Invoke(observation);
+        var content = observation.Ok ? observation.ModelOutput : observation.Output;
+        messages.Add(LLMMessage.ToolResult(observation.Call.Id, observation.Call.Name, content));
+        emit(new ToolResultReadyEvent(round, observation.Call.Id, observation.Tool, observation.Ok,
+            observation.ModelOutput.Length, observation.Ok ? null : observation.Error));
+    }
+
+    private static async ValueTask<string?> EvaluateBlockAsync(
+        LLMTool tool,
+        LLMToolCall call,
+        ToolLoopOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (options.ToolPolicy is { } policy)
+        {
+            var decision = await policy.EvaluateAsync(tool, call, cancellationToken).ConfigureAwait(false);
+            if (!decision.Allowed)
+            {
+                var label = string.IsNullOrWhiteSpace(decision.Code) ? decision.Action.ToString() : decision.Code;
+                var reason = string.IsNullOrWhiteSpace(decision.Reason)
+                    ? $"tool '{tool.Name}' blocked by policy"
+                    : decision.Reason;
+                return $"{label}: {reason}";
+            }
+        }
+        if (options.GuardTool is { } guard)
+        {
+            var reason = await guard(tool, call, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(reason))
+            {
+                return reason;
+            }
+        }
+        return null;
+    }
+
+    private static async Task<ToolObservation> ExecuteToolAsync(
         LLMTool tool,
         LLMToolCall call,
         RuntimeResources resources,
@@ -245,7 +569,7 @@ public static class ToolLoop
             ReactifactTelemetry.RecordToolCall(
                 tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, true, watch.Elapsed.TotalMilliseconds,
                 arguments: call.ArgumentsJson, output: content);
-            return content;
+            return new ToolObservation { Call = call, Output = content, ModelOutput = content };
         }
         catch (Exception ex)
         {
@@ -255,11 +579,112 @@ public static class ToolLoop
                 tool.Name, tool.Group, tool.Destructive, tool.RequiresApproval, false,
                 watch.Elapsed.TotalMilliseconds, ex.Message,
                 arguments: call.ArgumentsJson);
-            return "error: " + ex.Message;
+            return new ToolObservation
+            {
+                Call = call,
+                Output = "error: " + ex.Message,
+                ModelOutput = "error: " + ex.Message,
+                Error = ex.Message,
+            };
         }
     }
 
     private static async Task<LLMResponse> CompleteAsync(
+        ILLMProvider provider,
+        LLMRequest request,
+        bool stream,
+        int round,
+        Action<ToolLoopEvent> emit,
+        CancellationToken cancellationToken)
+    {
+        if (!stream)
+        {
+            return await CompleteNonStreamingAsync(provider, request, cancellationToken).ConfigureAwait(false);
+        }
+        using var activity = ReactifactTelemetry.Source.StartActivity("reactifact.llm");
+        var startedAt = DateTimeOffset.UtcNow;
+        var watch = Stopwatch.StartNew();
+        var traceMessages = request.Messages.Select(message => new LlmMessageTrace(
+            message.Role.ToString().ToLowerInvariant(),
+            message.Content,
+            message.Name,
+            message.ToolCallId)).ToArray();
+        var traceTools = request.Tools.Select(tool => tool.Name).ToArray();
+        var text = new StringBuilder();
+        var reasoning = new StringBuilder();
+        var calls = new List<LLMToolCall>();
+        LLMUsage? usage = null;
+        try
+        {
+            await foreach (var item in provider.StreamAsync(request, cancellationToken).ConfigureAwait(false))
+            {
+                if (!string.IsNullOrEmpty(item.Text))
+                {
+                    text.Append(item.Text);
+                    emit(new TextDeltaEvent(round, item.Text));
+                }
+                if (!string.IsNullOrEmpty(item.Reasoning))
+                {
+                    reasoning.Append(item.Reasoning);
+                    emit(new ReasoningDeltaEvent(round, item.Reasoning));
+                }
+                if (item.ToolCall is not null)
+                {
+                    calls.Add(item.ToolCall);
+                    emit(new ToolCallDeltaEvent(round, calls.Count - 1, item.ToolCall.Id, item.ToolCall,
+                        item.ToolCall.ArgumentsJson));
+                }
+                if (item.Usage is not null)
+                {
+                    usage = item.Usage;
+                }
+            }
+            var response = new LLMResponse
+            {
+                Message = LLMMessage.Assistant(
+                    text.Length > 0 ? text.ToString() : null,
+                    calls.Count > 0 ? calls : null),
+                Model = request.Model,
+                Usage = usage,
+                FinishReason = calls.Count > 0 ? "tool_calls" : "stop",
+                Reasoning = reasoning.Length > 0 ? reasoning.ToString() : null,
+            };
+            activity?.SetTag("reactifact.llm.model", response.Model);
+            activity?.SetTag("reactifact.llm.succeeded", true);
+            if (provider is not TracingLLMProvider)
+            {
+                ReactifactTelemetry.RecordLlmCall(
+                    response.Model,
+                    response.Usage?.PromptTokens,
+                    response.Usage?.CompletionTokens,
+                    true,
+                    watch.Elapsed.TotalMilliseconds,
+                    provider: provider.GetType().Name,
+                    response: response.Message.Content,
+                    messages: traceMessages,
+                    availableTools: traceTools,
+                    toolCalls: calls.Select(call => new LlmToolCallTrace(
+                        call.Id, call.Name, call.ArgumentsJson)).ToArray(),
+                    reasoning: response.Reasoning,
+                    startedAt: startedAt);
+            }
+            return response;
+        }
+        catch (Exception ex)
+        {
+            activity?.SetTag("reactifact.llm.succeeded", false);
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            if (provider is not TracingLLMProvider)
+            {
+                ReactifactTelemetry.RecordLlmCall(
+                    request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message,
+                    messages: traceMessages, availableTools: traceTools, startedAt: startedAt);
+            }
+            throw;
+        }
+    }
+
+    private static async Task<LLMResponse> CompleteNonStreamingAsync(
         ILLMProvider provider,
         LLMRequest request,
         CancellationToken cancellationToken)
@@ -293,6 +718,7 @@ public static class ToolLoop
                     availableTools: tools,
                     toolCalls: response.ToolCalls.Select(call => new LlmToolCallTrace(
                         call.Id, call.Name, call.ArgumentsJson)).ToArray(),
+                    reasoning: response.Reasoning,
                     startedAt: startedAt);
             }
             return response;
@@ -311,43 +737,107 @@ public static class ToolLoop
         }
     }
 
-    private static ToolLoopResult Completed(List<LLMMessage> messages, int iterations, int executed) => new()
-    {
-        Status = ToolLoopStatus.Completed,
-        State = new ToolLoopState
-        {
-            Messages = messages.ToArray(),
-            Iterations = iterations,
-            ToolCallsExecuted = executed,
-        },
-    };
-
-    private static ToolLoopResult LimitReached(List<LLMMessage> messages, int iterations, int executed) => new()
-    {
-        Status = ToolLoopStatus.MaxToolCallsExceeded,
-        State = new ToolLoopState
-        {
-            Messages = messages.ToArray(),
-            Iterations = iterations,
-            ToolCallsExecuted = executed,
-        },
-    };
-
-    private static ToolLoopResult Waiting(
+    private static async Task<ToolLoopResult> FinishAsync(
+        ILLMProvider provider,
         List<LLMMessage> messages,
-        LLMToolCall pending,
+        List<ToolObservation> observations,
+        int iterations,
+        int executed,
+        string lastAssistantText,
+        string stopReason,
+        ToolLoopBudgetSource? budgetSource,
+        ToolLoopOptions options,
+        Action<ToolLoopEvent> emit,
+        CancellationToken cancellationToken)
+    {
+        if (stopReason == "budget" && options.FinalAnswerOnBudget != ToolLoopFinalAnswerMode.Always)
+        {
+            var text = options.FinalAnswerOnBudget == ToolLoopFinalAnswerMode.LastText
+                ? lastAssistantText
+                : "";
+            var error = options.FinalAnswerOnBudget == ToolLoopFinalAnswerMode.LastText &&
+                        !string.IsNullOrWhiteSpace(text)
+                ? null
+                : "budget exhausted before final answer";
+            var status = budgetSource == ToolLoopBudgetSource.ToolCalls
+                ? ToolLoopStatus.MaxToolCallsExceeded
+                : ToolLoopStatus.MaxIterationsExceeded;
+            emit(new FinalAnswerEvent(text, status, "budget", budgetSource, Budget: true));
+            return new ToolLoopResult
+            {
+                Status = status,
+                State = BuildState(messages, observations, null, [], iterations, executed),
+                Observations = observations.ToArray(),
+                StopReason = "budget",
+                BudgetSource = budgetSource,
+                LastAssistantText = lastAssistantText,
+                Error = error,
+            };
+        }
+        var request = new LLMRequest
+        {
+            Messages = messages.ToArray(),
+            Tools = [],
+            Model = options.Model,
+            SystemPrompt = options.SystemPrompt,
+            Temperature = options.Temperature,
+            MaxOutputTokens = options.MaxOutputTokens,
+            ResponseFormat = options.ResponseFormat,
+        };
+        var response = await CompleteAsync(provider, request, options.Stream, iterations + 1, emit, cancellationToken)
+            .ConfigureAwait(false);
+        messages.Add(response.Message);
+        var finalText = response.Message.Content ?? "";
+        if (IsUsableAnswer(finalText))
+        {
+            lastAssistantText = finalText;
+        }
+        var stopStatus = stopReason == "budget"
+            ? ToolLoopStatus.MaxToolCallsExceeded
+            : ToolLoopStatus.MaxIterationsExceeded;
+        emit(new FinalAnswerEvent(finalText, stopStatus, stopReason, budgetSource, Budget: stopReason == "budget"));
+        return new ToolLoopResult
+        {
+            Status = stopStatus,
+            State = BuildState(messages, observations, null, [], iterations, executed),
+            Observations = observations.ToArray(),
+            StopReason = stopReason,
+            BudgetSource = budgetSource,
+            LastAssistantText = lastAssistantText,
+        };
+    }
+
+    private static ToolLoopState BuildState(
+        List<LLMMessage> messages,
+        List<ToolObservation> observations,
+        LLMToolCall? pending,
         IReadOnlyList<LLMToolCall> remaining,
         int iterations,
         int executed) => new()
         {
-            Status = ToolLoopStatus.WaitingForApproval,
-            State = new ToolLoopState
-            {
-                Messages = messages.ToArray(),
-                PendingCall = pending,
-                PendingRemaining = remaining,
-                Iterations = iterations,
-                ToolCallsExecuted = executed,
-            },
+            Messages = messages.ToArray(),
+            Observations = observations.ToArray(),
+            PendingCall = pending,
+            PendingRemaining = remaining,
+            Iterations = iterations,
+            ToolCallsExecuted = executed,
         };
+
+    private static ToolLoopResult Waiting(
+        List<LLMMessage> messages,
+        List<ToolObservation> observations,
+        LLMToolCall pending,
+        IReadOnlyList<LLMToolCall> remaining,
+        int iterations,
+        int executed,
+        string lastAssistantText) => new()
+        {
+            Status = ToolLoopStatus.WaitingForApproval,
+            State = BuildState(messages, observations, pending, remaining, iterations, executed),
+            Observations = observations.ToArray(),
+            StopReason = "waiting_for_approval",
+            LastAssistantText = lastAssistantText,
+        };
+
+    private static bool IsUsableAnswer(string? text) => !string.IsNullOrWhiteSpace(text);
 }

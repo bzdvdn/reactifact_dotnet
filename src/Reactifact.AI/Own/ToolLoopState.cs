@@ -17,4 +17,7 @@ public sealed record ToolLoopState
 
     /// <summary>Number of tool executions performed so far.</summary>
     public int ToolCallsExecuted { get; init; }
+
+    /// <summary>Observations collected before a pause, when serialized/resumed.</summary>
+    public IReadOnlyList<ToolObservation> Observations { get; init; } = [];
 }

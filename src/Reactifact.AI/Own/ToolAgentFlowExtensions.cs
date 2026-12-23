@@ -72,6 +72,12 @@ public static class ToolAgentFlowExtensions
             SystemPrompt = options.SystemPrompt,
             Temperature = options.Temperature,
             MaxOutputTokens = options.MaxOutputTokens,
+            Stream = options.Stream,
+            FinalAnswerOnBudget = options.FinalAnswerOnBudget,
+            MaxObservationChars = options.MaxObservationChars,
+            KeepRecentObservations = options.KeepRecentObservations,
+            ToolPolicy = options.ToolPolicy,
+            OnEvent = options.OnEvent,
         };
         var gate = options.Hitl
             ? options.ApprovalGate
@@ -95,7 +101,7 @@ public static class ToolAgentFlowExtensions
             var decision = answer.Approved ? ToolApprovalOutcome.Approved : ToolApprovalOutcome.Denied;
             var resumed = await ToolLoop.ResumeAsync(
                 provider, tools, state, decision, loopOptions, gate, ctx.Resources, ctx.CancellationToken,
-                (message, kind, data) => ctx.Progress(message, kind, data))
+                (message, kind, data) => ctx.Progress(message, kind, data), options.OnEvent)
                 .ConfigureAwait(false);
             return await ToOutputAsync(
                 resumed, name, ctx, tools, options, loopOptions, gate).ConfigureAwait(false);
@@ -111,7 +117,8 @@ public static class ToolAgentFlowExtensions
             gate,
             ctx.Resources,
             ctx.CancellationToken,
-            (message, kind, data) => ctx.Progress(message, kind, data)).ConfigureAwait(false);
+            (message, kind, data) => ctx.Progress(message, kind, data),
+            options.OnEvent).ConfigureAwait(false);
         return await ToOutputAsync(
             result, name, ctx, tools, options, loopOptions, gate, sourceArtifact.Id).ConfigureAwait(false);
     }
@@ -141,7 +148,8 @@ public static class ToolAgentFlowExtensions
                     gate,
                     ctx.Resources,
                     ctx.CancellationToken,
-                    (message, kind, data) => ctx.Progress(message, kind, data)).ConfigureAwait(false);
+                    (message, kind, data) => ctx.Progress(message, kind, data),
+                    options.OnEvent).ConfigureAwait(false);
                 result = denied;
                 continue;
             }
@@ -156,7 +164,12 @@ public static class ToolAgentFlowExtensions
             result.FinalText ?? "",
             result.State.Messages,
             result.State.Iterations,
-            result.State.ToolCallsExecuted);
+            result.State.ToolCallsExecuted)
+        {
+            Observations = result.Observations,
+            StopReason = result.StopReason,
+            BudgetSource = result.BudgetSource,
+        };
         return reply;
     }
 

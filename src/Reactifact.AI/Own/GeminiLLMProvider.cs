@@ -63,6 +63,7 @@ public sealed class GeminiLLMProvider : ILLMProvider
         using var document = ProviderSupport.ParseJson(ProviderName, body, (int)response.StatusCode);
         var root = document.RootElement;
         var text = new StringBuilder();
+        var reasoning = new StringBuilder();
         var calls = new List<LLMToolCall>();
         string? finishReason = null;
         if (root.TryGetProperty("candidates", out var candidates) &&
@@ -79,7 +80,14 @@ public sealed class GeminiLLMProvider : ILLMProvider
                 {
                     if (ProviderSupport.GetString(part, "text") is { Length: > 0 } partText)
                     {
-                        text.Append(partText);
+                        if (part.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True)
+                        {
+                            reasoning.Append(partText);
+                        }
+                        else
+                        {
+                            text.Append(partText);
+                        }
                     }
                     if (part.TryGetProperty("functionCall", out var call) && call.ValueKind == JsonValueKind.Object)
                     {
@@ -97,6 +105,7 @@ public sealed class GeminiLLMProvider : ILLMProvider
             Model = ProviderSupport.GetString(root, "modelVersion") ?? request.Model ?? Model,
             Usage = ReadUsage(root),
             FinishReason = finishReason,
+            Reasoning = reasoning.Length > 0 ? reasoning.ToString() : null,
         };
     }
 
@@ -284,6 +293,25 @@ public sealed class GeminiLLMProvider : ILLMProvider
         {
             generationConfig["maxOutputTokens"] = maxTokens;
         }
+        if (request.ResponseFormat is { } responseFormat && responseFormat.ValueKind == JsonValueKind.Object)
+        {
+            generationConfig["response_mime_type"] = "application/json";
+            JsonElement? schema = null;
+            if (responseFormat.TryGetProperty("json_schema", out var wrapped) &&
+                wrapped.ValueKind == JsonValueKind.Object &&
+                wrapped.TryGetProperty("schema", out var wrappedSchema))
+            {
+                schema = wrappedSchema.Clone();
+            }
+            else if (responseFormat.TryGetProperty("schema", out var direct))
+            {
+                schema = direct.Clone();
+            }
+            if (schema is not null)
+            {
+                generationConfig["responseSchema"] = schema.Value;
+            }
+        }
         if (generationConfig.Count > 0)
         {
             payload["generationConfig"] = generationConfig;
@@ -328,7 +356,14 @@ public sealed class GeminiLLMProvider : ILLMProvider
                 {
                     if (ProviderSupport.GetString(part, "text") is { Length: > 0 } text)
                     {
-                        events.Add(new LLMStreamEvent(Text: text));
+                        if (part.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True)
+                        {
+                            events.Add(new LLMStreamEvent(Reasoning: text));
+                        }
+                        else
+                        {
+                            events.Add(new LLMStreamEvent(Text: text));
+                        }
                     }
                     if (part.TryGetProperty("functionCall", out var call) && call.ValueKind == JsonValueKind.Object)
                     {

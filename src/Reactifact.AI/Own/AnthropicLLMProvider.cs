@@ -71,7 +71,10 @@ public sealed class AnthropicLLMProvider : ILLMProvider
         using var document = ProviderSupport.ParseJson(ProviderName, body, (int)response.StatusCode);
         var root = document.RootElement;
         var content = new StringBuilder();
+        var reasoning = new StringBuilder();
         var toolCalls = new List<LLMToolCall>();
+        var schema = ResponseSchema(request);
+        string? structuredText = null;
         if (root.TryGetProperty("content", out var blocks) && blocks.ValueKind == JsonValueKind.Array)
         {
             foreach (var block in blocks.EnumerateArray())
@@ -81,22 +84,36 @@ public sealed class AnthropicLLMProvider : ILLMProvider
                 {
                     content.Append(ProviderSupport.GetString(block, "text") ?? "");
                 }
+                else if (type == "thinking")
+                {
+                    reasoning.Append(ProviderSupport.GetString(block, "thinking") ?? "");
+                }
                 else if (type == "tool_use")
                 {
-                    toolCalls.Add(new LLMToolCall(
-                        ProviderSupport.GetString(block, "id") ?? $"toolu-{toolCalls.Count + 1}",
-                        ProviderSupport.GetString(block, "name") ?? "",
-                        block.TryGetProperty("input", out var input) ? input.GetRawText() : "{}"));
+                    var name = ProviderSupport.GetString(block, "name") ?? "";
+                    var inputRaw = block.TryGetProperty("input", out var input) ? input.GetRawText() : "{}";
+                    if (schema is not null && string.Equals(name, schema.Value.Name, StringComparison.Ordinal))
+                    {
+                        structuredText = inputRaw;
+                    }
+                    else
+                    {
+                        toolCalls.Add(new LLMToolCall(
+                            ProviderSupport.GetString(block, "id") ?? $"toolu-{toolCalls.Count + 1}",
+                            name,
+                            inputRaw));
+                    }
                 }
             }
         }
-        var text = content.Length > 0 ? content.ToString() : null;
+        var text = structuredText ?? (content.Length > 0 ? content.ToString() : null);
         return new LLMResponse
         {
             Message = LLMMessage.Assistant(text, toolCalls.Count > 0 ? toolCalls : null),
             Model = ProviderSupport.GetString(root, "model") ?? request.Model ?? Model,
             Usage = ReadUsage(root),
             FinishReason = ProviderSupport.GetString(root, "stop_reason"),
+            Reasoning = reasoning.Length > 0 ? reasoning.ToString() : null,
         };
     }
 
@@ -148,7 +165,7 @@ public sealed class AnthropicLLMProvider : ILLMProvider
         {
             yield return new LLMStreamEvent(ToolCall: call);
         }
-        yield return new LLMStreamEvent(Usage: state.Usage, Completed: true);
+        yield return new LLMStreamEvent(Usage: state.Usage, Completed: true, Model: state.Model);
     }
 
     private HttpRequestMessage BuildRequest(LLMRequest request, bool stream)
@@ -234,14 +251,30 @@ public sealed class AnthropicLLMProvider : ILLMProvider
         {
             payload["system"] = string.Join("\n\n", systemParts);
         }
-        if (request.Tools.Count > 0)
+        var schema = ResponseSchema(request);
+        if (request.Tools.Count > 0 || schema is not null)
         {
-            payload["tools"] = request.Tools.Select(tool => new Dictionary<string, object?>
+            var toolPayload = request.Tools.Select(tool => new Dictionary<string, object?>
             {
                 ["name"] = tool.Name,
                 ["description"] = tool.Description,
                 ["input_schema"] = ProviderSupport.SchemaElement(ProviderName, tool.ParametersSchema, tool.Name),
-            }).ToArray();
+            }).ToList();
+            if (schema is not null)
+            {
+                toolPayload.Add(new Dictionary<string, object?>
+                {
+                    ["name"] = schema.Value.Name,
+                    ["description"] = "Return the structured response matching the schema.",
+                    ["input_schema"] = schema.Value.Schema,
+                });
+                payload["tool_choice"] = new Dictionary<string, object?>
+                {
+                    ["type"] = "tool",
+                    ["name"] = schema.Value.Name,
+                };
+            }
+            payload["tools"] = toolPayload;
         }
         if (request.Temperature is { } temperature)
         {
@@ -261,6 +294,29 @@ public sealed class AnthropicLLMProvider : ILLMProvider
         httpRequest.Headers.TryAddWithoutValidation("anthropic-version", Version);
         ProviderSupport.ApplyExtraHeaders(httpRequest, _options);
         return httpRequest;
+    }
+
+    private static (string Name, JsonElement Schema)? ResponseSchema(LLMRequest request)
+    {
+        if (request.ResponseFormat is not { } format || format.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        var name = "structured_response";
+        JsonElement? schema = null;
+        if (format.TryGetProperty("json_schema", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object)
+        {
+            name = ProviderSupport.GetString(wrapped, "name") ?? name;
+            if (wrapped.TryGetProperty("schema", out var wrappedSchema))
+            {
+                schema = wrappedSchema.Clone();
+            }
+        }
+        else if (format.TryGetProperty("schema", out var direct))
+        {
+            schema = direct.Clone();
+        }
+        return schema is null ? null : (name, schema.Value);
     }
 
     private static LLMUsage? ReadUsage(JsonElement root)
@@ -311,6 +367,14 @@ public sealed class AnthropicLLMProvider : ILLMProvider
                         if (!string.IsNullOrEmpty(text))
                         {
                             events.Add(new LLMStreamEvent(Text: text));
+                        }
+                    }
+                    else if (deltaType == "thinking_delta")
+                    {
+                        var thinking = ProviderSupport.GetString(delta, "thinking");
+                        if (!string.IsNullOrEmpty(thinking))
+                        {
+                            events.Add(new LLMStreamEvent(Reasoning: thinking));
                         }
                     }
                     else if (deltaType == "input_json_delta" &&

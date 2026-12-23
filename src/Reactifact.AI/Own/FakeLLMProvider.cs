@@ -75,6 +75,11 @@ public sealed class FakeLLMProvider : ILLMProvider
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var response = await CompleteAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(response.Reasoning))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new LLMStreamEvent(Reasoning: response.Reasoning);
+        }
         foreach (var call in response.ToolCalls)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -26,6 +26,16 @@ public static class StructuredLLM
         }
         var observed = provider.WithTracing();
         var schema = LLMToolSchema.BuildTypeSchema(typeof(T));
+        using var schemaDocument = JsonDocument.Parse(schema);
+        var responseFormat = JsonSerializer.SerializeToElement(new Dictionary<string, object?>
+        {
+            ["type"] = "json_schema",
+            ["json_schema"] = new Dictionary<string, object?>
+            {
+                ["name"] = typeof(T).Name,
+                ["schema"] = schemaDocument.RootElement.Clone(),
+            },
+        }, JsonDefaults.Options);
         var system = string.Join("\n\n", new[]
         {
             request.SystemPrompt,
@@ -41,6 +51,7 @@ public static class StructuredLLM
             {
                 SystemPrompt = system,
                 Temperature = request.Temperature ?? 0,
+                ResponseFormat = request.ResponseFormat ?? responseFormat,
             };
             var response = await observed.CompleteAsync(adjusted, cancellationToken).ConfigureAwait(false);
             lastText = response.Message.Content ?? "";

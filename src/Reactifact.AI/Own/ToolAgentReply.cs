@@ -11,4 +11,14 @@ public sealed record ToolAgentReply(
     string Text,
     IReadOnlyList<LLMMessage> Messages,
     int Iterations,
-    int ToolCallsExecuted);
+    int ToolCallsExecuted)
+{
+    /// <summary>Full tool observations collected by the underlying loop.</summary>
+    public IReadOnlyList<ToolObservation> Observations { get; init; } = [];
+
+    /// <summary>Normalized stop reason of the underlying loop.</summary>
+    public string StopReason { get; init; } = "completed";
+
+    /// <summary>Budget limit that stopped the loop, when any.</summary>
+    public ToolLoopBudgetSource? BudgetSource { get; init; }
+}

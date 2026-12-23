@@ -15,6 +15,9 @@ public sealed record LLMResponse
     /// <summary>Model id reported by the provider.</summary>
     public string? Model { get; init; }
 
+    /// <summary>Provider reasoning/thinking text, kept separate from the answer.</summary>
+    public string? Reasoning { get; init; }
+
     /// <summary>Tool calls requested by the assistant message.</summary>
     public IReadOnlyList<LLMToolCall> ToolCalls => Message.ToolCalls ?? [];
 

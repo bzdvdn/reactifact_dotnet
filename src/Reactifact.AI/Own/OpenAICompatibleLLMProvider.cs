@@ -76,6 +76,8 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
             throw new LLMProviderException(ProviderName + " response has no message: " + body, responseBody: body);
         }
         var content = ProviderSupport.GetString(message, "content");
+        var reasoning = ProviderSupport.GetString(message, "reasoning_content")
+                        ?? ProviderSupport.GetString(message, "reasoning");
         var calls = ReadToolCalls(message);
         var assistant = LLMMessage.Assistant(content, calls);
         return new LLMResponse
@@ -84,6 +86,7 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
             Model = ProviderSupport.GetString(root, "model") ?? request.Model ?? Model,
             Usage = ProviderSupport.ReadOpenAiUsage(root),
             FinishReason = ProviderSupport.GetString(choice, "finish_reason"),
+            Reasoning = reasoning,
         };
     }
 
@@ -135,7 +138,11 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
         {
             yield return new LLMStreamEvent(ToolCall: call);
         }
-        yield return new LLMStreamEvent(Usage: state.Usage, Completed: true);
+        yield return new LLMStreamEvent(
+            Usage: state.Usage,
+            Completed: true,
+            Model: state.Model,
+            FinishReason: state.FinishReason);
     }
 
     private HttpRequestMessage BuildRequest(LLMRequest request, bool stream)
@@ -233,6 +240,10 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
         {
             payload["max_tokens"] = maxTokens;
         }
+        if (request.ResponseFormat is { } responseFormat)
+        {
+            payload["response_format"] = responseFormat;
+        }
         if (stream)
         {
             payload["stream"] = true;
@@ -295,9 +306,16 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
         {
             state.Model = model;
         }
+        state.FinishReason = ProviderSupport.GetString(choice, "finish_reason") ?? state.FinishReason;
         if (!choice.TryGetProperty("delta", out var delta) || delta.ValueKind != JsonValueKind.Object)
         {
             return events;
+        }
+        var reasoning = ProviderSupport.GetString(delta, "reasoning_content")
+                        ?? ProviderSupport.GetString(delta, "reasoning");
+        if (!string.IsNullOrEmpty(reasoning))
+        {
+            events.Add(new LLMStreamEvent(Reasoning: reasoning));
         }
         var content = ProviderSupport.GetString(delta, "content");
         if (!string.IsNullOrEmpty(content))
@@ -343,6 +361,8 @@ public sealed class OpenAICompatibleLLMProvider : ILLMProvider
         public LLMUsage? Usage { get; set; }
 
         public string? Model { get; set; }
+
+        public string? FinishReason { get; set; }
 
         public Slot GetSlot(int index)
         {

@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Reactifact.AI;
 
 /// <summary>One chat completion request to an <see cref="ILLMProvider"/>.</summary>
@@ -20,4 +22,7 @@ public sealed record LLMRequest
 
     /// <summary>Maximum output tokens.</summary>
     public int? MaxOutputTokens { get; init; }
+
+    /// <summary>Optional provider-native response format, for example a JSON schema object.</summary>
+    public JsonElement? ResponseFormat { get; init; }
 }
