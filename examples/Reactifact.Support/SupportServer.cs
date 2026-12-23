@@ -41,7 +41,7 @@ public static class SupportServer
             PendingAnswerFactory = (message, answerTypeId) => SupportChat.PendingAnswer(message, answerTypeId),
         });
         web.MapGet("/health", () => Results.Json(new { ok = true }));
-        var webRoot = Path.Combine(AppContext.BaseDirectory, "web");
+        var webRoot = Path.Combine(AppContext.BaseDirectory, "support-web");
         if (Directory.Exists(webRoot))
         {
             var files = new PhysicalFileProvider(webRoot);
