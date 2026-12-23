@@ -5,16 +5,16 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.19` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.20` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
 > `QuestionKind`/статусами и `Scope`, `[Tool]`-атрибутом, `ToolCatalog` и
-> approval-политикой, per-run `ResourcesFactory`, tool-call и LLM-спанами в
-> `RunTrace`, trace/contracts UI, session-чатом по HTTP, OpenAI-совместимым
-> provider-клиентом, `ScenarioLab`, eval, CLI и примером `Reactifact.DevOps`.
-> Демо из Python-версии воспроизведено полностью. См.
-> [Дорожную карту](#дорожная-карта).
+> approval-политикой, per-run `ResourcesFactory`, tool-call и LLM-спанами,
+> trace/contracts UI, session-чатом, собственным AI-слоем
+> (`ILLMProvider`/`LLMTool`/`ToolLoop` с HITL-паузой и resume), `ScenarioLab`,
+> eval, CLI и примером `Reactifact.DevOps`. Демо из Python-версии
+> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -837,6 +837,54 @@ app.MapReactifactChat(reactifactApp, new ReactifactChatOptions
   тот же flow; ответ содержит `reply`, `waiting`, `pendingQuestion`, `hash`,
   `outcome`. История — активные артефакты сессии.
 
+### Собственный AI-слой: `ILLMProvider`, `LLMTool`, `ToolLoop`
+
+В `Reactifact.AI` появился框架-независимый слой (без `Microsoft.Extensions.AI`):
+
+```csharp
+var provider = new FakeLLMProvider();
+provider.Enqueue(LLMResponse.WithToolCalls(
+    [new LLMToolCall("c1", "restart", "{\"deployment\":\"api\"}")], model: "fake"));
+provider.Enqueue(LLMResponse.Text("restarted ok", "fake"));
+
+var restart = new LLMTool
+{
+    Name = "restart",
+    Description = "Restart a deployment.",
+    ParametersSchema = "...",
+    Destructive = true,
+    RequiresApproval = true,
+    Handler = (argsJson, ctx, ct) => ValueTask.FromResult<object?>("restarted"),
+};
+var gate = new DelegateToolApprovalGate((tool, call) => ToolApprovalOutcome.Pending);
+
+var paused = await ToolLoop.RunAsync(
+    provider, [LLMMessage.User("restart api")], [restart], approvalGate: gate);
+// paused.Status == WaitingForApproval, paused.PendingCall == c1, инструмент не вызван
+
+var done = await ToolLoop.ResumeAsync(
+    provider, [restart], paused.State, ToolApprovalOutcome.Approved);
+// done.Status == Completed, done.FinalText == "restarted ok"
+```
+
+- Свои контракты: `ILLMProvider` (`CompleteAsync`/`StreamAsync`), `LLMRequest`,
+  `LLMResponse` (`Text`/`WithToolCalls`), `LLMMessage` (`System/User/Assistant/
+  ToolResult`), `LLMToolCall`, `LLMUsage`, `LLMStreamEvent`, `LLMTool`
+  (`Name/Description/ParametersSchema/Destructive/RequiresApproval/Group/Tags/
+  Handler`), `FakeLLMProvider`.
+- `ToolLoop` сам гоняет цикл model → tools → model: лимиты `MaxIterations`/
+  `MaxToolCalls`, tool-ошибки возвращаются модели как `error: ...`, неизвестный
+  инструмент — тоже. Каждый LLM- и tool-вызов пишет `RunTrace.LlmCalls` /
+  `RunTrace.ToolCalls` и активности `reactifact.llm` / `reactifact.tool`.
+- **HITL-пауза:** инструмент с `RequiresApproval`/`Destructive` без approval
+  возвращает `WaitingForApproval` с `ToolLoopState` (`Messages`, `PendingCall`,
+  `PendingRemaining`, `Iterations`, `ToolCallsExecuted`); `ResumeAsync(...,
+  Approved|Denied|Pending)` продолжает с того же места. `Denied` не вызывает
+  инструмент и отдаёт модели `approval denied`; `Pending` оставляет паузу.
+- Старые `AgentTool`/`ToolCatalog`/`AgentChat`/`TracingChatClient` пока
+  остаются на `Microsoft.Extensions.AI`; перевод их на собственный слой (и
+  вынос моста в опциональный пакет) — следующий шаг.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -912,12 +960,12 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     170 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     174 теста: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
-                            AI/[Tool]/каталог/approval/провайдер, сценарии/golden,
-                            eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
-                            PublicApi.approved.txt, демо-паритет
+                            AI/[Tool]/каталог/approval/провайдер, собственный AI-слой/
+                            ToolLoop/HITL, сценарии/golden, eval, HTTP/UI/chat, CLI,
+                            DevOps-пример, replay, PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -932,9 +980,12 @@ API), встроенные анализаторы .NET и `.editorconfig`.
    примеров (support, knowledge, fintech_audit, ...).
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
-3. **Агентные возможности дальше**: стриминговые токены/usage в LLM-спанах,
-   ретраи/бэкофф outbox, HITL-approval, приостанавливающий Flow до ответа
-   человека.
+3. **Собственный AI-слой дальше**: перевод `AgentTool`/`ToolCatalog`/`AgentChat`
+   на `ILLMProvider`/`LLMTool` (убрать зависимость от `Microsoft.Extensions.AI`
+   из основного пакета, оставить опциональный мост), адаптеры провайдеров
+   (OpenAI-compatible с tools/streaming, Anthropic/Gemini/Ollama), Flow-рецепт
+   tool-агента с HITL-паузой через `PendingQuestion`, типизированный payload
+   outbox при restore и ретраи/бэкофф.
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time

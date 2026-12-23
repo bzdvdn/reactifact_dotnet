@@ -493,6 +493,31 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   при `ChatOptions.Tools`, streaming — обёртка над одиночным ответом); для
   полноценных провайдеров остаются пакеты `Microsoft.Extensions.AI`.
 
+## Уточнения v0.20: собственный AI-слой и ToolLoop
+
+- **Свои AI-контракты.** В `Reactifact.AI/Own` добавлены `ILLMProvider`,
+  `LLMRequest`/`LLMResponse`, `LLMMessage` (роли System/User/Assistant/Tool,
+  tool-call и tool-result блоки), `LLMToolCall`, `LLMUsage`, `LLMStreamEvent`,
+  `LLMTool` (явная JSON-схема, raw-JSON handler, метаданные
+  Destructive/RequiresApproval/Group/Tags), `FakeLLMProvider`. Типы не зависят
+  от `Microsoft.Extensions.AI`.
+- **Свой `ToolLoop`.** Цикл model → tools → model с лимитами
+  `MaxIterations`/`MaxToolCalls`; ошибки инструмента и неизвестный инструмент
+  возвращаются модели как tool-result `error: ...`. LLM- и tool-вызовы пишут
+  `RunTrace.LlmCalls`/`RunTrace.ToolCalls` и активности `reactifact.llm`/
+  `reactifact.tool`.
+- **HITL-пауза и resume.** `IToolApprovalGate` возвращает
+  `Approved/Denied/Pending`; при `Pending` (или отсутствии gate для
+  approval-инструмента) цикл останавливается со статусом
+  `WaitingForApproval` и сериализуемым `ToolLoopState` (`Messages`,
+  `PendingCall`, `PendingRemaining`, `Iterations`, `ToolCallsExecuted`).
+  `ResumeAsync` продолжает с pending-вызова: `Approved` исполняет, `Denied`
+  отдаёт модели `approval denied`, `Pending` оставляет паузу. Это база для
+  Flow-рецепта с `PendingQuestion` и HTTP-чата.
+- **Границы шага.** Старые `AgentTool`/`ToolCatalog`/`AgentChat`/`TracingChatClient`
+  ещё используют `Microsoft.Extensions.AI`; их перевод на собственный слой и
+  провайдеры (OpenAI-compatible с tools/streaming и др.) — следующий шаг.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
