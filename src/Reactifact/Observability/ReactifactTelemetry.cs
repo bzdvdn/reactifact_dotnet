@@ -42,6 +42,29 @@ public static class ReactifactTelemetry
         });
     }
 
+    /// <summary>
+    /// Records one LLM call into the active run trace, when chat code executes
+    /// inside a traced node. Does nothing outside a traced run.
+    /// </summary>
+    public static void RecordLlmCall(
+        string? model,
+        long? promptTokens,
+        long? completionTokens,
+        bool succeeded,
+        double durationMs,
+        string? error = null)
+    {
+        ActiveCollector.Value?.AddLlmCall(new LlmCallSpan
+        {
+            Model = model,
+            PromptTokens = promptTokens,
+            CompletionTokens = completionTokens,
+            Succeeded = succeeded,
+            Error = error,
+            DurationMs = durationMs,
+        });
+    }
+
     internal static IDisposable BeginTraceScope(TraceCollector? collector)
     {
         if (collector is null)

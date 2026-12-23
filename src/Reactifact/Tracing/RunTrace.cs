@@ -38,4 +38,7 @@ public sealed record RunTrace
 
     /// <summary>Tool invocations made during the run, ordered by sequence.</summary>
     public IReadOnlyList<ToolCallSpan> ToolCalls { get; init; } = [];
+
+    /// <summary>LLM chat calls made during the run, ordered by sequence.</summary>
+    public IReadOnlyList<LlmCallSpan> LlmCalls { get; init; } = [];
 }

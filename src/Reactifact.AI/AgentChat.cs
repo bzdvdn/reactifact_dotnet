@@ -6,6 +6,18 @@ namespace Reactifact.AI;
 public static class AgentChat
 {
     /// <summary>
+    /// Wraps a chat client so every call is recorded in the active
+    /// <see cref="RunTrace"/> (model, tokens, duration, errors) and emits a
+    /// <c>reactifact.llm</c> activity. Returns the client unchanged when it is
+    /// already a <see cref="TracingChatClient"/>.
+    /// </summary>
+    public static IChatClient WithTracing(this IChatClient client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        return client is TracingChatClient ? client : new TracingChatClient(client);
+    }
+
+    /// <summary>
     /// Wraps a chat client with automatic tool invocation up to
     /// <paramref name="maxIterations"/> model/tool round trips per request.
     /// </summary>
