@@ -298,6 +298,74 @@ public class AiTests
         Assert.Equal(true, toolActivity.GetTagItem("reactifact.tool.succeeded"));
     }
 
+    private sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            return respond(request, body);
+        }
+    }
+
+    [Fact]
+    public async Task OpenAICompatibleChatClient_Sends_Request_And_Parses_Response_And_Usage()
+    {
+        HttpRequestMessage? seenRequest = null;
+        var seenBody = "";
+        var handler = new StubHandler((request, body) =>
+        {
+            seenRequest = request;
+            seenBody = body;
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "{\"model\":\"server-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"hello\"}}]," +
+                    "\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}",
+                    System.Text.Encoding.UTF8,
+                    "application/json"),
+            };
+        });
+        using var http = new HttpClient(handler);
+        var client = new OpenAICompatibleChatClient(http, "test-model", "https://example.test/v1/", "secret");
+
+        var response = await client.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "hi")],
+            new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 32 });
+
+        Assert.Equal("hello", response.Text);
+        Assert.Equal("server-model", response.ModelId);
+        Assert.Equal(3, response.Usage?.InputTokenCount);
+        Assert.Equal(2, response.Usage?.OutputTokenCount);
+        Assert.Equal("https://example.test/v1/chat/completions", seenRequest!.RequestUri!.ToString());
+        Assert.Equal("Bearer", seenRequest.Headers.Authorization!.Scheme);
+        Assert.Equal("secret", seenRequest.Headers.Authorization.Parameter);
+        Assert.Contains("\"model\":\"test-model\"", seenBody);
+        Assert.Contains("\"role\":\"user\"", seenBody);
+        Assert.Contains("\"temperature\":0.2", seenBody);
+        Assert.Contains("\"max_tokens\":32", seenBody);
+    }
+
+    [Fact]
+    public async Task OpenAICompatibleChatClient_Reports_Http_Errors_And_Rejects_Tools()
+    {
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError)
+        {
+            Content = new StringContent("upstream down"),
+        });
+        using var http = new HttpClient(handler);
+        var client = new OpenAICompatibleChatClient(http, "m", "https://example.test/v1");
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")]));
+        Assert.Contains("500", error.Message);
+        Assert.Contains("upstream down", error.Message);
+        await Assert.ThrowsAsync<NotSupportedException>(() => client.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "hi")],
+            new ChatOptions { Tools = [AgentTools.Function((string s) => s, "echo", "Echo")] }));
+    }
+
     [Fact]
     public async Task ChatClient_Is_Injected_Into_A_Flow_Node_Through_Services()
     {

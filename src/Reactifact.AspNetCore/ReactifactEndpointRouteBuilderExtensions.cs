@@ -51,6 +51,10 @@ public static class ReactifactEndpointRouteBuilderExtensions
         group.MapGet("/contracts", () => Results.Json(effective.Pipeline.Wiring(), JsonDefaults.Options));
         group.MapGet("/contracts/describe", () => Results.Text(effective.Pipeline.Describe(), "text/plain"));
         group.MapGet("/contracts/mermaid", () => Results.Text(effective.Pipeline.Mermaid(), "text/plain"));
+        if (options.EnableUi)
+        {
+            group.MapGet("/ui", () => Results.Content(DashboardHtml.Content, "text/html; charset=utf-8"));
+        }
         var store = options.TraceStore ?? effective.Config.TraceStore;
         group.MapGet("/traces", () =>
         {

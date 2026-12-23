@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.AI</PackageId>
-    <Version>0.18.0</Version>
+    <Version>0.19.0</Version>
     <Description>Microsoft.Extensions.AI helpers for Reactifact: fake and replay chat clients, tool helpers and agent chat loop.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

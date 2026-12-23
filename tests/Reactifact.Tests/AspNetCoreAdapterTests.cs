@@ -15,6 +15,9 @@ public class AspNetCoreAdapterTests
     private sealed record HttpPrompt(string Text);
     private sealed record HttpAnswer(string Text);
     private sealed record OtherInput(string Text);
+    private sealed record ChatQuestion(string Text);
+    private sealed record ChatAnswer(string Text);
+    private sealed record ChatDelivery(string Text);
 
     private static Flow BuildEchoFlow()
     {
@@ -117,6 +120,10 @@ public class AspNetCoreAdapterTests
         var mermaid = await server.Client.GetStringAsync("/contracts/mermaid");
         Assert.Contains("flowchart LR", mermaid);
         Assert.Contains("node_answer", mermaid);
+        var ui = await server.Client.GetAsync("/ui");
+        Assert.Equal(System.Net.HttpStatusCode.OK, ui.StatusCode);
+        Assert.StartsWith("text/html", ui.Content.Headers.ContentType!.ToString());
+        Assert.Contains("Reactifact dashboard", await ui.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -188,6 +195,90 @@ public class AspNetCoreAdapterTests
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.False(document.RootElement.TryGetProperty("trace", out _));
         Assert.Equal(System.Net.HttpStatusCode.OK, (await server.Client.GetAsync("/api/reactifact/contracts")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Chat_Endpoint_Persists_Session_And_History()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        var application = BuildEchoFlow().BuildApplication();
+        var store = new InMemorySessionStore();
+        web.MapReactifactChat(application, new ReactifactChatOptions
+        {
+            Store = store,
+            SeedFactory = message => new HttpPrompt(message),
+            ReplyFactory = result => result.Context.Latest<HttpAnswer>()?.Data.Text ?? "",
+        });
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var first = await client.PostAsync("/chat", Json("{\"sessionId\":\"s1\",\"message\":\"hi\"}"));
+        Assert.Equal(System.Net.HttpStatusCode.OK, first.StatusCode);
+        using (var firstJson = JsonDocument.Parse(await first.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("HI", firstJson.RootElement.GetProperty("reply").GetString());
+            Assert.False(firstJson.RootElement.GetProperty("waiting").GetBoolean());
+            Assert.Equal("s1", firstJson.RootElement.GetProperty("sessionId").GetString());
+        }
+        var second = await client.PostAsync("/chat", Json("{\"sessionId\":\"s1\",\"message\":\"bye\"}"));
+        using (var secondJson = JsonDocument.Parse(await second.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("BYE", secondJson.RootElement.GetProperty("reply").GetString());
+        }
+        using (var history = JsonDocument.Parse(await client.GetStringAsync("/chat/history/s1")))
+        {
+            Assert.Equal("s1", history.RootElement.GetProperty("sessionId").GetString());
+            Assert.Equal(4, history.RootElement.GetProperty("artifacts").GetArrayLength());
+        }
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await client.GetAsync("/chat/history/missing")).StatusCode);
+        Assert.NotNull(store.Load("s1"));
+    }
+
+    [Fact]
+    public async Task Chat_Endpoint_Resumes_Pending_Question_Through_Answer_Factory()
+    {
+        var flow = new Flow("chat-hitl");
+        var question = flow.Input<ChatQuestion>();
+        var approve = flow.Node<ChatAnswer>(
+            "approve",
+            ctx => NodeOutput.Human<ChatAnswer>("Approve?", QuestionKind.Approval),
+            Inputs.Of(("question", question)));
+        var deliver = flow.Node<ChatDelivery>(
+            "deliver",
+            ctx => new ChatDelivery(ctx.Value<ChatAnswer>("answer").Text),
+            Inputs.Of(("answer", approve)));
+        flow.Output(deliver);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapReactifactChat(flow.BuildApplication(), new ReactifactChatOptions
+        {
+            Store = new InMemorySessionStore(),
+            SeedFactory = message => new ChatQuestion(message),
+            ReplyFactory = result => result.Context.Latest<ChatDelivery>()?.Data.Text ?? "",
+            PendingAnswerFactory = (message, typeId) =>
+                typeId == ArtifactTypes.IdOf(typeof(ChatAnswer)) ? new ChatAnswer(message) : null,
+        });
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var first = await client.PostAsync("/chat", Json("{\"sessionId\":\"s1\",\"message\":\"ship?\"}"));
+        using (var firstJson = JsonDocument.Parse(await first.Content.ReadAsStringAsync()))
+        {
+            Assert.True(firstJson.RootElement.GetProperty("waiting").GetBoolean());
+            Assert.Equal("Approve?", firstJson.RootElement.GetProperty("pendingQuestion").GetString());
+            Assert.Equal("", firstJson.RootElement.GetProperty("reply").GetString());
+        }
+        var second = await client.PostAsync("/chat", Json("{\"sessionId\":\"s1\",\"message\":\"yes\"}"));
+        using (var secondJson = JsonDocument.Parse(await second.Content.ReadAsStringAsync()))
+        {
+            Assert.False(secondJson.RootElement.GetProperty("waiting").GetBoolean());
+            Assert.Equal("yes", secondJson.RootElement.GetProperty("reply").GetString());
+        }
     }
 
     [Fact]

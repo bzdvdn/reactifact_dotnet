@@ -20,4 +20,7 @@ public sealed class ReactifactApiOptions
 
     /// <summary>Include the full <see cref="RunTrace"/> in the <c>/run</c> response (default true).</summary>
     public bool IncludeTrace { get; set; } = true;
+
+    /// <summary>Serve the embedded traces/contracts dashboard at <c>GET /ui</c> (default true).</summary>
+    public bool EnableUi { get; set; } = true;
 }
