@@ -472,6 +472,27 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   обычный клиент. Токены берутся из `ChatResponse.Usage` провайдера (если
   провайдер их вернул), никаких собственных оценок нет.
 
+## Уточнения v0.19: UI, HTTP-чат и провайдеры
+
+- **Встроенный дашборд `/ui`.** `ReactifactApiOptions.EnableUi` (по умолчанию
+  true) монтирует `GET /ui`: одностраничный HTML/CSS/JS без внешних CDN,
+  читает `/traces` и `/contracts` и показывает трейсы (включая `spans`,
+  `toolCalls`, `llmCalls`) и wiring. Это тонкий адаптер над уже существующими
+  JSON-эндпоинтами.
+- **Сессионный HTTP-чат.** `MapReactifactChat(application, options)` добавляет
+  `POST /chat` и `GET /chat/history/{sessionId}`: контекст сессии хранится в
+  `ISessionStore`, новая реплика создаёт сид через `SeedFactory`, при
+  `PendingQuestion` вызывается `PendingAnswerFactory(message, answerTypeId)`
+  (null — продолжать ждать), затем `application.RunAsync`, сохранение сессии и
+  ответ `{sessionId, reply, waiting, pendingQuestion, hash, outcome}`.
+- **Провайдер.** `OpenAICompatibleChatClient(HttpClient, model, baseUrl, apiKey?)`
+  реализует `IChatClient` через `POST /chat/completions`: messages, temperature,
+  max_tokens, Bearer-ключ, разбор `choices[0].message.content`, `model`,
+  `usage.prompt/completion_tokens`, ошибки HTTP с телом. Tool-calling и
+  потоковый ответ провайдера не поддерживаются (явный `NotSupportedException`
+  при `ChatOptions.Tools`, streaming — обёртка над одиночным ответом); для
+  полноценных провайдеров остаются пакеты `Microsoft.Extensions.AI`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

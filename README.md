@@ -5,14 +5,15 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.18` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.19` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
 > `QuestionKind`/статусами и `Scope`, `[Tool]`-атрибутом, `ToolCatalog` и
 > approval-политикой, per-run `ResourcesFactory`, tool-call и LLM-спанами в
-> `RunTrace`, `ScenarioLab`, eval, HTTP-адаптером ASP.NET Core, CLI и примером
-> `Reactifact.DevOps`. Демо из Python-версии воспроизведено полностью. См.
+> `RunTrace`, trace/contracts UI, session-чатом по HTTP, OpenAI-совместимым
+> provider-клиентом, `ScenarioLab`, eval, CLI и примером `Reactifact.DevOps`.
+> Демо из Python-версии воспроизведено полностью. См.
 > [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
@@ -100,10 +101,10 @@ trace          3 spans · 4 generations · 44.1 ms
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
-| AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient`, `AgentTools.Function`, `[Tool]`/`[Injected]` + `AgentTools.FromObject`, `ToolCatalog`, `IToolApprovalPolicy`/`DelegateToolApprovalPolicy` + `ToolApprovalDeniedException`, `AgentChat.WithTools(approval, tools)/AskAsync/WithTracing`, `TracingChatClient` (LLM-спаны в `RunTrace` + активность `reactifact.llm`), активности `reactifact.tool`/`reactifact.llm` |
+| AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient` (текстовый `/chat/completions` с usage/ошибками), `AgentTools.Function`, `[Tool]`/`[Injected]` + `AgentTools.FromObject`, `ToolCatalog`, `IToolApprovalPolicy`/`DelegateToolApprovalPolicy` + `ToolApprovalDeniedException`, `AgentChat.WithTools(approval, tools)/AskAsync/WithTracing`, `TracingChatClient`, активности `reactifact.tool`/`reactifact.llm` |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
-| ASP.NET Core адаптер | отдельный пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE progress + result/error), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`) |
+| ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`, `GET /ui` (встроенный дашборд traces/contracts, без CDN); `MapReactifactChat(...)` → `POST /chat`, `GET /chat/history/{sessionId}` через `ISessionStore` + `PendingAnswerFactory`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`) |
 | Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()` |
 | CLI (`Reactifact.Cli`) | dotnet-tool `reactifact`: `run` (загрузка `Application`/`CompiledFlow`/`Flow` из сборки по `--assembly`/`--type`/`--member`, сид из `--seed`/`--seed-file`/stdin/`--context`, бюджет, `--json`, `--trace`), `contracts` (wiring JSON/`--mermaid`/`--describe`), `traces` (SQLite store: список/`--latest`/`--id`), `version`, `help` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
@@ -806,6 +807,36 @@ var result = await tracedApp.RunAsync(seed);
 foreach (var call in result.Trace!.LlmCalls)
     Console.WriteLine($"{call.Model} {call.PromptTokens}->{call.CompletionTokens} {call.DurationMs:F1}ms");
 ```
+### UI, HTTP-чат и провайдеры
+
+```csharp
+// ASP.NET Core: дашборд /ui (traces + contracts), API и чат в одном приложении
+app.MapReactifact(reactifactApp, options => options.TraceStore = new InMemoryTraceStore());
+app.MapReactifactChat(reactifactApp, new ReactifactChatOptions
+{
+    Store = new InMemorySessionStore(), // или SqliteSessionStore/FileSessionStore
+    SeedFactory = message => new UserRequest(message),
+    ReplyFactory = result => result.Context.Latest<FinalReply>()?.Data.ToString() ?? "",
+    PendingAnswerFactory = (message, answerTypeId) => /* типизированный ответ для HITL */ null,
+});
+// GET /ui — встроенный тёмный дашборд: список трейсов (spans/toolCalls/llmCalls) и контракт wiring,
+// без внешних CDN; POST /chat {sessionId,message} → {reply,waiting,pendingQuestion,hash,outcome};
+// GET /chat/history/{sessionId} → активные артефакты сессии.
+```
+
+- **Провайдеры.** Готовые обёртки: `OpenAICompatibleChatClient(http, model, baseUrl,
+  apiKey)` для любых OpenAI-совместимых `/chat/completions` (OpenAI, DeepSeek,
+  Groq, Mistral, локальные серверы; текст + usage; tool-calling и настоящий
+  стриминг провайдера не реализованы — для них берите пакеты провайдеров
+  `Microsoft.Extensions.AI`). Поверх любого `IChatClient` работают
+  `WithTracing()`, `WithTools(approval, tools)`, `FakeChatClient` и
+  `ReplayChatClient`. Регистрация: `resources.Register<IChatClient>(client)`.
+- **HTTP-чат.** `MapReactifactChat` хранит `Context` сессии в `ISessionStore`:
+  новая реплика создаёт seed через `SeedFactory`, при `PendingQuestion` —
+  отвечает через `PendingAnswerFactory(message, answerTypeId)` и продолжает
+  тот же flow; ответ содержит `reply`, `waiting`, `pendingQuestion`, `hash`,
+  `outcome`. История — активные артефакты сессии.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -881,12 +912,12 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     166 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     170 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
-                            AI/[Tool]/каталог/approval, сценарии/golden, eval, HTTP,
-                            CLI, DevOps-пример, replay, PublicApi.approved.txt,
-                            демо-паритет
+                            AI/[Tool]/каталог/approval/провайдер, сценарии/golden,
+                            eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
+                            PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -896,8 +927,9 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Адаптеры дальше**: MCP-сервер, чат-сессии с историей; OpenAPI-описание
-   для HTTP-адаптера.
+1. **Примеры и адаптеры**: веб-чат пример (DevOps/support) с UI, MCP-сервер,
+   OpenAPI-описание, ретраи/стриминг провайдеров; перенос остальных Python-
+   примеров (support, knowledge, fintech_audit, ...).
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
 3. **Агентные возможности дальше**: стриминговые токены/usage в LLM-спанах,
@@ -933,6 +965,10 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   typed-ресурсы (например, `Register<IChatClient>(...)`).
 - CLI работает с уже собранной сборкой приложения (reflection-загрузка в
   `AssemblyLoadContext.Default`); интерактивного REPL/чата и MCP пока нет.
+- `OpenAICompatibleChatClient` — только текст (без tool-calling и streaming
+  провайдера); `MapReactifactChat` не ведёт отдельную историю сообщений (только
+  артефакты сессии) и не поддерживает несколько одновременных запросов к одной
+  сессии (нет блокировки); UI-дашборд простой (JSON-просмотр).
 - HTTP-адаптер: `POST /run` и `/stream` засевают один артефакт (тип сида
   выводится, если у flow один тип входа, иначе задайте `SeedType`); нет
   аутентификации/авторизации/CORS/rate-limiting (это ответственность
