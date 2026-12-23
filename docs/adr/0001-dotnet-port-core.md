@@ -536,6 +536,33 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   одного запуска синхронно (с `Task.Delay` между попытками), без фонового
   воркера/очереди.
 
+## Уточнения v0.22: Flow-рецепт tool-агента и HITL через PendingQuestion
+
+- **`Flow.Watch<T>`.** Новый trigger-порт наблюдает created/updated артефакты
+  типа `T` вне списка входов потока (аналог Python `flow.watch`); нужен
+  рецептам, которые возобновляются по артефактам, созданным bridge/другими
+  узлами, а не по seed-входам.
+- **Рецепт `AddToolAgent`.** Монтирует узел `{name}:tool` с типом выхода
+  `ToolAgentReply`: вызывает `ToolLoop.RunAsync` с целью из
+  `goal(source)` и системным промптом, а на `WaitingForApproval` сохраняет
+  `ToolLoopState` JSON в `PendingQuestion.Notes["toolLoopState"]` (плюс
+  `agent`/`sourceId`/`tool`/`toolCallId`), создаёт вопрос через
+  `ctx.Effects.Create(question, deterministicId)` с answer type
+  `ToolApprovalAnswer` и возвращает `NodeOutput.None`.
+- **Возобновление.** `ToolApprovalAnswer(answerId)` от bridge-а
+  (`answer:{questionId}`) будит узел через watch-порт; из id выводится
+  question, из notes — сохранённый `ToolLoopState`; вызывается
+  `ToolLoop.ResumeAsync(..., Approved|Denied)` и цикл продолжается (следующая
+  пауза создаёт новый вопрос, завершение отдаёт `ToolAgentReply`). Ответ
+  `Approved=false` даёт модели tool-result `approval denied` без исполнения.
+  `Hitl=false` запрещает approval-инструменты без вопроса (или использует
+  переданный `ApprovalGate`). `MapReactifactChat` работает end-to-end:
+  `PendingAnswerFactory` создаёт `ToolApprovalAnswer` из сообщения чата.
+- **Границы.** Один источник на узел (`TSource`), без `finish`-колбэка внутри
+  рецепта — финальный узел добавляется пользователем; `ToolAgentReply`
+  возвращается и при `MaxIterationsExceeded`/`MaxToolCallsExceeded` (статус
+  доступен вызывающему).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

@@ -5,16 +5,17 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.21` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.22` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
 > `QuestionKind`/статусами и `Scope`, `[Tool]`-атрибутом, `ToolCatalog` и
 > approval-политикой, per-run `ResourcesFactory`, tool-call и LLM-спанами,
 > trace/contracts UI, session-чатом, собственным AI-слоем
-> (`ILLMProvider`/`LLMTool`/`ToolLoop` с HITL-паузой и resume), `ScenarioLab`,
-> eval, CLI и примером `Reactifact.DevOps`. Демо из Python-версии
-> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> (`ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` с HITL-паузой через
+> `PendingQuestion` и resume в чате), `ScenarioLab`, eval, CLI и примером
+> `Reactifact.DevOps`. Демо из Python-версии воспроизведено полностью. См.
+> [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -894,6 +895,44 @@ var done = await ToolLoop.ResumeAsync(
   остаются на `Microsoft.Extensions.AI`; перевод их на собственный слой (и
   вынос моста в опциональный пакет) — следующий шаг.
 
+### Flow-рецепт tool-агента и HITL-approval через чат
+
+```csharp
+var flow = new Flow("ops-agent");
+var prompt = flow.Input<Prompt>();
+var agent = flow.AddToolAgent(
+    "ops", prompt, [restartTool],
+    goal: value => value.Text,
+    options: new ToolAgentOptions
+    {
+        Provider = provider,          // или зарегистрируйте ILLMProvider в RuntimeResources
+        SystemPrompt = "Use tools carefully.",
+        Hitl = true,                  // approval-пауза через PendingQuestion
+    });
+var final = flow.Node<Final>("finish",
+    ctx => new Final(ctx.Value<ToolAgentReply>("reply").Text),
+    Inputs.Of(("reply", agent)));
+flow.Output(final);
+```
+
+- `AddToolAgent` монтирует узел `{name}:tool`, который гоняет `ToolLoop` и
+  отдаёт `ToolAgentReply(Status, Text, Messages, Iterations, ToolCallsExecuted)`.
+  Цель (`goal`) превращает входной артефакт в первое user-сообщение.
+- **HITL-пауза.** Если инструмент `RequiresApproval`/`Destructive`, узел
+  сохраняет `ToolLoopState` в `PendingQuestion.Notes["toolLoopState"]` и
+  возвращает `None`; поток останавливается с pending-вопросом
+  (`QuestionKind.Approval`, answer type `ToolApprovalAnswer`). В `MapReactifactChat`
+  `PendingAnswerFactory` создаёт `new ToolApprovalAnswer(message.Contains("yes"))`;
+  на следующем запуске bridge создаёт answer-артефакт, узел просыпается,
+  вызывает `ToolLoop.ResumeAsync` и продолжает с того же места (или задаёт
+  следующий approval-вопрос). Отказ отдаёт модели `approval denied` без вызова
+  инструмента. `Hitl = false` по умолчанию запрещает approval-инструменты без
+  вопроса (или используйте свой `ApprovalGate`).
+- **`Flow.Watch<T>(name?)`** — не-input trigger-порт на created/updated
+  артефакты типа `T` (аналог Python `flow.watch`), используется рецептом для
+  пробуждения по answer-артефакту. Состояние цикла сериализуется в notes,
+  поэтому пауза переживает snapshot/SQLite-сессию.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -969,11 +1008,12 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     178 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     182 теста: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/провайдер, собственный AI-слой/
-                            ToolLoop/HITL, outbox retry/typed payload, сценарии/golden,
+                            ToolLoop/HITL/AddToolAgent+чат, outbox retry/typed payload,
+                            сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
@@ -993,9 +1033,10 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 3. **Собственный AI-слой дальше**: перевод `AgentTool`/`ToolCatalog`/`AgentChat`
    на `ILLMProvider`/`LLMTool` (убрать зависимость от `Microsoft.Extensions.AI`
    из основного пакета, оставить опциональный мост), адаптеры провайдеров
-   (OpenAI-compatible с tools/streaming, Anthropic/Gemini/Ollama), Flow-рецепт
-   tool-агента с HITL-паузой через `PendingQuestion`, MCP-сервер и веб-чаты
-   примеров.
+   (OpenAI-compatible с tools/streaming, Anthropic/Gemini/Ollama), MCP-сервер,
+   веб-чаты примеров (`repair`/`devops`/`knowledge`), перевод старых
+   `AgentChat`/`ToolCatalog` на собственный слой с опциональным мостом к
+   `Microsoft.Extensions.AI`.
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
