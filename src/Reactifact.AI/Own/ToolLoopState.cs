@@ -1,0 +1,20 @@
+namespace Reactifact.AI;
+
+/// <summary>Serializable state of a tool loop, including a pending approval call.</summary>
+public sealed record ToolLoopState
+{
+    /// <summary>Transcript messages accumulated so far.</summary>
+    public IReadOnlyList<LLMMessage> Messages { get; init; } = [];
+
+    /// <summary>Tool call waiting for approval, or null.</summary>
+    public LLMToolCall? PendingCall { get; init; }
+
+    /// <summary>Further calls from the same assistant message to process after the pending one.</summary>
+    public IReadOnlyList<LLMToolCall> PendingRemaining { get; init; } = [];
+
+    /// <summary>Number of model calls made so far.</summary>
+    public int Iterations { get; init; }
+
+    /// <summary>Number of tool executions performed so far.</summary>
+    public int ToolCallsExecuted { get; init; }
+}
