@@ -68,6 +68,9 @@ public sealed class KnowledgePipeline
     /// <summary>Embedder used for ingestion and query.</summary>
     public IKnowledgeEmbedder Embedder => _embedder;
 
+    /// <summary>Extractor used to turn raw documents into canonical documents.</summary>
+    public IExtractor Extractor => _extractor;
+
     /// <summary>Fingerprint of transformation settings (not content).</summary>
     public string Signature()
     {
