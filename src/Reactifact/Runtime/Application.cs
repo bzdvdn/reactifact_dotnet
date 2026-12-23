@@ -30,6 +30,30 @@ public sealed class Application
         return new Application(_pipeline, _config, services);
     }
 
+    /// <summary>Returns a copy of this application with outbox dispatch enabled through the supplied dispatcher.</summary>
+    public Application WithDispatcher(IOutboxDispatcher dispatcher)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        return new Application(_pipeline, CopyConfig(_config, dispatcher: dispatcher), _services);
+    }
+
+    /// <summary>Returns a copy of this application with in-memory run tracing enabled or disabled.</summary>
+    public Application WithTraces(bool enabled = true) =>
+        new(_pipeline, CopyConfig(_config, traces: enabled), _services);
+
+    private static RunConfig CopyConfig(RunConfig source, IOutboxDispatcher? dispatcher = null, bool? traces = null) => new()
+    {
+        Budget = source.Budget,
+        MaxIterations = source.MaxIterations,
+        IsolateErrors = source.IsolateErrors,
+        MaxConcurrency = source.MaxConcurrency,
+        Traces = traces ?? source.Traces,
+        TraceStore = source.TraceStore,
+        Progress = source.Progress,
+        Services = source.Services,
+        Dispatcher = dispatcher ?? source.Dispatcher,
+    };
+
     /// <summary>
     /// Returns a copy of this application where <typeparamref name="T"/> resolves
     /// to <paramref name="instance"/> before falling back to the current services.
