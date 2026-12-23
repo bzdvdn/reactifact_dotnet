@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.38` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.39` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -21,8 +21,9 @@
 > typed-событиями `ToolLoop`, `ToolPolicy`, `ObservationStore`, native
 > reasoning/structured output, trace-to-test `TraceScenario`,
 > deferred `ToolCatalog`, MCP-клиентом (`Reactifact.Mcp`), prompt masking
-> (`Reactifact.Masking`), trace columns и CLI `scenario --from-trace`.
-> Демо из Python-версии воспроизведено полностью.
+> (`Reactifact.Masking`), trace columns, trace redaction hook,
+> PostgreSQL session/trace stores (`Reactifact.Postgres`) и CLI
+> `scenario --from-trace`. Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
@@ -118,6 +119,8 @@ trace          3 spans · 4 generations · 44.1 ms
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | Chat engine | `Chat` (`Reactifact`): `StreamAsync` (transport-neutral `session` → `status`/`tool`… → `message`), `InvokeAsync`, `HistoryAsync`, `DeleteSessionAsync`; per-session `SemaphoreSlim` lock; fallback reply on turn failure; `ChatConfig` (`Store`, `SeedFactory`, `PendingAnswerFactory`, `ReplyFactory`, `DataFactory`, `HistoryFactory`, `Memory`, `FallbackReply`); `ChatTranscript`; `ChatMemory` (`Keep`/`Summarize`/`BuildSummary`/`DigestId`, rolling `ChatDigest` pruning) |
 | AI tooling v0.36 | typed lifecycle events `ToolLoopEvent` (`RoundStarted`, `RoundEnded`, `ToolCallsReady`, `TextDelta`, `ReasoningDelta`, `ToolCallDeltaEvent`, `ToolCallStarted`, `ToolResultReady`, `ObservationsFolded`, `FinalAnswer`), `ToolLoop.RunEventsAsync`, streaming mode, `ToolPolicy`/`DefaultToolPolicy`, per-round `ToolSelector`, `MaxObservationChars`/`KeepRecentObservations`, `ObservationStore`/`ObservationStoreCompactor` + read tool, `TraceScenario`/`ScenarioLab.FromTrace`; provider parity: `LLMResponse.Reasoning`/`LLMStreamEvent.Reasoning`, native `response_format` для OpenAI-compatible/Anthropic/Gemini, structured output |
+| PostgreSQL (`Reactifact.Postgres`) | `PostgresSessionStore` (`reactifact_sessions`) и `PostgresTraceStore` (`reactifact_traces`, JSONB, save order): Npgsql 11, схема по умолчанию `reactifact`, `schema: "public"`/`schema: null`, проверка простого идентификатора и legacy-schema guard, автоматическое создание схемы/таблиц; интеграционный тест через `REACTIFACT_TEST_POSTGRES` |
+| Trace redaction | `IRedactor`, `RegexRedactor` (email/SSN/IBAN/bearer/API keys), `NoopRedactor`; `RuntimeResources.Redactor` применяется только к тексту трасс (`ArtifactRef.Data`, LLM messages/response/reasoning, tool args/output/errors), не к живому `Context` |
 | Prompt masking (`Reactifact.Masking`) | `MaskingLLM` поверх `ILLMProvider`: `RegexDetector` (email/SSN/IBAN/bearer/API-key), `DictionaryDetector` с нормализацией слов и алиасами, `MaskingPolicy` (`Allow`/`Mask`/`Block` по kind и ролям), детерминированные `PlaceholderCodec`/`MaskVault` (HMAC, per-request vault), `StreamUnmasker`, JSON-aware restore, `MaskEvent`, fail-closed `MaskBlockedException`/`MaskLimitExceededException` |
 | MCP клиент (`Reactifact.Mcp`) | `McpClient.ConnectHttpAsync`/`ConnectStdioAsync`: initialize/notifications, cached/refreshable `LLMTool` wrappers с `prefix=` и destructive annotations, `CallToolAsync`, `ListResourcesAsync`/`ListResourceTemplatesAsync`/`ReadResourceAsync`, `ListPromptsAsync`/`GetPromptAsync`, `AttachAsync` после reconnect; `McpHttpTransport` (JSON и SSE, session/protocol headers), `McpStdioTransport` |
 | ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts` (HTML-шаблон Python-паритета), `GET /api/contracts`, `/contracts/describe`, `/contracts/mermaid`, `/contracts.md`, `GET /traces` (HTML dashboard), `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl`, JSON `/api/traces*`, `/api/ui/*` (фильтры/теги/сессии/HITL/diagram/compare/export); `/traces/assets/app.css` и `favicon.svg`; `GET /ui` (встроенный тёмный дашборд); `MapReactifactChat(...)` → legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` + canonical **`POST /api/chat/stream`** (SSE `session`/`status`/`tool`/`message`/`error`), `POST /api/chat`, `GET/DELETE /api/runs/{sessionId}` (алиасы `/runs/{sessionId}`), всё через общий `Chat` engine; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`, `TemplateDirectory`) |
@@ -1343,11 +1346,12 @@ src/Reactifact.AI.Microsoft/ опциональный legacy-мост к Microso
 src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, Dashboard/Python templates + UI projection
 src/Reactifact.Mcp/         MCP client (HTTP/SSE + stdio), tools/resources/prompts helpers
 src/Reactifact.Masking/     prompt masking: detectors, codec/vault, MaskingLLM
+src/Reactifact.Postgres/    PostgreSQL session and trace stores
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     283 теста: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     286 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1436,8 +1440,9 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - Python-версия ушла вперёд до 0.46: MCP-клиент, deferred tool groups/ToolCatalog
   search/invoke built-ins, retries/fallback/redaction, trace columns и CLI
   `scenario --from-trace`, а также prompt masking уже портированы; MCP-сервер
-  (`create_mcp_server`), PostgreSQL schema `reactifact`, HITL ledger, trace
-  redaction hook и budget по tokens/cost в `ToolLoop` пока нет. В C#
+  (`create_mcp_server`), Postgres HITL ledger/annotations/append-log,
+  SQLite-хранилище `DictionaryDetector` и budget по tokens/cost в `ToolLoop`
+  пока нет. В C#
   `ToolLoop` остаётся статическим API (вместо Python class-first) с typed
   событиями и теми же возможностями через `ToolLoopOptions`.
 - HTML-дашборд `/traces`/`/sessions`/`/hitl`/`/contracts` повторяет Python-шаблоны

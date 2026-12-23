@@ -998,6 +998,31 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `aclose`/провайдер-специфичный `__getattr__` пока не портированы;
   dictionary detector в C# хранит термины в памяти.
 
+## Уточнения v0.39: PostgreSQL stores и trace redaction
+
+- **`Reactifact.Postgres`.** Новый опциональный пакет на Npgsql 11:
+  `PostgresSessionStore` хранит JSONB-снимок `Context` в
+  `reactifact_sessions(session_id, json, updated_at)`, `PostgresTraceStore`
+  — JSONB-трассы в `reactifact_traces(seq, trace_id, json)` с сохранением
+  порядка сохранения. Оба реализуют существующие синхронные
+  `ISessionStore`/`ITraceStore`, создают схему/таблицы лениво и по умолчанию
+  используют схему `reactifact` (как Python 0.46); `schema: "public"` или
+  `schema: null` оставляет legacy/search_path-режим. Имя схемы валидируется
+  как простой SQL-идентификатор, перед созданием пустой схемы проверяется
+  наличие старых таблиц в `current_schema()` и бросается actionable ошибка.
+  Интеграционный тест запускается при заданном `REACTIFACT_TEST_POSTGRES`.
+- **Trace redaction.** `IRedactor`/`RegexRedactor`/`NoopRedactor` и
+  `RuntimeResources.Redactor`: перед сохранением трассы редактируются только
+  текстовые поля (`ArtifactRef.Data`, сообщения/ответ/reasoning/error
+  LLM-вызовов, аргументы/результаты/ошибки tools), живой `Context` и
+  персистентные сессии не меняются. Шаблоны по умолчанию — email, US SSN,
+  IBAN, bearer-токены и API-ключи; замена `[REDACTED:<name>]`.
+- **Границы.** C# Postgres stores хранят снимок/JSONB-трассу, без Python
+  append-log compaction, отдельных `spans`/тегов/HITL-ledger таблиц и
+  retention-политик; `PostgresTraceStore` не поддерживает серверный поиск —
+  список читается и фильтруется в приложении. Masking `DictionaryDetector`
+  остаётся in-memory.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
