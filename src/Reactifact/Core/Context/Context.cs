@@ -117,21 +117,21 @@ public sealed class Context : IReadOnlyContext
 
     /// <inheritdoc />
     public IReadOnlyList<Artifact<PendingQuestion>> PendingQuestions() =>
-        List<PendingQuestion>().Where(q => q.Data.Status == "pending").ToArray();
+        List<PendingQuestion>().Where(q => q.Data.Status == QuestionStatus.Pending).ToArray();
 
     /// <inheritdoc />
-    public bool HasPendingQuestion() => List<PendingQuestion>().Any(q => q.Data.Status == "pending");
+    public bool HasPendingQuestion() => List<PendingQuestion>().Any(q => q.Data.Status == QuestionStatus.Pending);
 
     /// <inheritdoc />
     public Artifact<PendingQuestion>? LatestPendingQuestion()
     {
-        var items = List<PendingQuestion>().Where(q => q.Data.Status == "pending").ToArray();
+        var items = List<PendingQuestion>().Where(q => q.Data.Status == QuestionStatus.Pending).ToArray();
         return items.Length == 0 ? null : items[^1];
     }
 
     /// <inheritdoc />
     public IReadOnlyList<Artifact<PendingAction>> PendingActions() =>
-        List<PendingAction>().Where(action => action.Data.Status == "pending").ToArray();
+        List<PendingAction>().Where(action => action.Data.Status == ActionStatus.Pending).ToArray();
 
     /// <inheritdoc />
     public IArtifact? LastDeleted(string id) =>
@@ -260,7 +260,7 @@ public sealed class Context : IReadOnlyContext
         {
             return null;
         }
-        return Update(questionId, question.Data with { Status = "resolved", Resolution = answer });
+        return Update(questionId, question.Data with { Status = QuestionStatus.Resolved, Resolution = answer });
     }
 
     /// <summary>
@@ -275,7 +275,7 @@ public sealed class Context : IReadOnlyContext
         {
             return null;
         }
-        return Update(actionId, action.Data with { Status = "pending", Error = null });
+        return Update(actionId, action.Data with { Status = ActionStatus.Pending, Error = null });
     }
 
     /// <summary>Queues an updated event for an existing artifact without changing it.</summary>

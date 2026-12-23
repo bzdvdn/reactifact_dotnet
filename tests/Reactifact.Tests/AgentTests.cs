@@ -168,7 +168,7 @@ public class AgentTests
         var dispatchedPayload = Assert.IsType<Notification>(dispatched.Data.Payload);
         Assert.Equal("notify:hi", dispatchedPayload.Message);
         var action = result.Context.Require<PendingAction>("action:notify:1");
-        Assert.Equal("dispatched", action.Data.Status);
+        Assert.Equal(ActionStatus.Dispatched, action.Data.Status);
         Assert.Equal("notify:1", action.Data.IdempotencyKey);
         Assert.Equal("notification", action.Data.Kind);
         Assert.Equal(0, action.Data.Attempts);
@@ -208,7 +208,7 @@ public class AgentTests
         var withoutDispatcher = await flow.BuildApplication().RunAsync(context);
 
         Assert.Single(withoutDispatcher.Context.PendingActions());
-        Assert.Equal("pending", withoutDispatcher.Context.Require<PendingAction>("action:notify:1").Data.Status);
+        Assert.Equal(ActionStatus.Pending, withoutDispatcher.Context.Require<PendingAction>("action:notify:1").Data.Status);
 
         var dispatcher = new RecordingDispatcher();
         var withDispatcher = await flow
@@ -216,7 +216,7 @@ public class AgentTests
             .RunAsync(context);
 
         Assert.Single(dispatcher.Dispatched);
-        Assert.Equal("dispatched", withDispatcher.Context.Require<PendingAction>("action:notify:1").Data.Status);
+        Assert.Equal(ActionStatus.Dispatched, withDispatcher.Context.Require<PendingAction>("action:notify:1").Data.Status);
         Assert.Empty(withDispatcher.Context.PendingActions());
         Assert.Empty(withDispatcher.Context.PendingEvents);
     }
@@ -235,19 +235,19 @@ public class AgentTests
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.RunAsync(context));
         Assert.Equal("sink down", exception.Message);
         var failed = context.Require<PendingAction>("action:notify:1");
-        Assert.Equal("failed", failed.Data.Status);
+        Assert.Equal(ActionStatus.Failed, failed.Data.Status);
         Assert.Equal(1, failed.Data.Attempts);
         Assert.Equal("sink down", failed.Data.Error);
 
         dispatcher.FailWith = null;
         var retried = context.RetryAction("action:notify:1");
-        Assert.Equal("pending", retried!.Data.Status);
+        Assert.Equal(ActionStatus.Pending, retried!.Data.Status);
         Assert.Null(retried.Data.Error);
 
         var result = await app.RunAsync(context);
 
         var action = result.Context.Require<PendingAction>("action:notify:1");
-        Assert.Equal("dispatched", action.Data.Status);
+        Assert.Equal(ActionStatus.Dispatched, action.Data.Status);
         Assert.Equal(1, action.Data.Attempts);
         Assert.Null(action.Data.Error);
         Assert.Equal(2, dispatcher.Dispatched.Count);

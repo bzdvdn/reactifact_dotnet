@@ -92,7 +92,7 @@ public class PersistenceTests
         var question = flow.Input<Question>();
         var approve = flow.Node<Answer>(
             "approve",
-            ctx => NodeOutput.Human<Answer>("Deploy?", kind: "approval"),
+            ctx => NodeOutput.Human<Answer>("Deploy?", kind: QuestionKind.Approval),
             Inputs.Of(("question", question)));
         var deliver = flow.Node<Delivery>(
             "deliver",
@@ -111,13 +111,13 @@ public class PersistenceTests
         Assert.Equal(ContextHashing.ContextHash(context), ContextHashing.ContextHash(restored));
         var restoredPending = Assert.Single(restored.List<PendingQuestion>());
         Assert.Equal(pending.Id, restoredPending.Id);
-        Assert.Equal("pending", restoredPending.Data.Status);
+        Assert.Equal(QuestionStatus.Pending, restoredPending.Data.Status);
 
         restored.ResolveQuestion(restoredPending.Id, new Answer("yes"));
         var resumed = await app.RunAsync(restored);
 
         Assert.Equal("yes", resumed.Require<Delivery>().Data.Text);
-        Assert.Equal("answered", restored.Require<PendingQuestion>(restoredPending.Id).Data.Status);
+        Assert.Equal(QuestionStatus.Answered, restored.Require<PendingQuestion>(restoredPending.Id).Data.Status);
     }
 
     [Fact]

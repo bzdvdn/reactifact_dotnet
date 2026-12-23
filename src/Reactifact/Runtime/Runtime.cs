@@ -977,17 +977,17 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
             }
             catch (Exception ex)
             {
-                MarkAction(context, action, "failed", ex.Message, incrementAttempt: true);
+                MarkAction(context, action, ActionStatus.Failed, ex.Message, incrementAttempt: true);
                 throw;
             }
-            MarkAction(context, action, "dispatched", null, incrementAttempt: false);
+            MarkAction(context, action, ActionStatus.Dispatched, null, incrementAttempt: false);
         }
     }
 
     private static void MarkAction(
         Context context,
         Artifact<PendingAction> action,
-        string status,
+        ActionStatus status,
         string? error,
         bool incrementAttempt)
     {
@@ -1019,7 +1019,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
         foreach (var questionArtifact in context.List<PendingQuestion>())
         {
             var question = questionArtifact.Data;
-            if (question.Status != "resolved" || question.Resolution is null)
+            if (question.Status != QuestionStatus.Resolved || question.Resolution is null)
             {
                 continue;
             }
@@ -1053,7 +1053,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
             patch.Operations.Add(new CreateOperation(answerId, resolution));
             patch.Operations.Add(new LinkOperation(answerId, Relations.DerivedFrom, questionArtifact.Id));
             patch.Operations.Add(new UpdateOperation(questionArtifact.Id,
-                question with { Status = "answered" }, questionArtifact.Version));
+                question with { Status = QuestionStatus.Answered }, questionArtifact.Version));
             context.ApplyPatch(patch);
         }
     }

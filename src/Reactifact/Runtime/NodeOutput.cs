@@ -100,7 +100,7 @@ public abstract class NodeOutput
                 IdempotencyKey = idempotencyKey,
                 Kind = kind ?? ArtifactTypes.PrefixOf(typeof(T)),
                 Payload = payload,
-                Status = "pending",
+                Status = ActionStatus.Pending,
                 Attempts = 0,
             },
         };
@@ -111,12 +111,12 @@ public abstract class NodeOutput
     /// as <typeparamref name="T"/> once resumed.
     /// </summary>
     /// <param name="question">Question text shown to the human.</param>
-    /// <param name="kind">Question kind, for example <c>approval</c>.</param>
+    /// <param name="kind">Question kind, for example <see cref="QuestionKind.Approval"/>; defaults to general.</param>
     /// <param name="notes">Optional structured notes attached to the question.</param>
     /// <param name="id">Optional explicit artifact id for the pending question.</param>
     public static NodeOutput<T> Human<T>(
         string question,
-        string kind = "general",
+        QuestionKind kind = default,
         IReadOnlyDictionary<string, object?>? notes = null,
         string? id = null)
     {
@@ -128,10 +128,10 @@ public abstract class NodeOutput
             Question = new PendingQuestion
             {
                 Question = question,
-                Kind = kind,
+                Kind = string.IsNullOrEmpty(kind.Value) ? QuestionKind.General : kind,
                 AnswerTypeId = ArtifactTypes.IdOf(typeof(T)),
                 Notes = notes,
-                Status = "pending",
+                Status = QuestionStatus.Pending,
             },
         };
     }

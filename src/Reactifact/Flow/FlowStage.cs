@@ -38,7 +38,7 @@ public sealed class FlowStage
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        string? scope = null)
+        Scope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(compute);
         return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
@@ -58,7 +58,7 @@ public sealed class FlowStage
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        string? scope = null)
+        Scope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(compute);
         return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,

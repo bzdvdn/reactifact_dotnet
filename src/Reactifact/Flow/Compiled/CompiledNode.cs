@@ -8,7 +8,7 @@ internal sealed class CompiledNode(NodeSpec spec)
     public int Priority => Spec.Priority;
     public IReadOnlyList<KeyValuePair<string, Port>> Bindings => Spec.Bindings;
     public string? Provenance => Spec.Provenance;
-    public string? ScopeField => Spec.Scope;
+    public Scope? Scope => Spec.Scope;
     public Type OutputType => Spec.OutputType;
     public FlowStage? Stage => Spec.Stage;
 
@@ -27,9 +27,9 @@ internal sealed class CompiledNode(NodeSpec spec)
         JoinGroup? joinGroup = null,
         string? joinKey = null)
     {
-        var scopeField = ScopeField;
+        var scope = Scope;
         object? scopeValue = null;
-        var scoped = scopeField is not null && trigger is not null;
+        var scoped = scope is not null && trigger is not null;
         if (scoped)
         {
             var triggerArtifact = trigger!.Type == EventType.ArtifactDeleted
@@ -37,7 +37,7 @@ internal sealed class CompiledNode(NodeSpec spec)
                 : context.Get(trigger.ArtifactId);
             if (triggerArtifact is not null)
             {
-                scopeValue = ScopeValues.Read(triggerArtifact.Data, scopeField!);
+                scopeValue = ScopeValues.Value(scope!, triggerArtifact);
             }
             else
             {
@@ -55,7 +55,7 @@ internal sealed class CompiledNode(NodeSpec spec)
                 joinGroup,
                 joinKey,
                 scoped,
-                scopeField,
+                scope,
                 scopeValue);
         }
         return new ResolvedInputs(map);
@@ -71,7 +71,7 @@ internal sealed class CompiledNode(NodeSpec spec)
         JoinGroup? joinGroup,
         string? joinKey,
         bool scoped,
-        string? scopeField,
+        Scope? scope,
         object? scopeValue)
     {
         var result = new List<IArtifact>();
@@ -91,8 +91,8 @@ internal sealed class CompiledNode(NodeSpec spec)
                     return false;
                 }
             }
-            if (scoped && !state.IsUnscoped && scopeField is not null &&
-                !ScopeValues.Matches(artifact.Data, scopeField, scopeValue))
+            if (scoped && !state.IsUnscoped && scope is not null &&
+                !ScopeValues.Matches(scope, artifact, scopeValue))
             {
                 return false;
             }
@@ -111,7 +111,7 @@ internal sealed class CompiledNode(NodeSpec spec)
                     joinGroup,
                     joinKey,
                     scoped,
-                    scopeField,
+                    scope,
                     scopeValue);
                 if (state.IsMany)
                 {

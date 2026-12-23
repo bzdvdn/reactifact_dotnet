@@ -442,7 +442,7 @@ public class RuntimeTests
         var flow = new Flow("hitl");
         var question = flow.Input<Question>();
         var approve = flow.Node<Answer>("approve",
-            ctx => NodeOutput.Human<Answer>("Deploy to production?", kind: "approval"),
+            ctx => NodeOutput.Human<Answer>("Deploy to production?", kind: QuestionKind.Approval),
             new Dictionary<string, Port> { ["question"] = question });
         var deliver = flow.Node<Delivery>("deliver",
             ctx => new Delivery(ctx.Value<Answer>("answer").Text),
@@ -454,15 +454,15 @@ public class RuntimeTests
         context.Create(new Question("ship?"), "question");
         var first = await app.RunAsync(context);
         var pending = Assert.Single(context.List<PendingQuestion>());
-        Assert.Equal("pending", pending.Data.Status);
-        Assert.Equal("approval", pending.Data.Kind);
+        Assert.Equal(QuestionStatus.Pending, pending.Data.Status);
+        Assert.Equal(QuestionKind.Approval, pending.Data.Kind);
         Assert.Null(first.Latest<Delivery>());
 
         context.ResolveQuestion(pending.Id, new Answer("yes"));
         var second = await app.RunAsync(context);
 
         var answered = context.Require<PendingQuestion>(pending.Id);
-        Assert.Equal("answered", answered.Data.Status);
+        Assert.Equal(QuestionStatus.Answered, answered.Data.Status);
         Assert.Equal("yes", second.Require<Delivery>().Data.Text);
         var answerArtifact = context.Require<Answer>($"answer:{pending.Id}");
         Assert.Equal("yes", answerArtifact.Data.Text);

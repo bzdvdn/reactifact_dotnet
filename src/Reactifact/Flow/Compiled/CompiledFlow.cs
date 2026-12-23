@@ -179,7 +179,7 @@ public sealed class CompiledFlow
                     JoinGroup = binding.Value.State.Join?.Id,
                     Unscoped = binding.Value.State.IsUnscoped,
                 }).ToArray(),
-                node.ScopeField))
+                node.Scope?.ToString()))
             .ToArray();
         var stages = _stages
             .Select(stage => new StageWiring(

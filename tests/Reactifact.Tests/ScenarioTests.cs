@@ -169,7 +169,7 @@ public class ScenarioTests
             .Seed(new Seed("hi"))
             .WithDispatcher(dispatcher)
             .Expect<PendingAction>(action =>
-                action.Data.Status == "dispatched" &&
+                action.Data.Status == ActionStatus.Dispatched &&
                 action.Data.Payload is Notification notification &&
                 notification.Message == "notify:hi")
             .ExpectOutcome(RunOutcome.Completed)

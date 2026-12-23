@@ -15,7 +15,7 @@ public sealed record PendingAction
     public object? Payload { get; init; }
 
     /// <summary>Dispatch status.</summary>
-    public string Status { get; init; } = "pending";
+    public ActionStatus Status { get; init; } = ActionStatus.Pending;
 
     /// <summary>Number of dispatch attempts made so far.</summary>
     [JsonIgnore] public int Attempts { get; init; }

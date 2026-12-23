@@ -10,7 +10,7 @@ internal sealed class NodeSpec
     public required List<KeyValuePair<string, Port>> Bindings { get; init; }
     public string? Provenance { get; init; }
     public int Priority { get; init; }
-    public string? Scope { get; init; }
+    public Scope? Scope { get; init; }
     public FlowStage? Stage { get; init; }
 
     public PortState PrimaryPortState() => new()
