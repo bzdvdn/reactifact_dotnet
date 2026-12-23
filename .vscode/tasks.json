@@ -1,0 +1,86 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "Reactifact.sln",
+        "-c",
+        "Debug",
+        "--nologo"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "test",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "tests/Reactifact.Tests/Reactifact.Tests.csproj",
+        "--nologo"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "format",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "format",
+        "Reactifact.sln",
+        "--no-restore"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "format-check",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "format",
+        "Reactifact.sln",
+        "--verify-no-changes",
+        "--no-restore"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "run demo",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "examples/Reactifact.Demo",
+        "--no-build"
+      ],
+      "dependsOn": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "run devops example",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "examples/Reactifact.DevOps",
+        "--no-build"
+      ],
+      "dependsOn": "build",
+      "problemMatcher": []
+    }
+  ]
+}

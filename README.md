@@ -56,6 +56,28 @@ re-run         identical ✓
 trace          3 spans · 4 generations · 44.1 ms
 ```
 
+### VS Code: навигация по исходникам
+
+В репозитории лежит готовая конфигурация `.vscode`:
+
+- `extensions.json` рекомендует `ms-dotnettools.csdevkit`, `ms-dotnettools.csharp`
+  и `ms-dotnettools.vscode-dotnet-runtime` (при наличии `code` CLI они уже
+  установлены);
+- `settings.json` закрепляет `"dotnet.defaultSolution": "Reactifact.sln"` —
+  классический `.sln` лежит рядом с `.slnx` с тем же набором проектов, чтобы
+  Roslyn/C# Dev Kit гарантированно загружали workspace;
+- в Solution Explorer / редакторе работают `F12` (Go to Definition),
+  `Ctrl+Click`, `Alt+F12` (Peek), `Shift+F12` (Find All References),
+  `Ctrl+T` (Go to Symbol) — включая переходы из тестов и примеров в `src/`;
+- `tasks.json`: `build`, `test`, `format`, `format-check`, `run demo`,
+  `run devops example` (`Ctrl+Shift+B` — сборка);
+- `launch.json`: отладка `Demo` и `DevOps example` по `F5` (тесты удобно
+  отлаживать через Testing в C# Dev Kit).
+
+Если после открытия папки решение не подхватилось, выполните
+`Developer: Reload Window` или `Dotnet: Open Solution` и выберите
+`Reactifact.sln`.
+
 ## Что уже работает
 
 | Область | Реализовано |

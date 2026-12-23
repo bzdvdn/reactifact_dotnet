@@ -15,7 +15,6 @@ coverage.*
 # IDE / tooling
 .vs/
 .idea/
-.vscode/
 *.user
 *.suo
 *.sln.docstates
