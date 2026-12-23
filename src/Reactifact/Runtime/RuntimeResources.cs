@@ -29,6 +29,9 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <summary>Optional fallback service provider consulted after typed registrations.</summary>
     public IServiceProvider? Services { get; private set; }
 
+    /// <summary>Optional redactor applied to trace text (never to live context state).</summary>
+    public IRedactor? Redactor { get; set; }
+
     /// <summary>
     /// Optional factory for artifact ids created without an explicit id
     /// (receives the artifact type prefix). When null, content-addressed
@@ -242,7 +245,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
 
     private RuntimeResources Clone()
     {
-        var copy = new RuntimeResources(Services, IdFactory);
+        var copy = new RuntimeResources(Services, IdFactory) { Redactor = Redactor };
         foreach (var pair in _typed)
         {
             copy._typed[pair.Key] = pair.Value;

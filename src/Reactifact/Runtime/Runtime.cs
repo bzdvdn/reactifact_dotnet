@@ -107,6 +107,10 @@ internal sealed class Runtime(
             if (collector is not null)
             {
                 var trace = collector.Build(stats, ContextHashing.ContextHash(context));
+                if (state.Resources.Redactor is { } redactor)
+                {
+                    trace = TraceRedaction.Apply(trace, redactor);
+                }
                 if (resourceContext is not null)
                 {
                     trace = trace with { SessionId = resourceContext.SessionId };
