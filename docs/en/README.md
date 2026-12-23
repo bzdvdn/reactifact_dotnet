@@ -1,0 +1,51 @@
+# Reactifact for .NET — Documentation
+
+Reactifact for .NET is an idiomatic C#/.NET 10 port of the Python framework
+[Reactifact](https://github.com/bzdvdn/reactifact). This directory contains the
+full English documentation. A complete Russian translation lives in
+[`docs/ru/`](../ru/README.md).
+
+## Start here
+
+- [Getting started](getting-started.md) — build, first flow, examples,
+  configuration and testing.
+- [Core concepts](core-concepts.md) — `Context`, artifacts, patches, hashing,
+  provenance, `Flow`, ports, runtime, budgets, HITL, branching and sources.
+- [Examples](examples.md) — what each runnable example demonstrates and how to
+  run it.
+- [CLI reference](cli.md) — `run`, `contracts`, `traces`, `scenario` and
+  `knowledge sync|jobs`.
+
+## Guides
+
+- [Agents and AI](agents-and-ai.md) — providers, `LLMSpec`, tool loop,
+  `[Tool]`, `AddToolAgent`, structured output, resilience and the
+  Microsoft.Extensions.AI bridge.
+- [Knowledge and RAG](knowledge.md) — pipeline, connectors, extractors,
+  chunkers, embedders, indexes, retrieval, job ledger, bridge sources, skills
+  and evaluation.
+- [Persistence](persistence.md) — context serialization, sessions, checkpoints,
+  SQLite and PostgreSQL stores, replay and trace tags.
+- [Observability and evaluation](observability.md) — traces, spans, trace UI,
+  trace columns, redaction, structured logging, `ScenarioLab`, eval and online
+  evaluation.
+- [Web and ASP.NET Core](web-and-aspnet.md) — `MapReactifact`, chat engine,
+  SSE, canonical API endpoints, dashboard routes and host integration.
+- [Security and reliability](security-and-reliability.md) — guardrails,
+  authorization, prompt masking, outbox/idempotency, budgets, cancellation and
+  error isolation.
+- [Python parity](python-parity.md) — conceptual mapping, design differences,
+  completed milestones and known gaps.
+- [Contributing](contributing.md) — repository conventions, code quality gates
+  and how to update the public API snapshot.
+
+## At a glance
+
+| Area | Entry points |
+| --- | --- |
+| Core | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch` |
+| AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
+| Web | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, trace UI templates |
+| Persistence | `Reactifact.Sqlite`, `Reactifact.Postgres` |
+| Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud` |
+| Ops | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Mcp`, `Reactifact.Masking` |

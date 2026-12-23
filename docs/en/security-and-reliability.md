@@ -1,0 +1,88 @@
+# Security and reliability
+
+## Guardrails
+
+Guardrails inspect or rewrite typed payloads before they enter the context:
+
+- `GuardrailPolicy` evaluates ordered guardrails and returns `Allow`, `Flag`,
+  `Redact` or `Block` with a reason; `GuardrailViolation` is thrown in block
+  mode.
+- Built-ins include pattern/PII checks, injection/deny-list checks and payload
+  size limits; custom guardrails implement `IGuardrail`.
+- `RuntimeResources.Guardrails` / `RunConfig` wiring enforces guardrails at
+  runtime; examples ship `ProductionChangeGuardrail` and
+  `SecretRedactionGuardrail`.
+- The DevOps example exposes `onViolation: GuardrailAction.Block|Flag` and a
+  `safety` demo mode.
+
+## Authorization
+
+- `Principal`, `PermissionPolicy` (capabilities × targets), and `Access` are
+  resolved from `RuntimeResources` for each run.
+- `IAuthorizer` / `PermissionPolicy.Authorize(principal, action, resource)`
+  decide access. `Access.Can(action, resource)` is injectable into nodes;
+  `ToolLoop`/tool execution checks tool permissions before running tools.
+- The DevOps example denies `admin2` the `ansible` agent before any tools run.
+
+## Prompt masking (`Reactifact.Masking`)
+
+`MaskingLLM` wraps an `ILLMProvider` and masks sensitive values before requests
+leave the process:
+
+- Detectors: `RegexDetector` (email, SSN, IBAN, bearer, API keys),
+  `DictionaryDetector` with word normalization/aliases and in-memory or SQLite
+  storage.
+- `MaskingPolicy` chooses `Allow`/`Mask`/`Block` by kind and message role.
+- Deterministic `PlaceholderCodec`/`MaskVault` (HMAC, per-request vault)
+  produces stable opaque placeholders such as `[[EMAIL:...]]`, preserving
+  model reasoning while restoring values in responses and stream deltas.
+- Streaming support via `StreamUnmasker`; JSON-aware restore; fail-closed
+  `MaskBlockedException`/`MaskLimitExceededException`; `MaskEvent` telemetry.
+
+## Trace redaction
+
+`IRedactor` (for example `RegexRedactor` with email/SSN/IBAN/bearer/API-key
+patterns) is applied to recorded trace text only, never to live context data.
+Configure via `RuntimeResources.Redactor`.
+
+## Outbox and idempotency
+
+External side effects are recorded as `PendingAction` state and dispatched after
+commit:
+
+- `NodeOutput.Outbox` / `ctx.Outbox` create idempotent actions keyed by
+  `idempotencyKey` (`action:{key}` id).
+- `IOutboxDispatcher` receives committed actions; `OutboxRetryPolicy` controls
+  `MaxAttempts`, `InitialDelay` and `BackoffMultiplier`; `OnDispatchError`
+  observes exhausted actions.
+- `ActionStatus` (`Pending`, `Dispatched`, `Failed`), `Attempts`, `Error` and
+  typed payload are stored on the artifact. `Context.RetryAction(id)` resets a
+  failed action.
+
+## Budgets, cancellation and error isolation
+
+- `Budget { MaxRuns, MaxIterations, MaxDuration }` stops runaway loops with
+  explicit outcomes; CLI returns exit code 3 for non-completed runs.
+- `CancellationToken` flows through nodes, tools, providers, knowledge
+  ingestion and job runners. Job ledgers support cooperative cancellation via
+  `CancelAsync` and polling.
+- `IsolateErrors` captures failures in spans and continues; fail-loud cancels
+  neighbour nodes through a linked token and raises `NodeExecutionException`.
+- `ToolLoop` bounds iterations/tool calls and `ToolPolicy` restricts tools per
+  round; `ObservationStore` compacts long observations.
+
+## MCP
+
+`Reactifact.Mcp` includes an HTTP/SSE/stdio MCP client (`McpClient`) with tool
+wrappers (`prefix=`, destructive annotations), resource/prompt helpers, session
+handling and an MCP server exposing tools and `Context` artifacts as
+`context://artifacts/{type}` / `context://artifact/{id}` resources.
+
+## Operational notes
+
+- Do not log secrets; Reactifact logging intentionally excludes prompts, tool
+  arguments and artifact payloads. Use redaction for traces.
+- HTTP host authentication, TLS, CORS and rate limiting are deployment
+  responsibilities.
+- Classic approval legacy `AgentChat.WithTools` denies synchronously rather
+  than pausing; prefer `ToolLoop`/`AddToolAgent` HITL with `PendingQuestion`.

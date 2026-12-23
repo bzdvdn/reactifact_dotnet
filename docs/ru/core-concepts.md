@@ -1,0 +1,144 @@
+# Базовые концепции
+
+Reactifact представляет состояние приложения как версионируемый типизированный
+контекст и оркестрирует работу через реактивные потоки. Ядро (`Reactifact`) не
+зависит от AI-провайдеров и баз данных.
+
+## Артефакты и Context
+
+- `Artifact<T>` — неизменяемый хэндл: `Id`, `Data`, `Version`, `ContentHash`,
+  `CreatedAt`, `ProducedBy`. Равенство по идентичности (id, версия, хеш).
+- `Context` хранит активные артефакты, историю версий, provenance-связи,
+  события, коммиты, ожидающие HITL-вопросы и outbox-действия.
+- `Create<T>(data, id?)` идемпотентно создаёт seed; `Update<T>` создаёт новую
+  версию с optimistic concurrency (`ArtifactConflict`); `Delete` удаляет.
+- Изменения в runtime идут через `Patch` и `ApplyPatch`: операции применяются
+  атомарно одним коммитом либо не применяются вовсе; no-op патч не создаёт
+  коммит.
+- `IReadOnlyContext` даёт узлам чтение, историю, связи и `Why`/`Sources`, но
+  запрещает запись.
+- `Clone()`/`Branch()` создают изолированные копии; `Merge(other, policy?,
+  resolvers?)` сливает артефакты и provenance и может разрешать конфликты
+  одинаковых id по типу payload через `(mine, theirs) => resolved`.
+
+## Хеши и детерминизм
+
+`Hashing` и `ContextHashing` сериализуют канонический JSON (сортировка ключей,
+инвариантная культура, нормализация чисел). Повторный запуск того же flow с
+теми же входами даёт тот же хеш контекста. `JsonDefaults.Options` — общая
+конфигурация сериализатора. Канонический профиль .NET детерминирован внутри
+.NET; побайтовое совпадение с Python-хешами не гарантируется из-за различий
+type id и JSON-профиля.
+
+## Provenance
+
+`Context.Link`/`Unlink` добавляют типизированные связи: `derived_from`,
+`supported_by`, `extracted_from`, `materialized_from` и пользовательские.
+`RelationName` содержит string-backed константы. `Related`, `Incoming`, `Why`
+(BFS-объяснение) и `Sources` (локаторы источников) делают ответы
+аудируемыми. Узлы flow автоматически связывают триггерные входы с выходами
+(`DerivedFrom`), если не передано `provenance: null`.
+
+## Flow, порты и узлы
+
+```csharp
+var flow = new Flow("pipeline");
+var input = flow.Input<Question>();
+var enriched = flow.Node<Enriched>("enrich", Enrich, Inputs.Of(("question", input)));
+flow.Output(enriched);
+```
+
+Порты выбирают тип артефакта и событие жизненного цикла:
+
+| Метод | Смысл |
+| --- | --- |
+| `Created()`, `Updated()`, `Changed()`, `Deleted()` | Фильтр события |
+| `Readonly()` | Читать существующие артефакты без пробуждения на создание |
+| `Where(predicate)` | Предикат по payload |
+| `Debounce()` | Схлопывать несколько событий в одно пробуждение |
+| `Optional()` | Вход может отсутствовать |
+| `Many()` | Прочитать все подходящие артефакты |
+| `Unscoped()` | Исключить привязку из scope-корреляции узла |
+| `Case<U>()` | Типизированная ветка из интерфейса/union-результата |
+
+`flow.Output(port)` помечает выходы для контрактов/сериализации. `Describe()`,
+`Mermaid()` и `Wiring()` отдают статические контракты; `MapReactifact`
+показывает их в веб-UI.
+
+### Композиция
+
+- `flow.AnyOf(portA, portB, …)` объединяет несколько портов в один вход.
+  Типизированный `AnyOf<T>` требует одинаковый payload; нетипизированный
+  поддерживает разные типы через `ctx.GetAny(name)`.
+- `flow.Join(a, b, c, keyA, keyB, keyC)` коррелирует 2–3 триггерных порта по
+  ключу и пробуждается, когда для каждого есть артефакт с общим ключом.
+- `Scope.ByField("QueryId")` (или `Scope.ByKey`) коррелирует входы с
+  триггером; `WithOwner<T>()` ограничивает корреляцию артефактами-владельцами
+  указанного типа (аналог Python `Scope(field, Model)`). Применяется через
+  `scope:` при регистрации узла/стадии.
+- `Inputs.Of(("a", portA), ("b", portB))` привязывает порты по именам.
+
+### Helper-ы узлов
+
+- `NodeContext<TOut>`: `Get/Value/GetAll/TryGet`, `Ask<TAnswer>`,
+  `Outbox(...)`, `Create/Update/Delete/Link/Unlink`, `Progress`, `Changes`,
+  `Resources`, `CancellationToken`, `Context`.
+- `Changes` (внедряется автоматически) — высокоуровневый фасад эффектов:
+  `Create/CreateOnce/Update/Delete/Link/Unlink`. Побочные артефакты могут
+  отличаться по типу от объявленного выхода узла.
+- `Linked<T>` = create с явным id и provenance-ссылками; `Updated<T>` =
+  update по id с опциональной ожидаемой версией.
+- `NodeOutput<T>.None` — типизированный no-op; `NodeOutput.None` — без типа.
+- `ctx.Ask<TAnswer>(question, kind)` создаёт артефакт `PendingQuestion` и
+  ставит flow на паузу; после `ResolveQuestion` и повторного запуска flow
+  продолжает работу.
+
+## Runtime
+
+1. События сопоставляются с портами и узлами.
+2. Узлы выполняются детерминированными генерациями. `MaxConcurrency` включает
+   реальный параллелизм, но коммиты применяются последовательно в стабильном
+   порядке приоритета/работы, поэтому хеш не зависит от порядка завершения.
+3. `Budget` ограничивает запуски, итерации и время; исходы: `Completed`,
+   `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted`.
+4. `IsolateErrors` фиксирует ошибки узлов и продолжает; fail-loud отменяет
+   соседей через связанный cancellation token.
+5. `RunConfig` управляет трассами (`Traces`, `TraceStore`), progress-sink,
+   `Resources`, `Services`, `ResourcesFactory`, outbox `Dispatcher`, retry и
+   редактором трасс.
+6. `ResourceContext` передаёт `SessionId`, метаданные `Request` (`branch`,
+   `parent_run_id`, `scope`, `trace_metadata`) и `Tick` в ресурсы и трассы.
+
+## HITL и outbox
+
+- `PendingQuestion` хранит текст вопроса, `QuestionKind`, тип ответа и
+  резолюцию. `Context.ResolveQuestion(id, answer)` фиксирует ответ человека;
+  следующий запуск создаёт типизированный артефакт-ответ и будит зависимые узлы.
+- `PendingAction` записывает внешний побочный эффект как состояние.
+  Настроенный `IOutboxDispatcher` доставляет его после коммита;
+  `OutboxRetryPolicy` повторяет с backoff, `OnDispatchError` получает ошибки.
+
+## Источники (`ISource`)
+
+`ISource` описывает retrieval/resolve вне ядра агента:
+
+- `SourceRef` содержит `SourceId`, `Locator`, `Fragment`, `Title`, `Excerpt`,
+  `Score`, `QueryId` и metadata, а также стабильный SHA-1 `StableId()`.
+- `SourceSearch.SearchAsync(resources, query, ownerId, limit)` опрашивает все
+  зарегистрированные источники, ранжирует по score, скоупит по owner/query id
+  и возвращает стабильные id.
+- Встроенные: `FileSystemSource`, `CsvSource` (возвращает структурную
+  `SourceTable`), `WebSource` (ленивая загрузка HTTP + кэш, HTML→текст) и
+  `Reactifact.Knowledge.IndexSource` (векторный/гибридный поиск по пайплайну).
+
+## Сценарии, eval и тестирование
+
+- `ScenarioLab` — детерминированные сценарии с `Stub<T>`, `Fault<T>`,
+  ожиданиями (`Expect`, `ExpectAbsent`, `ExpectRelation`, `ExpectOutcome`,
+  `ExpectGolden`, …) и агрегацией ошибок.
+- `EvalRunner` прогоняет `EvalDataset<TInput, TExpected>` через сценарии с
+  `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`, `Citations`) и
+  выдаёт `EvalReport` в JSON.
+- `OnlineEvaluator` оценивает живые трассы из `ITraceStore`, ставит теги
+  прохождения/провала и агрегирует отчёт — см.
+  [Наблюдаемость и оценка](observability.md).

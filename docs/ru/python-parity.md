@@ -1,0 +1,102 @@
+# Соответствие Python
+
+Reactifact для .NET — порт Python-фреймворка
+[bzdvdn/reactifact](https://github.com/bzdvdn/reactifact). Он повторяет
+семантику Python-runtime, используя идиоматичные C#/.NET-типы, анализаторы и
+границы пакетов.
+
+## Таблица соответствий
+
+| Python | .NET |
+| --- | --- |
+| `class Question(BaseModel)` | `record Question(...)` + `System.Text.Json` |
+| `flow.input(Question)` | `flow.Input<Question>()` |
+| `flow.node(fn, inputs={...})` | `flow.Node<TOut>("name", fn, Inputs.Of(...))`, `[Node]`-методы + source generator |
+| `port.created/.updated/.changed/.deleted` | `.Created()`, `.Updated()`, `.Changed()`, `.Deleted()` |
+| `port.readonly()/where()/debounce()/subclasses()` | `.Readonly()`, `.Where(...)`, `.Debounce()`, `.Subclasses()` |
+| `T \| None` | `.Optional()` + `ctx.TryGet<T>(port)` |
+| `list[Artifact[T]]` | `.Many()` + `ctx.GetAll<T>(port)` |
+| `Linked(value, links=...)` | `Linked<T>` / `NodeOutput.Create(value, id, links)` |
+| `Updated[T]`, `Human[T]`, `Outbox[T]`, `None` | `Updated<T>`, `NodeOutput.Human<T>`, `NodeOutput.Outbox<T>`, `NodeOutput<T>.None` |
+| `effects.create/update/...` | фасад `Changes` или `ctx.Effects.*` |
+| `flow.compile(config)` → `Application` | `flow.BuildApplication(config)` / `Compile().CreateApplication(config)` |
+| `Scope(field, Model)` | `Scope.ByField("field").WithOwner<T>()` |
+| `Branch`/`Merge` | `Context.Branch()`/`Merge(other, policy, resolvers)` |
+| `PendingQuestion` + resume | `PendingQuestion`, `ctx.Ask<T>`, `Context.ResolveQuestion`, `Chat` pending answer |
+| `Outbox[T]` + dispatcher | `PendingAction`, `IOutboxDispatcher`, `OutboxRetryPolicy` |
+| `ScenarioLab` / traces / eval | `ScenarioLab`, `RunTrace`, `EvalRunner`, `OnlineEvaluator` |
+| Python knowledge pipeline | `Reactifact.Knowledge` + `.Sqlite`/`.Postgres`/`.Cloud` |
+| Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
+| Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
+
+## Завершённый паритет (v0.46)
+
+- **Ядро runtime:** типизированные артефакты/контекст/патчи/коммиты, optimistic
+  concurrency, канонический JSON/хеши, provenance/`Why`/`Sources`, реактивные
+  flow с портами/стадиями/debounce/AnyOf/Join/Scope, детерминированные
+  параллельные генерации, бюджеты, fail-loud/изолированные ошибки, HITL, outbox
+  с retry, ресурсы/DI, `Changes`, `Linked<T>`, `Updated<T>`, `[Node]`-биндер и
+  source generator, `WebSource`, branch/merge с per-type резолверами.
+- **AI:** собственный слой провайдеров (OpenAI-совместимые/Anthropic/Gemini/
+  Ollama), стриминг, tool loop, типизированные события, tool policy/catalog/
+  deferred groups, компакция наблюдений, structured output, `LLMSpec`/
+  `EmbeddingSpec`/`DotEnv`, resilient-обёртки, `AddToolAgent` HITL, legacy-мост
+  Microsoft.Extensions.AI, маскирование промптов.
+- **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
+  колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
+  канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval
+  эндпоинты.
+- **Персистентность:** сериализатор контекста, replay, in-memory/file/SQLite/
+  PostgreSQL сессии (append-log + компакция), SQLite/PostgreSQL трассы с
+  durable-тегами, PostgreSQL чекпоинты.
+- **Knowledge:** полный пайплайн (коннекторы/экстракторы/чанкеры/эмбеддеры/
+  индексы/rerank/docstore/archive), retrieval eval, `IndexSource`, `IngestStep`,
+  skills, SQLite/PostgreSQL, pgvector, Qdrant REST, Chroma HTTP v1, GitLab/
+  Confluence/облачные коннекторы, PDF/DOCX/XLSX/PPTX, job ledger/runner/
+  refresher/CLI/web API, инкрементальное состояние, MMR/max-per-doc/ACL.
+- **DevOps/Support/Knowledge примеры:** портированные flow, HITL, guardrails/
+  authz, память, tools, чат/веб, колонки трасс, online evaluation, branches
+  demo.
+
+## Отличия дизайна
+
+- **Явная типизация вместо интроспекции аннотаций.** В C# нет
+  `Annotated[T, Unscoped()]`/`get_type_hints`; проводка явная через порты и
+  сигнатуры методов. `Reactifact.Generators` даёт compile-time биндинг
+  `[Node]`-методов с reflection-fallback.
+- **Records и явные валидаторы вместо Pydantic.** Сериализация —
+  `System.Text.Json`; канонический JSON отличается от Python, поэтому хеши
+  детерминированы внутри .NET, но не побайтово совпадают между языками.
+- **Type id по умолчанию — полные CLR-имена** (`Namespace.Type`) с
+  `[ArtifactType("...")]` для стабильных контрактов. Для восстановления
+  состояния нужна регистрация типов через `ArtifactTypes.Register<T>()`.
+- **Single-writer порядок коммитов.** Узлы могут идти параллельно
+  (`MaxConcurrency`), но коммиты применяются последовательно в стабильном
+  порядке.
+- **Отдельные knowledge-пакеты.** Ядро не зависит от AI/БД; опциональные пакеты
+  добавляют провайдеры, хранилища, ASP.NET Core, MCP, masking, logging,
+  knowledge и облачные коннекторы. В Python — extras одного пакета.
+- **Chroma работает по HTTP v1 API** (а не через встраивание Python `chromadb`);
+  GCS/Azure используют REST с bearer/SAS/SharedKey; S3 — AWSSDK.S3.
+- **PDF-экстрактор без зависимостей** для типичных content streams; сложные
+  кодировки, OCR и зашифрованные PDF не поддерживаются (в Python опциональный
+  `pypdf`).
+- **Режим дочерних страниц Confluence — типизированный enum**
+  (`ConfluenceChildrenMode.Never/Always/Auto`) вместо `bool | "auto"`.
+
+## Известные пробелы
+
+- Не все Python-примеры (`repair`, `forklab`, `medic_lab`, `tour` и др.)
+  портированы; в репозитории — Demo, Support, DevOps, Knowledge, KB и
+  KnowledgeFormats.
+- Python-рецепты `plan_execute`, `map_reduce`, `reflection`, `swarm`, `sandbox`,
+  `forklab`, `workspaces` не оформлены как отдельные .NET-рецепты; их примитивы
+  (flows, scopes, branching, HITL, outbox, tools) доступны.
+- Нет pricing/quota token-учёта, media-провайдеров (image/speech), A2A и
+  части eval с LLM-судьями.
+- Нет побайтово совместимого с Python канонического JSON; сохранённые контексты
+  нельзя напрямую переносить между языками.
+- HTTP-адаптеры делегируют auth/CORS/rate limiting/OpenAPI хосту; SSE
+  однонаправленный без встроенного resume.
+- Нормализованный PostgreSQL spans/HITL ledger и HA-планировщик knowledge-задач
+  не встроены (есть однопроцессный `--cron`/refresher + дедупликация ledger).

@@ -1,0 +1,102 @@
+# Python parity
+
+Reactifact for .NET is a port of the Python framework
+[bzdvdn/reactifact](https://github.com/bzdvdn/reactifact). It follows the
+Python runtime semantics while using idiomatic C#/.NET types, analyzers and
+package boundaries.
+
+## Conceptual mapping
+
+| Python | .NET |
+| --- | --- |
+| `class Question(BaseModel)` | `record Question(...)` + `System.Text.Json` |
+| `flow.input(Question)` | `flow.Input<Question>()` |
+| `flow.node(fn, inputs={...})` | `flow.Node<TOut>("name", fn, Inputs.Of(...))`, `[Node]` methods + source generator |
+| `port.created/.updated/.changed/.deleted` | `.Created()`, `.Updated()`, `.Changed()`, `.Deleted()` |
+| `port.readonly()/where()/debounce()/subclasses()` | `.Readonly()`, `.Where(...)`, `.Debounce()`, `.Subclasses()` |
+| `T \| None` | `.Optional()` + `ctx.TryGet<T>(port)` |
+| `list[Artifact[T]]` | `.Many()` + `ctx.GetAll<T>(port)` |
+| `Linked(value, links=...)` | `Linked<T>` / `NodeOutput.Create(value, id, links)` |
+| `Updated[T]`, `Human[T]`, `Outbox[T]`, `None` | `Updated<T>`, `NodeOutput.Human<T>`, `NodeOutput.Outbox<T>`, `NodeOutput<T>.None` |
+| `effects.create/update/...` | `Changes` facade or `ctx.Effects.*` |
+| `flow.compile(config)` → `Application` | `flow.BuildApplication(config)` / `Compile().CreateApplication(config)` |
+| `Scope(field, Model)` | `Scope.ByField("field").WithOwner<T>()` |
+| `Branch`/`Merge` | `Context.Branch()`/`Merge(other, policy, resolvers)` |
+| `PendingQuestion` + resume | `PendingQuestion`, `ctx.Ask<T>`, `Context.ResolveQuestion`, `Chat` pending answer |
+| `Outbox[T]` + dispatcher | `PendingAction`, `IOutboxDispatcher`, `OutboxRetryPolicy` |
+| `ScenarioLab` / traces / eval | `ScenarioLab`, `RunTrace`, `EvalRunner`, `OnlineEvaluator` |
+| Python knowledge pipeline | `Reactifact.Knowledge` + `.Sqlite`/`.Postgres`/`.Cloud` |
+| Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
+| Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
+
+## Completed parity (v0.46)
+
+- **Core runtime:** typed artifacts/context/patches/commits, optimistic
+  concurrency, canonical JSON/hashes, provenance/`Why`/`Sources`, reactive flows
+  with ports/stages/debounce/AnyOf/Join/Scope, deterministic parallel
+  generations, budgets, fail-loud/isolated errors, HITL, outbox with retry,
+  runtime resources/DI, `Changes`, `Linked<T>`, `Updated<T>`, `[Node]` binder +
+  source generator, `WebSource`, branch/merge with per-type resolvers.
+- **AI:** own provider layer (OpenAI-compatible/Anthropic/Gemini/Ollama),
+  streaming, tool loop, typed events, tool policy/catalog/deferred groups,
+  observations compaction, structured output, `LLMSpec`/`EmbeddingSpec`/`DotEnv`,
+  resilient wrappers, `AddToolAgent` HITL, legacy Microsoft.Extensions.AI bridge,
+  prompt masking.
+- **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
+  trace columns, tags/annotations, comparison/export, trace redaction, canonical
+  chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.
+- **Persistence:** context serializer, replay, in-memory/file/SQLite/PostgreSQL
+  session stores (append log + compaction), SQLite/PostgreSQL trace stores with
+  durable tags, PostgreSQL checkpoints.
+- **Knowledge:** full pipeline (connectors/extractors/chunkers/embedders/
+  indexes/rerank/docstore/archive), retrieval eval, `IndexSource`, `IngestStep`,
+  skills, SQLite/PostgreSQL stores, pgvector, Qdrant REST, Chroma HTTP v1,
+  GitLab/Confluence/cloud connectors, PDF/DOCX/XLSX/PPTX extractors, job
+  ledger/runner/refresher/CLI/web job API, incremental state, MMR/max-per-doc/ACL.
+- **DevOps/Support/Knowledge examples:** ported flows, HITL, guardrails/authz,
+  memory, tools, chat/web, trace columns, online evaluation, branches demo.
+
+## Design differences
+
+- **Explicit typing instead of runtime reflection over annotations.** C# has no
+  `Annotated[T, Unscoped()]` or `get_type_hints`; wiring is explicit via ports
+  and method signatures/attributes. `Reactifact.Generators` provides
+  compile-time binding for `[Node]` methods with reflection fallback.
+- **Records and explicit validators instead of Pydantic.** Serialization uses
+  `System.Text.Json`; canonical JSON profiles differ from Python, so context
+  hashes are deterministic within .NET but not byte-identical across languages.
+- **Type ids default to full CLR names** (`Namespace.Type`), with
+  `[ArtifactType("...")]` for stable contracts. Persistent restoration requires
+  registering types via `ArtifactTypes.Register<T>()`.
+- **Single-writer commit ordering.** Nodes can run concurrently
+  (`MaxConcurrency`) while commits apply sequentially in stable work order.
+- **Separate knowledge packages.** Core has no AI/database dependency; optional
+  packages add providers, stores, ASP.NET Core, MCP, masking, logging, knowledge
+  and cloud connectors. Python uses optional extras on one package.
+- **Chroma support targets the HTTP v1 API** (rather than embedding the Python
+  `chromadb` client); GCS/Azure connectors use their REST APIs with bearer/SAS/
+  SharedKey auth; S3 uses AWSSDK.S3.
+- **PDF extraction is a dependency-free parser** for common content streams;
+  complex encodings, OCR and encrypted PDFs are not supported (Python uses
+  optional `pypdf`).
+- **Confluence children inclusion is a typed enum**
+  (`ConfluenceChildrenMode.Never/Always/Auto`) instead of `bool | "auto"`.
+
+## Known gaps / limitations
+
+- Python-only examples (`repair`, `forklab`, `medic_lab`, `tour`, etc.) are not
+  all ported; repository examples focus on Demo, Support, DevOps, Knowledge, KB
+  and KnowledgeFormats.
+- Python recipes such as `plan_execute`, `map_reduce`, `reflection`, `swarm`,
+  `sandbox`, `forklab`, `workspaces` demos are not all packaged as .NET
+  recipes; the primitives they use (flows, scopes, branching, HITL, outbox,
+  tools) are available.
+- Price/quota token accounting, media providers (image/speech), A2A and some
+  eval LLM-judge features are not yet implemented.
+- No Python-byte-identical canonical JSON hashing; cross-language persisted
+  contexts are not directly interchangeable.
+- HTTP adapters rely on the host for auth/CORS/rate limiting/OpenAPI; SSE is
+  one-way without built-in resume.
+- PostgreSQL normalized spans/HITL ledger and knowledge job scheduler in multi-
+  node HA mode are not built in (single process `--cron`/refresher + ledger
+  dedupe are provided).

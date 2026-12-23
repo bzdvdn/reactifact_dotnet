@@ -1,0 +1,146 @@
+# Core concepts
+
+Reactifact models application state as a versioned, typed context and
+orchestrates work with reactive flows. The core assembly (`Reactifact`) has no
+dependency on AI providers or databases.
+
+## Artifacts and Context
+
+- `Artifact<T>` is an immutable handle: `Id`, `Data`, `Version`,
+  `ContentHash`, `CreatedAt`, `ProducedBy`. Equality uses identity (id, version,
+  content hash).
+- `Context` is the mutable store of active artifacts plus version history,
+  provenance relations, events, commits and pending HITL/outbox entries.
+- `Create<T>(data, id?)` seeds a value idempotently; `Update<T>` bumps the
+  version with optimistic concurrency (`ArtifactConflict`); `Delete` removes it.
+- Runtime mutations go through `Patch` and `ApplyPatch`: operations apply
+  atomically as one commit or not at all; no-op patches do not create commits.
+- `IReadOnlyContext` exposes reads, history, relations and `Why`/`Sources` to
+  nodes while forbidding writes.
+- `Clone()`/`Branch()` create isolated copies; `Merge(other, policy?, resolvers?)`
+  merges artifacts and provenance and can resolve same-id conflicts per payload
+  type with `(mine, theirs) => resolved`.
+
+## Hashing and determinism
+
+`Hashing` and `ContextHashing` serialize canonical JSON (sorted object keys,
+invariant culture, normalized numbers). Re-running the same flow with the same
+inputs produces the same context hash. `JsonDefaults.Options` is the shared
+serializer configuration. The .NET canonical profile is deterministic within
+the .NET runtime; byte-for-byte parity with Python hashes is not guaranteed
+because type ids and JSON profiles differ.
+
+## Provenance
+
+`Context.Link`/`Unlink` attach typed relations such as `derived_from`,
+`supported_by`, `extracted_from`, `materialized_from` and custom names.
+`RelationName` provides string-backed constants. `Related`, `Incoming`,
+`Why` (BFS explanation) and `Sources` (locators relevant to an artifact) make
+answers auditable. Flow nodes automatically link trigger inputs to outputs
+(`DerivedFrom`) unless `provenance: null` is passed.
+
+## Flow, ports and nodes
+
+```csharp
+var flow = new Flow("pipeline");
+var input = flow.Input<Question>();
+var enriched = flow.Node<Enriched>("enrich", Enrich, Inputs.Of(("question", input)));
+flow.Output(enriched);
+```
+
+Ports select artifact types and lifecycle events:
+
+| Method | Meaning |
+| --- | --- |
+| `Created()`, `Updated()`, `Changed()`, `Deleted()` | Lifecycle event filter |
+| `Readonly()` | Read existing artifacts without waking on creation |
+| `Where(predicate)` | Payload predicate |
+| `Debounce()` | Collapse multiple events into one node wake |
+| `Optional()` | Input may be absent |
+| `Many()` | Read all matching artifacts |
+| `Unscoped()` | Exclude a binding from node scope correlation |
+| `Case<U>()` | Typed branch from an interface/union result |
+
+`flow.Output(port)` marks outputs for contracts/serialization. `Describe()`,
+`Mermaid()` and `Wiring()` expose static contracts; `MapReactifact` serves them
+in the web UI.
+
+### Composition
+
+- `flow.AnyOf(portA, portB, …)` fans multiple ports into one input. Typed
+  `AnyOf<T>` requires the same payload type; untyped `AnyOf` supports mixed
+  types via `ctx.GetAny(name)`.
+- `flow.Join(a, b, c, keyA, keyB, keyC)` correlates 2–3 trigger ports by key and
+  wakes once all have matching artifacts.
+- `Scope.ByField("QueryId")` (or `Scope.ByKey`) correlates inputs to a trigger;
+  `WithOwner<T>()` limits correlation to artifacts owned by a type, matching
+  the Python `Scope(field, Model)` semantic. Apply with `scope:` on a node or
+  stage node registration.
+- Use `Inputs.Of(("a", portA), ("b", portB))` to bind ports by name.
+
+### Node helpers
+
+- `NodeContext<TOut>` exposes `Get/Value/GetAll/TryGet`, `Ask<TAnswer>`,
+  `Outbox(...)`, `Create/Update/Delete/Link/Unlink`, `Progress`, `Changes`,
+  `Resources`, `CancellationToken` and `Context`.
+- `Changes` (auto-injected) is the high-level effect facade:
+  `Create/CreateOnce/Update/Delete/Link/Unlink`. Side artifacts may have a
+  different type from the node’s declared output.
+- `Linked<T>` = create with explicit id and provenance links;
+  `Updated<T>` = update with explicit id and optional expected version.
+- `NodeOutput<T>.None` is a typed no-op; `NodeOutput.None` is untyped.
+- `ctx.Ask<TAnswer>(question, kind)` creates a `PendingQuestion` artifact and
+  pauses; resolving it and re-running continues the flow.
+
+## Runtime
+
+1. Events are matched against ports and nodes.
+2. Nodes run in deterministic generations. `MaxConcurrency` permits real
+   parallel node execution, while commits apply sequentially in stable
+   priority/work order so hashes do not depend on completion order.
+3. `Budget` limits runs, iterations and wall time; outcomes include
+   `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded` and
+   `IterationsExhausted`.
+4. `IsolateErrors` captures node failures as isolated errors; fail-loud cancels
+   neighbours via a linked cancellation token.
+5. `RunConfig` controls traces (`Traces`, `TraceStore`), progress sinks,
+   `Resources`, `Services`, `ResourcesFactory`, outbox `Dispatcher`, retry
+   policies and trace redaction.
+6. `ResourceContext` passes `SessionId`, `Request` metadata (`branch`,
+   `parent_run_id`, `scope`, `trace_metadata`) and `Tick` into resources and
+   traces.
+
+## HITL and outbox
+
+- `PendingQuestion` stores question text, `QuestionKind`, answer type and
+  resolution. `Context.ResolveQuestion(id, answer)` records the human answer;
+  the next run bridges it to a typed artifact and wakes dependent nodes.
+- `PendingAction` records an external side effect as state. A configured
+  `IOutboxDispatcher` dispatches after commit; `OutboxRetryPolicy` retries with
+  backoff and marks failures with `OnDispatchError`.
+
+## Sources
+
+`ISource` models retrieval/resolution outside the core agent loop:
+
+- `SourceRef` carries `SourceId`, `Locator`, `Fragment`, `Title`, `Excerpt`,
+  `Score`, `QueryId` and metadata with a stable SHA-1 `StableId()`.
+- `SourceSearch.SearchAsync(resources, query, ownerId, limit)` queries every
+  registered source, ranks by score, scopes refs by owner/query id and returns
+  stable reference ids.
+- Built-ins: `FileSystemSource`, `CsvSource` (returns structured `SourceTable`),
+  `WebSource` (lazy HTTP fetch/cache with HTML-to-text), and
+  `Reactifact.Knowledge.IndexSource` (vector/keyword retrieval over a knowledge
+  pipeline).
+
+## Scenarios, eval and testing
+
+- `ScenarioLab` provides deterministic scenarios with `Stub<T>`, `Fault<T>`,
+  expectations (`Expect`, `ExpectAbsent`, `ExpectRelation`, `ExpectOutcome`,
+  `ExpectGolden`, …) and scenario assertion aggregation.
+- `EvalRunner` runs `EvalDataset<TInput, TExpected>` cases through scenarios
+  with `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`, `Citations`)
+  and produces `EvalReport` JSON.
+- `OnlineEvaluator` scores live runs from an `ITraceStore` with trace-level or
+  context-rehydrated evaluators, tags passes/failures and aggregates reports.
+  See [Observability and evaluation](observability.md).

@@ -1,0 +1,138 @@
+# Быстрый старт
+
+## Требования
+
+- [.NET SDK 10.0](https://dotnet.microsoft.com/download) — в `global.json`
+  закреплена версия `10.0.116` с `rollForward: latestFeature`.
+- Опционально: PostgreSQL 14+ для `Reactifact.Postgres` (и расширение
+  `pgvector` для `PgVectorIndex`), а также ключи провайдеров для живых
+  LLM-вызовов.
+
+## Сборка и тесты
+
+```bash
+dotnet build Reactifact.sln
+dotnet format Reactifact.sln --verify-no-changes --no-restore
+dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
+```
+
+Репозиторий — единый solution: пакеты в `src/`, запускаемые примеры в
+`examples/`, тесты в `tests/`.
+
+## Первый flow
+
+```csharp
+using Reactifact;
+
+public sealed record Question(string Text);
+public sealed record Answer(string Text);
+
+var flow = new Flow("qa");
+var question = flow.Input<Question>();
+var answer = flow.Node<Answer>(
+    "answer",
+    ctx => new Answer(ctx.Value<Question>(question).Text.ToUpperInvariant()),
+    Inputs.Of(("question", question)));
+flow.Output(answer);
+
+var app = flow.BuildApplication(new RunConfig { Traces = true });
+var result = await app.RunAsync(new Question("hello"));
+
+Console.WriteLine(result.Require<Answer>().Data.Text); // HELLO
+Console.WriteLine(result.Outcome);                      // Completed
+Console.WriteLine(result.Hash);                         // sha256 состояния
+```
+
+`Flow.BuildApplication()` компилирует статический граф и возвращает
+`Application`. `Application.RunAsync` принимает seed, `Context` или `Budget` и
+поддерживает ресурсы, хранилище трасс, сервисы, outbox-диспетчер и
+`ResourcesFactory` на запуск.
+
+## Канонические узлы
+
+`flow.Node<TOut>` принимает типизированные лямбды, method group и методы с
+атрибутом `[Node]`. Параметры методов внедряются reflection-биндером или
+source generator-ом `Reactifact.Generators`:
+
+```csharp
+public sealed record Report(string Text);
+public sealed record AuditEntry(string SourceId);
+
+[Node]
+public static Linked<Report> Build(
+    Artifact<Question> question,
+    Changes changes,
+    Progress progress,
+    IReadOnlyContext context)
+{
+    progress.Report("Готовлю отчёт…");
+    changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
+    return new Linked<Report>(new Report(question.Data.Text), $"report:{question.Id}");
+}
+```
+
+Поддерживаются: типизированные и «сырые» входы, `NodeContext`,
+`NodeContext<TOut>`, `IReadOnlyContext`, `ArtifactEvent`, `RuntimeResources`,
+`Progress`, `IProgress<string>`, `Changes`, `Human<TOut>`, `Outbox`,
+`CancellationToken`, сервисы из `RuntimeResources`, параметры с
+`[FromInput]` / `[FromService]`. Возвращать можно `T`, `T?` (`null` — no-op),
+`NodeOutput<T>`, `Linked<T>`, `Updated<T>`, `Task`/`ValueTask`-варианты или
+`NodeOutput` из интерактивных helper-ов.
+
+## Конфигурация
+
+- **AI-провайдеры:** `LLMSpec.FromEnvironment()`, `LLMSpec.DetectEnvironment()`,
+  `LLMSpec.FromMapping`, `EmbeddingSpec`, `DotEnv.Load()`.
+- **Веб-хосты:** читают `Reactifact:AI` и `Reactifact:Logging` из
+  `appsettings.json` и переменные окружения `REACTIFACT_LOG_*`.
+- **Примеры:** у каждого есть `appsettings.json`; опциональные секреты описаны
+  в `.env.example`. Скопируйте в `.env` (файл в `.gitignore`).
+
+Пример `.env`:
+
+```dotenv
+OPENROUTER_API_KEY=...
+OPENROUTER_MODEL=deepseek/deepseek-v4-flash
+```
+
+## Запуск примеров
+
+```bash
+# детерминированное демо ядра
+dotnet run --project examples/Reactifact.Demo
+
+# веб-чат support на :5080
+dotnet run --project examples/Reactifact.Support -- web
+
+# DevOps-агент в браузере на :5081
+dotnet run --project examples/Reactifact.DevOps -- web
+
+# knowledge-ассистент на :5082
+dotnet run --project examples/Reactifact.Knowledge -- web
+
+# мультиформатный knowledge ingest + журнал задач
+dotnet run --project examples/Reactifact.KnowledgeFormats
+```
+
+Подробности по режимам, эндпоинтам и настройкам — в [Примерах](examples.md).
+
+## CLI
+
+Проект `Reactifact.Cli` упаковывается как .NET tool с командой `reactifact`.
+Из репозитория его можно запускать через `dotnet run`:
+
+```bash
+dotnet run --project src/Reactifact.Cli -- version
+dotnet run --project src/Reactifact.Cli -- run \
+  --assembly examples/Reactifact.Demo/bin/Debug/net10.0/Reactifact.Demo.dll \
+  --type Reactifact.Demo.DemoPipeline --member BuildApp --seed '{"Text":"..."}'
+```
+
+Все команды — в [Справочнике CLI](cli.md).
+
+## Что дальше
+
+- [Базовые концепции](core-concepts.md)
+- [Агенты и AI](agents-and-ai.md)
+- [Knowledge и RAG](knowledge.md)
+- [Веб и ASP.NET Core](web-and-aspnet.md)

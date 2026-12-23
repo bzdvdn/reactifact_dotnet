@@ -1,0 +1,51 @@
+# Reactifact для .NET — Документация
+
+Reactifact для .NET — идиоматичный порт Python-фреймворка
+[Reactifact](https://github.com/bzdvdn/reactifact) на C# / .NET 10. В этом
+каталоге — полная русскоязычная документация. Английская версия находится в
+[`docs/en/`](../en/README.md).
+
+## С чего начать
+
+- [Быстрый старт](getting-started.md) — сборка, первый flow, примеры,
+  конфигурация и тесты.
+- [Базовые концепции](core-concepts.md) — `Context`, артефакты, патчи, хеши,
+  provenance, `Flow`, порты, runtime, бюджеты, HITL, ветвление и источники.
+- [Примеры](examples.md) — что показывает каждый запускаемый пример и как его
+  запустить.
+- [CLI](cli.md) — `run`, `contracts`, `traces`, `scenario` и
+  `knowledge sync|jobs`.
+
+## Руководства
+
+- [Агенты и AI](agents-and-ai.md) — провайдеры, `LLMSpec`, tool loop,
+  `[Tool]`, `AddToolAgent`, structured output, resilience и мост к
+  Microsoft.Extensions.AI.
+- [Knowledge и RAG](knowledge.md) — пайплайн, коннекторы, экстракторы,
+  чанкеры, эмбеддеры, индексы, retrieval, журнал задач, bridge-источники,
+  skills и оценка качества.
+- [Персистентность](persistence.md) — сериализация контекста, сессии,
+  чекпоинты, SQLite и PostgreSQL, replay и теги трасс.
+- [Наблюдаемость и оценка](observability.md) — трассы, спаны, trace UI, колонки
+  трасс, редактирование, структурированные логи, `ScenarioLab`, eval и online
+  evaluation.
+- [Веб и ASP.NET Core](web-and-aspnet.md) — `MapReactifact`, chat engine, SSE,
+  канонические API-эндпоинты, маршруты дашборда и интеграция с хостом.
+- [Безопасность и надёжность](security-and-reliability.md) — guardrails,
+  авторизация, маскирование промптов, outbox/идемпотентность, бюджеты, отмена
+  и изоляция ошибок.
+- [Соответствие Python](python-parity.md) — таблица соответствий, отличия
+  дизайна, завершённые этапы и известные пробелы.
+- [Участие в разработке](contributing.md) — соглашения репозитория, проверки
+  качества и обновление снимка публичного API.
+
+## Кратко
+
+| Область | Точки входа |
+| --- | --- |
+| Ядро | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch` |
+| AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
+| Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, шаблоны trace UI |
+| Хранилища | `Reactifact.Sqlite`, `Reactifact.Postgres` |
+| Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud` |
+| Инфраструктура | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Mcp`, `Reactifact.Masking` |

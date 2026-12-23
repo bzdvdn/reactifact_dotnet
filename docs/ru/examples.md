@@ -1,0 +1,109 @@
+# Примеры
+
+Все примеры — обычные консольные проекты `net10.0` в каталоге `examples/` с
+общим [`examples/Directory.Build.props`](../../examples/Directory.Build.props).
+У каждого есть README, `appsettings.json`, опционально `.env.example` и
+профили запуска для web/chat режимов.
+
+## Reactifact.Demo
+
+Порт Python `reactifact demo`: считает отклонение cloud spend за Q2 из CSV
+бюджета/транзакций и policy-документа, цитирует источники, строит provenance и
+печатает одинаковый hash контекста при повторном запуске.
+
+```bash
+dotnet run --project examples/Reactifact.Demo
+```
+
+## Reactifact.Support
+
+Refund-ассистент Northstar: `Question → lookup-order (@tool fetch_order) +
+retrieve-policy → Join → decide → reply/approval HITL → finalize`. Опциональная
+LLM только перефразирует проверенные факты; approval возобновляется через чат.
+
+```bash
+dotnet run --project examples/Reactifact.Support              # CLI-сценарии
+dotnet run --project examples/Reactifact.Support -- --llm     # LLM-текст
+dotnet run --project examples/Reactifact.Support -- web       # :5080
+```
+
+Маршруты: `/`, `POST /chat`, `/api/chat`, `/api/chat/stream`,
+`/api/runs/{sid}`, `/traces`, `/sessions`, `/hitl`, `/contracts`, `/health`.
+
+## Reactifact.DevOps
+
+Мульти-агентный DevOps-ассистент: router → специалисты Kubernetes/GitLab/Ansible
+(tool-агенты с HITL clarify/approve или детерминированный fallback), ресурсы и
+политики по пользователям, guardrails, память, колонки трасс, SSE-чат, online
+eval и демо ветвления/merge.
+
+```bash
+dotnet run --project examples/Reactifact.DevOps
+dotnet run --project examples/Reactifact.DevOps -- chat
+dotnet run --project examples/Reactifact.DevOps -- web          # :5081
+dotnet run --project examples/Reactifact.DevOps -- safety
+dotnet run --project examples/Reactifact.DevOps -- catalog
+dotnet run --project examples/Reactifact.DevOps -- branches
+dotnet run --project examples/Reactifact.DevOps -- online-eval
+```
+
+Веб-маршруты включают чат/SSE, `/traces`, `/sessions`, `/hitl`, `/contracts`,
+`POST /api/evals/run`, `GET /api/evals/report|summary`. Заголовок `X-User`
+выбирает `admin1` (все агенты) или `admin2` (запрет `ansible`). `branches`
+показывает реактивный fan-in, чистый merge веток, branch/parent metadata трасс и
+per-type резолверы конфликтов.
+
+## Reactifact.Knowledge
+
+Полный knowledge-ассистент: `[Node]`-flow planner/search/resolver/evidence/
+claims/calculation/answer с `Changes`, `Linked`/`Updated`, owner-aware `Scope`,
+SQLite-хранилищами, skills, retrieval eval, SSE-чатом и UI `/knowledge/` со
+статусом и задачами.
+
+```bash
+dotnet run --project examples/Reactifact.Knowledge                 # демо (3580)
+dotnet run --project examples/Reactifact.Knowledge -- chat
+dotnet run --project examples/Reactifact.Knowledge -- eval
+dotnet run --project examples/Reactifact.Knowledge -- web          # :5082
+```
+
+Опции: `--docs=<dir>`, `--data=<dir>`, `--url=<url>`. Эндпоинты:
+`/api/chat/stream`, `/api/runs/{sid}`, `/traces`, `/contracts`, `/knowledge/`,
+`/api/knowledge/status`, `/api/knowledge/jobs*` (и алиасы
+`/knowledge/api/knowledge`). Колонки трасс показывают `Question`, `Answer` и
+`Sources` полным JSON.
+
+## Reactifact.KnowledgeFormats
+
+Генерирует корпус из восьми форматов (Markdown, CSV, JSON, XML, XLSX, DOCX,
+PPTX, PDF) и прогоняет его через `AutoExtractor`, `SectionsChunker`,
+`SqliteIndex`, `SqliteDocumentArchive`, `SqliteJobLedger` и
+`KnowledgeJobRunner`, затем выполняет гибридный запрос и печатает историю задач.
+
+```bash
+dotnet run --project examples/Reactifact.KnowledgeFormats
+dotnet run --project examples/Reactifact.KnowledgeFormats -- --json
+dotnet run --project examples/Reactifact.KnowledgeFormats -- --data /tmp/formats --reset
+```
+
+## Reactifact.KnowledgeBase
+
+Минимальный KB CLI (порт `examples/knowledge_base/build.py`): индексирует
+каталог docs детерминированным эмбеддером и отвечает на запрос.
+
+```bash
+dotnet run --project examples/Reactifact.KnowledgeBase -- \
+  --docs examples/Reactifact.Knowledge/docs \
+  --db .kb/knowledge.db --state .kb/state.json --store json \
+  --cache .kb/embeddings.json --query "authentication" --top-k 3
+```
+
+## Профили запуска
+
+Web/chat-примеры содержат `Properties/launchSettings.json` с профилями (`Demo`,
+`Web`, `Chat`, `Eval`, `Branches`, `OnlineEval`). Используйте их в IDE или:
+
+```bash
+dotnet run --project examples/Reactifact.DevOps --launch-profile Web
+dotnet run --project examples/Reactifact.Knowledge --launch-profile Web
+```

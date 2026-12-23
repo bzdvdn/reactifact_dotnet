@@ -1,0 +1,116 @@
+# Web and ASP.NET Core
+
+`Reactifact.AspNetCore` turns an `Application` into HTTP endpoints, an SSE chat
+stream and the Python-parity trace/contracts dashboard.
+
+## Minimal API mapping
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton<ITraceStore, InMemoryTraceStore>();
+var app = builder.Build();
+var trace = app.Services.GetRequiredService<ITraceStore>();
+
+app.MapReactifact(flow.BuildApplication(new RunConfig
+{
+    Traces = true,
+    TraceStore = trace,
+}), options =>
+{
+    options.TraceStore = trace;
+    options.IncludeTrace = true;
+    options.TraceColumns = TraceColumns.Chat();
+});
+
+app.Run();
+```
+
+`MapReactifact` maps:
+
+- `POST /run` — seed a JSON input, run once, return artifacts/outcome/hash.
+- `POST /stream` — SSE stream of run progress/result events.
+- `GET /contracts` (HTML template), `/api/contracts`, `/contracts/describe`,
+  `/contracts/mermaid`, `/contracts.md`.
+- `/traces`, `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl` HTML views
+  and `/api/ui/*` JSON endpoints (filters, tags, compare, export, diagram,
+  columns).
+- `/traces/assets/app.css`, `/traces/assets/favicon.svg`; `/ui` redirects to
+  `/traces`.
+
+`ReactifactApiOptions` includes `SeedType` (used when the flow has multiple
+input types), `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`,
+`TemplateDirectory` and `TraceColumns`.
+
+## Chat engine and canonical endpoints
+
+`MapReactifactChat` (or custom `MapPost` handlers over `Chat`) provides:
+
+- `POST /api/chat/stream` — canonical SSE with events `session` →
+  `status`/`tool`… → `message` → done; errors are sent as `error`.
+- `POST /api/chat` — one turn as JSON (`session_id`, `reply`, `waiting`,
+  `pendingQuestion`, `hash`, `outcome`, `data`).
+- `GET /api/runs/{sessionId}`, `DELETE /api/runs/{sessionId}` plus
+  `/runs/{sessionId}` aliases.
+- Legacy `/chat`, `/chat/stream`, `/chat/history/{sessionId}` aliases.
+
+`Chat` is transport-neutral; see [Agents and AI](agents-and-ai.md). A host can
+build `Chat` with `ChatConfig`:
+
+```csharp
+var chat = new Chat(app, new ChatConfig
+{
+    Store = new FileSessionStore("sessions"),
+    SeedFactory = (message, sessionId) => new UserQuery(message, sessionId),
+    PendingAnswerFactory = (message, typeId) => ...,
+    ReplyFactory = result => ...,
+    DataFactory = result => ...,
+    HistoryFactory = sessionId => ...,
+    Memory = new ChatMemory { MessageTypes = [typeof(UserQuery), typeof(ChatReply)], Keep = 500 },
+});
+```
+
+SSE endpoints set `text/event-stream`, `Cache-Control: no-cache` and flush each
+event. Each session turn is serialized with a `SemaphoreSlim`; failures fall
+back to the configured reply.
+
+## Online evaluation endpoints
+
+```csharp
+var evaluator = new OnlineEvaluator(traceStore, config);
+app.MapOnlineEval(evaluator); // POST /api/evals/run, GET /api/evals/report, /summary
+```
+
+Returns 404 for `/report` and `/summary` until the first batch runs.
+
+## Hosting and configuration
+
+The example hosts read `Reactifact:Logging` and `Reactifact:AI` configuration
+from `appsettings.json` (helper pattern searches upward from the content root),
+clear default providers and call `AddReactifactLogging(builder.Configuration)`.
+Static UI assets are copied to `devops-web`, `support-web`, `knowledge-web` in
+the output directory and served with `PhysicalFileProvider`/`UseStaticFiles`.
+
+`ResourceContext` (`SessionId`, `Request` with `scope`, `branch`,
+`parent_run_id`, `trace_metadata`) is populated by adapters/chat to enrich run
+logs and traces. Traces can be stored in memory, SQLite or PostgreSQL; trace UI
+uses the store’s `ITraceReviewStore` implementation for durable tags.
+
+## Existing example hosts
+
+- `DevOpsServer` — per-user `Application`/`Chat` cache, `X-User` header,
+  guardrails/authz resources, trace columns
+  `Question`/`Pending`/`User reply`/`Answer`, `/api/evals/*`.
+- `SupportServer` — refund flow, chat adapter, trace columns via
+  `TraceColumns.Chat()`, `/health`.
+- `KnowledgeServer` — SSE chat, `Question`/`Answer`/`Sources` trace columns,
+  `/knowledge/` page, `/api/knowledge/status` and job ledger endpoints (also
+  under `/knowledge/api/knowledge/*`), `/api/runs/*`, `/contracts`.
+
+## Notes
+
+- Authentication/authorization of HTTP requests is the host’s responsibility;
+  the DevOps example demonstrates a header-based user with
+  `PermissionPolicy` inside the runtime.
+- Seed type is inferred when the flow has one input type; otherwise set
+  `SeedType`.
+- SSE endpoints are one-way streams; reconnect/resume semantics are host-level.

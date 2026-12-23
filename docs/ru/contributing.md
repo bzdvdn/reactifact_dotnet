@@ -1,0 +1,71 @@
+# Участие в разработке
+
+Спасибо за улучшение Reactifact для .NET.
+
+## Соглашения репозитория
+
+- **Один публичный тип на файл**, XML-документация на каждом публичном члене
+  (CS1591 — ошибка через `GenerateDocumentationFile`).
+- Включены `Nullable` и `TreatWarningsAsErrors=true`; встроенные анализаторы
+  .NET и `.editorconfig` следят за стилем.
+- Ядро `Reactifact` не должно зависеть от AI/БД; интеграции — в отдельных
+  пакетах.
+- Следуйте стилю: records для доменных payload, `ValueTask`/`Task` для async
+  API, `I*` для интерфейсов, `*Extensions` для рецептов flow.
+- Примеры — обычные .NET-проекты в `examples/` с README и `appsettings.json`
+  (и launch-профилями для web-режимов).
+
+## Проверки качества
+
+Перед pull request выполните:
+
+```bash
+dotnet build Reactifact.sln
+dotnet format Reactifact.sln --verify-no-changes --no-restore
+dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
+```
+
+Для применения форматирования: `dotnet format Reactifact.sln --no-restore`.
+
+### Снимок публичного API
+
+Экспортируемая поверхность ядра зафиксирована в
+`tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение API
+обновляет снимок:
+
+```bash
+UPDATE_PUBLIC_API=1 dotnet test --filter PublicApiTests
+```
+
+Проверьте diff, что изменение намеренное и задокументировано.
+
+### Интеграционные тесты PostgreSQL
+
+Установите `REACTIFACT_TEST_POSTGRES`, чтобы выполнить тесты
+персистентности/knowledge PostgreSQL; без него они возвращаются сразу:
+
+```bash
+REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=postgres" \
+  dotnet test --filter "FullyQualifiedName~Postgres"
+```
+
+Тестам `PgVectorIndex` также нужно доступное расширение `vector`; иначе они
+пропускаются.
+
+## Добавление пакета или примера
+
+1. Создайте `.csproj` со стандартными метаданными (Version, PackageId,
+   Description, Authors, License, RepositoryUrl на
+   `https://github.com/bzdvdn/reactifact_dotnet`, PackageTags).
+2. Добавьте проект в `Reactifact.sln` и `Reactifact.slnx` через `dotnet sln add`.
+3. Добавьте тесты в `tests/Reactifact.Tests` и ссылку из тестового проекта.
+4. Опишите пакет/пример в `README.md`, `docs/en/` и `docs/ru/`.
+
+## Стиль коммитов
+
+Используйте conventional-префиксы (`feat`, `fix`, `docs`, `test`, `refactor`,
+`chore`) и логичные этапы с зелёными build/format/тестами.
+
+## Лицензия
+
+Отправляя вклад, вы соглашаетесь с лицензией MIT.
