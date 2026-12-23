@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.24` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.25` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -14,9 +14,10 @@
 > trace/contracts UI, session-чатом, собственным AI-слоем
 > (`ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` с HITL-паузой через
 > `PendingQuestion` и resume в чате), `ScenarioLab`, eval, CLI, примерами
-> `Reactifact.DevOps` (CLI + web-чат) и `Reactifact.Support` (CLI + web-чат).
-> Демо из Python-версии воспроизведено полностью. См.
-> [Дорожную карту](#дорожная-карта).
+> `Reactifact.DevOps` (CLI + web-чат + LLM-агент с tools/HITL) и
+> `Reactifact.Support` (CLI + web-чат), `LLMSpec`/`EmbeddingSpec`/`.env`/
+> appsettings-конфигурацией. Демо из Python-версии воспроизведено полностью.
+> См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -103,11 +104,11 @@ trace          3 spans · 4 generations · 44.1 ms
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`), `OutboxRetry` (`OutboxRetryPolicy`: `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`), `OnDispatchError`; `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`, `PayloadType` (типизированный payload после `ContextSerializer`); `Context.PendingActions()`, `Context.RetryAction(id)` |
-| AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
+| AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; декларативные `LLMSpec`/`EmbeddingSpec` (`FromMapping`/`FromEnvironment`/`DetectEnvironment`/`Build`/`BuildRequired`/`Describe`), `ProviderConfigException`, `ResilientLLMProvider`/`ResilientEmbedder` (timeout/retry/backoff/pacing), `DotEnv`, `IEmbedder`/`OpenAICompatibleEmbedder`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`, `GET /ui` (встроенный дашборд traces/contracts, без CDN); `MapReactifactChat(...)` → `POST /chat` (`ChatReply` + опциональный `Data` из `DataFactory`), `GET /chat/history/{sessionId}` через `ISessionStore` + `PendingAnswerFactory`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`) |
-| Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, `/ui`, `/contracts/mermaid`) |
+| Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, `/ui`, `/contracts/mermaid`); при настроенном `.env`/`appsettings.json`/env — LLM-агент (`BuildAgentApplication`) с `kubectl_get`/`gitlab_pipeline`/`ansible_last_failure`/`kubectl_restart` и approval-паузой |
 | Пример `Reactifact.Support` | порт Python support: `Question → lookup-order (@tool fetch_order) + retrieve-policy → Join → decide → reply / approval → finalize`, менеджерский approval через `PendingQuestion`, опциональный LLM только перефразирует проверенные факты, CLI-демо и веб-чат UI + traces UI |
 | CLI (`Reactifact.Cli`) | dotnet-tool `reactifact`: `run` (загрузка `Application`/`CompiledFlow`/`Flow` из сборки по `--assembly`/`--type`/`--member`, сид из `--seed`/`--seed-file`/stdin/`--context`, бюджет, `--json`, `--trace`), `contracts` (wiring JSON/`--mermaid`/`--describe`), `traces` (SQLite store: список/`--latest`/`--id`), `version`, `help` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
@@ -983,12 +984,16 @@ dotnet run --project examples/Reactifact.DevOps -- web          # http://127.0.0
 dotnet run --project examples/Reactifact.DevOps -- web --url=http://127.0.0.1:5098
 ```
 
-- **DevOps web-чат.** `DevOpsServer.BuildWebApplication(...)` монтирует тот же
-  `devops-assistant` flow (route → k8s/gitlab/ansible specialist → AnyOf →
-  reply), `MapReactifactChat`, `/ui`, `/traces`, `/contracts/mermaid` и
-  `/health`; UI (`devops-web/index.html`) показывает домен, summary, evidence и
-  ссылку на traces. В отличие от Python-версии, это детерминированный
-  routing-демо без LLM-tools и clarify-HITL — они остаются в roadmap.
+- **DevOps web-чат.** `DevOpsServer.BuildWebApplication(...)` монтирует
+  `MapReactifactChat`, `/ui`, `/traces`, `/contracts/mermaid` и `/health`;
+  UI (`devops-web/index.html`) показывает домен, summary, evidence и ссылку на
+  traces. Без настроенного провайдера работает детерминированный
+  `devops-assistant` flow (route → specialist → AnyOf → reply). Скопируйте
+  Python `.env` в `examples/Reactifact.DevOps/.env` (или задайте
+  `Reactifact:AI` в `appsettings.json`) — и пример поднимет
+  `BuildAgentApplication`: модель выбирает `kubectl_get`/`gitlab_pipeline`/
+  `ansible_last_failure`, а destructive `kubectl_restart` идёт через
+  approval-вопрос (`yes`/`no` в чате).
 
 - **Домен.** `Question → lookup-order (@tool fetch_order через `LLMToolCatalog`) +
   retrieve-policy → Join(order, policy) → decide (детерминированная арифметика
@@ -1011,6 +1016,67 @@ dotnet run --project examples/Reactifact.DevOps -- web --url=http://127.0.0.1:50
   опциональный LLM (перефразирование и откат при потере фактов), парсер
   ответа и end-to-end веб-чат (`/`, `/chat`, `/chat/history`, `/traces`,
   `/ui`, `/health`).
+
+### Конфигурация AI: `LLMSpec`, `EmbeddingSpec`, `.env` и `appsettings.json`
+
+```csharp
+// 1. Явная декларативная спека (как Python LLMSpec)
+var spec = new LLMSpec
+{
+    Provider = "openrouter",
+    Model = "deepseek/deepseek-v4-flash",
+    ApiKeyEnv = "OPENROUTER_API_KEY",
+    MaxTokens = 2048,
+    RetryAttempts = 3,
+    RetryBackoff = TimeSpan.FromSeconds(0.5),
+    ExtraBody = new Dictionary<string, object?> { ["reasoning"] = new Dictionary<string, object?> { ["enabled"] = false } },
+};
+var llm = spec.Build(onError: e => Console.WriteLine($"LLM unavailable: {e.Reason}")); // null → fallback
+var required = spec.BuildRequired(); // ProviderConfigException(Reason=...)
+var description = spec.Describe();   // без секретов: provider/model/baseUrl/configured/hasApiKey...
+
+// 2. Из prefixed env (REACTIFACT_LLM_*) или из удобных OPENROUTER_*/OPENAI_*/AI_*
+var fromPrefixed = LLMSpec.FromEnvironment();
+var auto = LLMSpec.DetectEnvironment(); // OPENROUTER_* → OPENAI_* → AI_*
+
+// 3. .env рядом с примером/проектом (не перезаписывает реальные env)
+DotEnv.Load();
+// 4. appsettings.json: секция "Reactifact:AI" в примерах маппится в LLMSpec.FromMapping(...)
+
+// Эмбеддинги — тот же паттерн:
+var embedder = new EmbeddingSpec { Provider = "openai", Model = "text-embedding-3-small", ApiKeyEnv = "OPENAI_API_KEY" }
+    .Build();
+var vectors = await embedder!.EmbedAsync(new EmbeddingRequest { Inputs = ["hello", "world"] });
+```
+
+- **`LLMSpec` / `EmbeddingSpec`** повторяют Python-удобство: одно значение →
+  провайдер или `null` с причиной (`missing_key`, `missing_base_url`,
+  `unknown_provider`, `build_error`), `BuildRequired` с
+  `ProviderConfigException`, `Describe()` без ключей, `FromMapping` с алиасами
+  (`model_name`, `api_token`, `timeout_seconds`), `FromEnvironment` с префиксом
+  (`REACTIFACT_LLM_`/`REACTIFACT_EMBEDDING_`), `DetectEnvironment`.
+  Поддержаны провайдеры `openai`, `openrouter`, `deepseek`, `groq`, `mistral`,
+  `together`, `fireworks`, `cerebras`, `qwen`, `nvidia`, `perplexity`, `xai`,
+  `zai`, `github-models`, `anthropic`, `gemini`, `ollama` и совместимые
+  алиасы (`compatible`/`custom`/`local`/`vllm`/`lmstudio`).
+- **Resilience:** `timeout`, `retry_attempts`, `retry_backoff` (экспоненциальный
+  backoff для retryable `429/5xx`/сетевых ошибок) и `min_interval` (pacing)
+  реально применяются через `ResilientLLMProvider`; `ExtraBody`,
+  `ExtraHeaders`, `AuthHeader/AuthScheme/RawKey`, `AllowAnonymous`,
+  `Temperature`/`MaxTokens` тоже подключены.
+- **`DotEnv`:** без NuGet, поддерживает комментарии/кавычки/`export`, ищет
+  `.env` вверх от cwd и каталога приложения, по умолчанию не перезаписывает
+  существующие env. `.env.example` лежит в `examples/Reactifact.Support` и
+  `examples/Reactifact.DevOps`.
+- **`appsettings.json`:** `Reactifact.Support`/`Reactifact.DevOps` читают
+  секцию `Reactifact:AI` (см. `appsettings.example.json`) и строят `LLMSpec`;
+  приоритет: env/`.env` → `appsettings.json` → дефолты провайдера.
+- **DevOps-агент:** если OpenRouter/OpenAI/`Reactifact:AI` настроены,
+  `examples/Reactifact.DevOps` запускает `DevOpsFlow.BuildAgentApplication`:
+  `AddToolAgent` с инструментами k8s/GitLab/Ansible, `kubectl_restart`
+  (destructive) останавливает Flow через `PendingQuestion`, а `yes`/`no` в
+  веб-чате возобновляют цикл. Без ключей остаётся прежний детерминированный
+  routing-fallback.
 
 ## Соответствие Python-версии
 
@@ -1089,14 +1155,15 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     207 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     221 тест: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
                             ToolLoop/HITL/AddToolAgent+чат, свои tools/catalog/
                             tracing, OpenAI/Anthropic/Gemini/Ollama (mock HTTP),
-                            support/devops-примеры + веб-чаты, outbox retry/typed
-                            payload, сценарии/golden,
+                            support/devops-примеры + веб-чаты, LLMSpec/
+                            EmbeddingSpec/DotEnv/resilience, DevOps LLM-agent+HITL,
+                            outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
@@ -1111,18 +1178,19 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 1. **Остальные примеры и адаптеры**: перенести оставшиеся Python-примеры
    (`repair`, `knowledge`, `knowledge_formats`, `forklab`, `workspaces`,
    `crew`, `code_review`, `fintech_audit`, `medic_lab`, `outbox`, `sandbox`,
-   `masking`, `tour`, `repo_agent`, `starter_app`), расширить `devops`
-   web-чат до LLM-tools/clarify-HITL как в Python, добавить MCP-сервер/клиент,
-   OpenAPI-описание и общий `/api/chat/stream` SSE-контракт для веб-чатов.
+   `masking`, `tour`, `repo_agent`, `starter_app`), добавить clarify-HITL в
+   DevOps-агента, MCP-сервер/клиент, OpenAPI-описание и общий
+   `/api/chat/stream` SSE-контракт для веб-чатов.
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
 3. **AI-слой и адаптеры**: MCP-сервер/клиент и перенос MCP-утилит,
-   ретраи/таймауты и structured-output на уровне провайдеров, стриминговые
-   helper'ы для `ToolLoop`/`AddToolAgent`, веб-чаты примеров
-   (`repair`/`devops`/`knowledge`), OpenAPI-описание для HTTP-адаптера.
-   Собственный AI-слой, рецепт HITL tool-агента и четыре провайдера
-   (OpenAI-compatible, Anthropic, Gemini, Ollama) уже сделаны; legacy-мост
-   вынесен в `Reactifact.AI.Microsoft`.
+   structured-output/JSON-schema ответы, стриминговые helper'ы для
+   `ToolLoop`/`AddToolAgent`, векторный поиск/retrieval поверх `IEmbedder`,
+   остальные веб-чаты примеров (`repair`/`knowledge`), OpenAPI-описание для
+   HTTP-адаптера. Собственный AI-слой, рецепт HITL tool-агента, четыре
+   провайдера (OpenAI-compatible, Anthropic, Gemini, Ollama), `LLMSpec`/
+   `EmbeddingSpec`, `.env`/appsettings-конфигурация и DevOps LLM-агент уже
+   сделаны; legacy-мост вынесен в `Reactifact.AI.Microsoft`.
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
@@ -1155,9 +1223,12 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   `AssemblyLoadContext.Default`); интерактивного REPL/чата и MCP пока нет.
 - Свои провайдеры (`OpenAICompatibleLLMProvider`/`AnthropicLLMProvider`/
   `GeminiLLMProvider`/`OllamaLLMProvider`) проверены на mock HTTP; live-тесты
-  требуют ключей/серверов. У них нет собственных retry/timeout/structured
-  output, а схемы инструментов `LLMTools.FromObject` покрывают базовые типы,
-  коллекции и вложенные объекты (без `oneOf`/`anyOf` и JSON Schema drafts).
+  требуют ключей/серверов. `LLMSpec`/`EmbeddingSpec` дают retry/timeout/pacing
+  и structured JSON fields, но proxy-настройки (`*_PROXY`) пока не подключены,
+  structured output как отдельный контракт не выделен, а `EmbeddingSpec`
+  работает только через OpenAI-совместимый `/embeddings` (без локальной
+  retrieval-инфраструктуры). Схемы `LLMTools.FromObject` покрывают базовые
+  типы, коллекции и вложенные объекты (без `oneOf`/`anyOf` и JSON Schema drafts).
   Legacy `OpenAICompatibleChatClient` в `Reactifact.AI.Microsoft` по-прежнему
   только текст. `MapReactifactChat` не ведёт отдельную историю сообщений
   (только артефакты сессии) и не поддерживает несколько одновременных

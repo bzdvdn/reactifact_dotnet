@@ -623,6 +623,47 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `knowledge_formats`, `forklab`, `workspaces`, ...), расширение devops до
   LLM-tools/clarify-HITL и общий SSE-контракт чата остаются в дорожной карте.
 
+## Уточнения v0.25: LLMSpec, EmbeddingSpec, DotEnv и агентный DevOps
+
+- **`LLMSpec` / `EmbeddingSpec`.** Декларативные спецификации в стиле Python
+  `LLMSpec`/`EmbeddingSpec`: `FromMapping` (алиасы `model_name`/`api_token`/
+  `timeout_seconds`), `FromEnvironment` с префиксами
+  `REACTIFACT_LLM_`/`REACTIFACT_EMBEDDING_`, `DetectEnvironment` для
+  `OPENROUTER_*` → `OPENAI_*` → `AI_*`, `Build`/`BuildRequired`/`Describe`,
+  `ProviderConfigException` и `ProviderErrorReasons`
+  (`missing_key`/`missing_base_url`/`unknown_provider`/`build_error`).
+  Таблица профилей задаёт default base URL/model/env-переменные для
+  OpenRouter, OpenAI, DeepSeek, Groq, Mistral, Together, Fireworks, Cerebras,
+  Qwen, NVIDIA, Perplexity, xAI, Z.ai, GitHub Models, Anthropic, Gemini,
+  Ollama; алиасы `compatible/custom/local/vllm/lmstudio` требуют только
+  `base_url` (+ ключ или `AllowAnonymous`).
+- **Resilience и HTTP-опции.** `ResilientLLMProvider`/`ResilientEmbedder`
+  применяют timeout, retry с экспоненциальным backoff для retryable
+  `429/5xx`/сетевых ошибок и pacing `min_interval`. `LLMHttpOptions`
+  прокидывает `ExtraHeaders`, `ExtraBody`, `AuthHeader/AuthScheme/RawKey`;
+  OpenRouter профиль по умолчанию добавляет `reasoning.enabled=false`.
+  `AnthropicLLMProvider`/`GeminiLLMProvider` нормализуют `/v1`/`/v1beta`.
+- **`.env` и appsettings.** `DotEnv.Load` — встроенный парсер без NuGet,
+  не перезаписывает существующие env, ищет файл вверх от cwd и каталога
+  приложения. `SupportServer`/`DevOpsServer` вызывают `DotEnv.Load()`,
+  читают секцию `Reactifact:AI` из `appsettings.json` (пример
+  `appsettings.example.json`) и выбирают приоритет env/`.env` → config →
+  дефолты. `.env` остаётся вне git.
+- **Эмбеддинги.** Добавлены `IEmbedder`, `EmbeddingRequest/Response/Usage`,
+  `OpenAICompatibleEmbedder` (`POST /embeddings`, сортировка по `index`,
+  usage) и `EmbeddingSpec`; поверх — `ResilientEmbedder`.
+- **DevOps LLM-агент.** При наличии провайдера `DevOpsFlow.BuildAgentApplication`
+  собирает `AddToolAgent` с `LLMTools.FromObject` для `K8sTools`/`GitLabTools`/
+  `AnsibleTools`; `CancellationToken` больше не попадает в JSON-схему
+  инструментов. `kubectl_restart` (`Destructive` + `RequiresApproval`)
+  останавливает Flow через `PendingQuestion` с answer type `ToolApprovalAnswer`;
+  `DevOpsChat.PendingAnswer` парсит yes/no и продолжает цикл. Без провайдера
+  сохраняется детерминированный routing-fallback.
+- **Границы.** Proxy (`*_PROXY`), structured-output контракт, векторный
+  retrieval, MCP и SSE-контракт `/api/chat/stream` пока не реализованы;
+  `appsettings.json` маппится в примерах (без отдельного пакета конфигурации
+  в AI-ядре).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
