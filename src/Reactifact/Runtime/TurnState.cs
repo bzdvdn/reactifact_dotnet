@@ -16,6 +16,8 @@ internal sealed class TurnState
     public IProgress<ProgressEvent>? Progress { get; init; }
     public required RuntimeResources Resources { get; init; }
     public IOutboxDispatcher? Dispatcher { get; init; }
+    public OutboxRetryPolicy? OutboxRetry { get; init; }
+    public Action<Artifact<PendingAction>, Exception>? OnDispatchError { get; init; }
 
     public int Runs { get; set; }
     public int Iterations { get; set; }

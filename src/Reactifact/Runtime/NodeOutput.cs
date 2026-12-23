@@ -100,6 +100,7 @@ public abstract class NodeOutput
                 IdempotencyKey = idempotencyKey,
                 Kind = kind ?? ArtifactTypes.PrefixOf(typeof(T)),
                 Payload = payload,
+                PayloadType = ArtifactTypes.IdOf(typeof(T)),
                 Status = ActionStatus.Pending,
                 Attempts = 0,
             },

@@ -91,6 +91,8 @@ public sealed class Application
             Resources = source.Resources,
             ResourcesFactory = source.ResourcesFactory,
             Dispatcher = dispatcher ?? source.Dispatcher,
+            OutboxRetry = source.OutboxRetry,
+            OnDispatchError = source.OnDispatchError,
         };
 
     /// <summary>

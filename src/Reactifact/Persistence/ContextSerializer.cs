@@ -232,7 +232,25 @@ public static class ContextSerializer
             throw new ContextSerializationException(
                 $"{where}: content hash mismatch (expected {expectedHash}, computed {computed})");
         }
-        return data;
+        return RestoreTypedPayload(data);
+    }
+
+    private static object RestoreTypedPayload(object data)
+    {
+        if (data is not PendingAction { Payload: JsonElement element, PayloadType: { Length: > 0 } typeId } action)
+        {
+            return data;
+        }
+        if (!ArtifactTypes.TryResolve(typeId, out var payloadType) || payloadType is null)
+        {
+            throw new ContextSerializationException(
+                $"pending action '{action.IdempotencyKey}' has unknown payload type '{typeId}'; " +
+                "register it with ArtifactTypes.Register<T>() before deserializing");
+        }
+        var payload = element.Deserialize(payloadType, JsonDefaults.Options)
+                      ?? throw new ContextSerializationException(
+                          $"pending action '{action.IdempotencyKey}' has a null payload");
+        return action with { Payload = payload };
     }
 
     private static void EnsureVersion(Dictionary<string, List<ArtifactVersion>> versions, IArtifact artifact)

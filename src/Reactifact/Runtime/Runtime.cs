@@ -58,6 +58,8 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
             Progress = progress ?? config.Progress,
             Resources = resources ?? config.Resources ?? new RuntimeResources(config.Services),
             Dispatcher = config.Dispatcher,
+            OutboxRetry = config.OutboxRetry,
+            OnDispatchError = config.OnDispatchError,
         };
         Report(state, new ProgressEvent
         {
@@ -965,27 +967,56 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
         {
             return;
         }
+        var retry = state.OutboxRetry ?? new OutboxRetryPolicy();
+        var maxAttempts = Math.Max(1, retry.MaxAttempts);
         var pending = context.PendingActions();
-        foreach (var action in pending)
+        foreach (var original in pending)
         {
-            try
+            var action = original;
+            for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                await dispatcher.DispatchAsync(action, state.Token).ConfigureAwait(false);
+                try
+                {
+                    await dispatcher.DispatchAsync(action, state.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (state.Token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    if (attempt < maxAttempts)
+                    {
+                        action = MarkAction(context, action, ActionStatus.Pending, ex.Message, incrementAttempt: true);
+                        var delay = retry.DelayBeforeRetry(attempt);
+                        if (delay > TimeSpan.Zero)
+                        {
+                            await Task.Delay(delay, state.Token).ConfigureAwait(false);
+                        }
+                        continue;
+                    }
+                    action = MarkAction(context, action, ActionStatus.Failed, ex.Message, incrementAttempt: true);
+                    var callback = state.OnDispatchError;
+                    if (callback is not null)
+                    {
+                        try
+                        {
+                            callback(action, ex);
+                        }
+                        catch (Exception)
+                        {
+                            // Observability is best-effort and must never break the run.
+                        }
+                    }
+                    throw;
+                }
+                MarkAction(context, action, ActionStatus.Dispatched, null, incrementAttempt: false);
+                break;
             }
-            catch (OperationCanceledException) when (state.Token.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                MarkAction(context, action, ActionStatus.Failed, ex.Message, incrementAttempt: true);
-                throw;
-            }
-            MarkAction(context, action, ActionStatus.Dispatched, null, incrementAttempt: false);
         }
     }
 
-    private static void MarkAction(
+    private static Artifact<PendingAction> MarkAction(
         Context context,
         Artifact<PendingAction> action,
         ActionStatus status,
@@ -1001,6 +1032,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
         var patch = new Patch { Author = "outbox" };
         patch.Operations.Add(new UpdateOperation(action.Id, updated, action.Version));
         context.ApplyPatch(patch);
+        return context.Require<PendingAction>(action.Id);
     }
 
     private static string ReturnId(ArtifactEvent? trigger, RuntimeResources resources, object data)

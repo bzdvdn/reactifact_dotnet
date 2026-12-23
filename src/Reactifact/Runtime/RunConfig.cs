@@ -39,4 +39,10 @@ public sealed class RunConfig
 
     /// <summary>Optional outbox dispatcher; without it committed actions stay pending.</summary>
     public IOutboxDispatcher? Dispatcher { get; init; }
+
+    /// <summary>Optional retry/backoff policy for failed outbox dispatch attempts (default single attempt).</summary>
+    public OutboxRetryPolicy? OutboxRetry { get; init; }
+
+    /// <summary>Optional best-effort callback invoked after an outbox action exhausts its attempts and is marked failed.</summary>
+    public Action<Artifact<PendingAction>, Exception>? OnDispatchError { get; init; }
 }
