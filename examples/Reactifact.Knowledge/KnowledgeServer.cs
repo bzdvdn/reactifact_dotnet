@@ -117,14 +117,17 @@ public static class KnowledgeServer
             HandleHistoryAsync(sessionId, context, chat));
         web.MapRouteDelete("/runs/{sessionId}", (string sessionId, HttpContext context) =>
             HandleDeleteAsync(sessionId, context, chat));
-        web.MapGet("/api/knowledge/status", () => HandleKnowledgeStatusAsync(backend));
-        web.MapGet("/api/knowledge/jobs", () => Results.Json(Array.Empty<object>(), JsonDefaults.Options));
-        web.MapGet("/api/knowledge/jobs/{id}", (string id) =>
-            Results.Json(new Dictionary<string, object?> { ["detail"] = "job ledger is not configured" },
-                JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound));
-        web.MapPost("/api/knowledge/jobs/{id}/cancel", (string id) =>
-            Results.Json(new Dictionary<string, object?> { ["detail"] = "job ledger is not configured" },
-                JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound));
+        foreach (var knowledgeApi in new[] { "/api/knowledge", "/knowledge/api/knowledge" })
+        {
+            web.MapGet($"{knowledgeApi}/status", () => HandleKnowledgeStatusAsync(backend));
+            web.MapGet($"{knowledgeApi}/jobs", () => Results.Json(Array.Empty<object>(), JsonDefaults.Options));
+            web.MapGet($"{knowledgeApi}/jobs/{{id}}", (string id) =>
+                Results.Json(new Dictionary<string, object?> { ["detail"] = "job ledger is not configured" },
+                    JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound));
+            web.MapPost($"{knowledgeApi}/jobs/{{id}}/cancel", (string id) =>
+                Results.Json(new Dictionary<string, object?> { ["detail"] = "job ledger is not configured" },
+                    JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound));
+        }
         web.MapGet("/knowledge", () => KnowledgePage("knowledge.html"));
         web.MapGet("/knowledge/{**rest}", () => KnowledgePage("knowledge.html"));
         web.MapGet("/", () => Results.Content(ReadWebAsset("index.html"), "text/html; charset=utf-8"));

@@ -143,7 +143,8 @@ public class KnowledgeWebTests
 
             Assert.Contains("Knowledge AI", await client.GetStringAsync("/"));
             Assert.Contains("Knowledge", await client.GetStringAsync("/knowledge/"));
-            using (var status = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/knowledge/status")))
+            Assert.Equal("[]", await client.GetStringAsync("/knowledge/api/knowledge/jobs"));
+            using (var status = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/knowledge/api/knowledge/status")))
             {
                 var root = status.RootElement;
                 Assert.Equal("SqliteIndex", root.GetProperty("index").GetProperty("type").GetString());
