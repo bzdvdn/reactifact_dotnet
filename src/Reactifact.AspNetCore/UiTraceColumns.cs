@@ -329,11 +329,7 @@ internal static class UiTraceColumns
         }
         if (element.ValueKind == JsonValueKind.Array)
         {
-            if (element.GetArrayLength() == 0)
-            {
-                return null;
-            }
-            return Display(element[0]);
+            return element.GetArrayLength() == 0 ? null : element.GetRawText();
         }
         return element.ValueKind switch
         {

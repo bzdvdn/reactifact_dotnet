@@ -183,6 +183,13 @@ public class KnowledgeWebTests
                     .Select(item => item.GetProperty("label").GetString() ?? "").ToArray();
                 Assert.Equal(new[] { "Question", "Answer", "Sources" }, labels);
             }
+            using (var traces = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/ui/traces")))
+            {
+                var fields = traces.RootElement.GetProperty("items")[0].GetProperty("fields");
+                Assert.Equal("how much does gpu cost in total?", fields.GetProperty("Question").GetString());
+                Assert.Contains("costs:gpu_usage.csv", fields.GetProperty("Sources").GetString());
+                Assert.Contains("3580", fields.GetProperty("Answer").GetString());
+            }
             var tracesPage = await client.GetStringAsync("/traces");
             Assert.Contains("/traces/assets/app.css", tracesPage);
             Assert.Contains("/api/ui/traces", tracesPage);
