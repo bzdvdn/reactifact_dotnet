@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Reactifact;
 using Reactifact.AI;
 using Reactifact.AspNetCore;
+using Reactifact.Logging;
 
 namespace Reactifact.DevOps;
 
@@ -31,6 +33,7 @@ public static class DevOpsServer
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         AddLocalAppSettings(builder);
+        builder.Logging.AddReactifactLogging(builder.Configuration);
         if (url is not null)
         {
             builder.WebHost.UseUrls(url);
@@ -43,6 +46,7 @@ public static class DevOpsServer
                 Console.Error.WriteLine($"LLM unavailable ({error.Reason}); using deterministic routing."));
         }
         var web = builder.Build();
+        var loggerFactory = web.Services.GetRequiredService<ILoggerFactory>();
         var trace = traceStore ?? new InMemoryTraceStore();
         var sessions = store ?? (dataDir is null
             ? new InMemorySessionStore()
@@ -55,7 +59,8 @@ public static class DevOpsServer
         var resourcesByUser = new ConcurrentDictionary<string, RuntimeResources>(StringComparer.Ordinal);
 
         RuntimeResources ResourcesFor(string user) => resourcesByUser.GetOrAdd(user, _ =>
-            DevOpsResources.Build(provider, user, memoryBackend: sharedBackend, onViolation: onViolation));
+            DevOpsResources.Build(provider, user, memoryBackend: sharedBackend, onViolation: onViolation,
+                loggerFactory: loggerFactory));
         Application AppFor(string user) => apps.GetOrAdd(user, _ =>
         {
             var resources = ResourcesFor(user);

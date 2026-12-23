@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Reactifact;
 using Reactifact.AI;
 using Reactifact.AspNetCore;
+using Reactifact.Logging;
 
 namespace Reactifact.Support;
 
@@ -23,6 +25,7 @@ public static class SupportServer
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         AddLocalAppSettings(builder);
+        builder.Logging.AddReactifactLogging(builder.Configuration);
         if (url is not null)
         {
             builder.WebHost.UseUrls(url);
@@ -37,8 +40,10 @@ public static class SupportServer
                 Console.Error.WriteLine($"LLM unavailable ({error.Reason}); using deterministic prose."));
         }
         var web = builder.Build();
+        var loggerFactory = web.Services.GetRequiredService<ILoggerFactory>();
         var trace = traceStore ?? new InMemoryTraceStore();
-        var app = SupportFlow.BuildApplication(dataDir, provider, traces: true, traceStore: trace);
+        var app = SupportFlow.BuildApplication(dataDir, provider, traces: true, traceStore: trace,
+            loggerFactory: loggerFactory);
         var sessions = store ?? new InMemorySessionStore();
         web.MapReactifact(app, options =>
         {

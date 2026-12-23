@@ -7,7 +7,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>reactifact</ToolCommandName>
     <PackageId>Reactifact.Cli</PackageId>
-    <Version>0.43.0</Version>
+    <Version>0.44.0</Version>
     <Description>Command-line adapter for Reactifact: run flows from an assembly, print contracts and inspect SQLite traces.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
     <ProjectReference Include="..\Reactifact.Sqlite\Reactifact.Sqlite.csproj" />
+    <ProjectReference Include="..\Reactifact.Logging\Reactifact.Logging.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,7 @@
 using Reactifact;
 using Reactifact.AI;
 using Reactifact.DevOps;
+using Reactifact.Logging;
 
 DotEnv.Load();
 
@@ -16,6 +17,8 @@ if (HasArg(args, "web", "--web"))
     await web.RunAsync();
     return;
 }
+
+using var logging = ReactifactLogging.ConfigureFromEnvironment();
 
 if (HasArg(args, "safety", "--safety"))
 {

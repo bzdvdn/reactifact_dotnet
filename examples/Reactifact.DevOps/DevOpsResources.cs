@@ -14,7 +14,8 @@ public static class DevOpsResources
         IK8sClient? k8s = null,
         IGitLabClient? gitlab = null,
         IAnsibleClient? ansible = null,
-        IKeyValueStore? memoryBackend = null)
+        IKeyValueStore? memoryBackend = null,
+        Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null)
     {
         IKeyValueStore backend;
         if (memoryBackend is not null)
@@ -33,6 +34,7 @@ public static class DevOpsResources
             Guardrails = DevOpsGuardrails.Policy(onViolation),
             Principal = DevOpsPolicy.PrincipalFor(user),
             Authorizer = DevOpsPolicy.Policy,
+            LoggerFactory = loggerFactory,
         };
         resources.Register(memory);
         if (provider is not null)

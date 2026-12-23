@@ -9,10 +9,13 @@ public static class SupportFlow
 {
     public static string DefaultDataDir => Path.Combine(AppContext.BaseDirectory, "data");
 
-    public static RuntimeResources BuildResources(string? dataDir = null, ILLMProvider? provider = null)
+    public static RuntimeResources BuildResources(
+        string? dataDir = null,
+        ILLMProvider? provider = null,
+        Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null)
     {
         var data = dataDir ?? DefaultDataDir;
-        var resources = new RuntimeResources();
+        var resources = new RuntimeResources { LoggerFactory = loggerFactory };
         resources.Register(new OrderRepository(Path.Combine(data, "orders.json")));
         resources.Register(new PolicyBook(data));
         if (provider is not null)
@@ -29,10 +32,11 @@ public static class SupportFlow
         string? dataDir = null,
         ILLMProvider? provider = null,
         bool traces = true,
-        ITraceStore? traceStore = null) =>
+        ITraceStore? traceStore = null,
+        Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null) =>
         BuildFlow().BuildApplication(new RunConfig
         {
-            Resources = BuildResources(dataDir, provider),
+            Resources = BuildResources(dataDir, provider, loggerFactory),
             Traces = traces || traceStore is not null,
             TraceStore = traceStore,
             Budget = new Budget { MaxRuns = 50 },
