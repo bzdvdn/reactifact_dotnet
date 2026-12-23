@@ -26,7 +26,7 @@ public static class DevOpsFlow
             "investigate_k8s",
             async ctx => await DevOpsDomain.InvestigateK8sAsync(
                 ctx.Value<RoutedProblem>("problem"),
-                ctx.GetService<IK8sClient>(),
+                ctx.Resources.Require<IK8sClient>(),
                 ctx.CancellationToken),
             Inputs.Of(("problem", routed.Created.Where(problem => problem.Domain == "k8s"))));
 
@@ -34,7 +34,7 @@ public static class DevOpsFlow
             "investigate_gitlab",
             async ctx => await DevOpsDomain.InvestigateGitLabAsync(
                 ctx.Value<RoutedProblem>("problem"),
-                ctx.GetService<IGitLabClient>(),
+                ctx.Resources.Require<IGitLabClient>(),
                 ctx.CancellationToken),
             Inputs.Of(("problem", routed.Created.Where(problem => problem.Domain == "gitlab"))));
 
@@ -42,7 +42,7 @@ public static class DevOpsFlow
             "investigate_ansible",
             async ctx => await DevOpsDomain.InvestigateAnsibleAsync(
                 ctx.Value<RoutedProblem>("problem"),
-                ctx.GetService<IAnsibleClient>(),
+                ctx.Resources.Require<IAnsibleClient>(),
                 ctx.CancellationToken),
             Inputs.Of(("problem", routed.Created.Where(problem => problem.Domain == "ansible"))));
 

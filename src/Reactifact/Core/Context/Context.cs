@@ -26,16 +26,30 @@ public sealed class Context : IReadOnlyContext
     private int _version;
 
     /// <summary>Creates an empty context using the system clock.</summary>
-    public Context() : this(TimeProvider.System)
+    public Context() : this(TimeProvider.System, null)
     {
     }
 
     /// <summary>Creates an empty context using the supplied time provider.</summary>
-    public Context(TimeProvider timeProvider)
+    public Context(TimeProvider timeProvider) : this(timeProvider, null)
+    {
+    }
+
+    /// <summary>Creates an empty context bound to runtime resources (for example an id factory).</summary>
+    public Context(RuntimeResources resources) : this(TimeProvider.System, resources)
+    {
+    }
+
+    /// <summary>Creates an empty context with a time provider and optional runtime resources.</summary>
+    public Context(TimeProvider timeProvider, RuntimeResources? resources)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
         _time = timeProvider;
+        Resources = resources;
     }
+
+    /// <summary>Optional runtime resources bound to this context (used for auto-id generation).</summary>
+    public RuntimeResources? Resources { get; }
 
     /// <inheritdoc />
     public int Version => _version;
@@ -152,7 +166,9 @@ public sealed class Context : IReadOnlyContext
     private IArtifact CreateCore(Type type, object data, string? id)
     {
         ArgumentNullException.ThrowIfNull(data);
-        id ??= AutoIds.For(data);
+        id ??= Resources?.IdFactory is { } idFactory
+            ? idFactory(ArtifactTypes.PrefixOf(type))
+            : AutoIds.For(data);
         if (_artifacts.TryGetValue(id, out var existing))
         {
             if (existing.DataType == type)
@@ -726,9 +742,10 @@ public sealed class Context : IReadOnlyContext
         IReadOnlyDictionary<string, IArtifact> deletedSnapshots,
         IReadOnlyList<Relation> relations,
         IReadOnlyList<ArtifactEvent> events,
-        IReadOnlyList<Commit> commits)
+        IReadOnlyList<Commit> commits,
+        RuntimeResources? resources = null)
     {
-        var context = new Context(timeProvider)
+        var context = new Context(timeProvider, resources)
         {
             _order = artifacts.Select(a => a.Id).ToList(),
             _versions = versions.ToDictionary(
@@ -929,7 +946,7 @@ public sealed class Context : IReadOnlyContext
     /// <summary>Creates an isolated copy for parallel explorations; artifacts are immutable.</summary>
     public Context Clone()
     {
-        var copy = new Context(_time)
+        var copy = new Context(_time, Resources)
         {
             _artifacts = new Dictionary<string, IArtifact>(_artifacts, StringComparer.Ordinal),
             _order = [.. _order],

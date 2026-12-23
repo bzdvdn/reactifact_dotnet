@@ -26,7 +26,7 @@ internal sealed class NodeExecution
 /// The reactive runtime: generations drain events, match nodes, execute them
 /// against one snapshot, then commit their patches in deterministic work order.
 /// </summary>
-internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceProvider? services = null)
+internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeResources? resources = null)
 {
     public async Task<RunStats> RunAsync(Context context, Budget? budget = null, int? maxIterations = null,
         CancellationToken cancellationToken = default, IProgress<ProgressEvent>? progress = null)
@@ -56,7 +56,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
             MaxConcurrency = Math.Max(1, config.MaxConcurrency),
             Trace = collector,
             Progress = progress ?? config.Progress,
-            Services = services ?? config.Services,
+            Resources = context.Resources ?? resources ?? config.Resources ?? new RuntimeResources(config.Services),
             Dispatcher = config.Dispatcher,
         };
         Report(state, new ProgressEvent
@@ -444,7 +444,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
         {
             if (executions[i].Succeeded)
             {
-                patches[i] = BuildPatch(executions[i], context);
+                patches[i] = BuildPatch(executions[i], context, state.Resources);
             }
         }
         var writes = new IReadOnlyList<string>?[executions.Count];
@@ -770,9 +770,9 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
             Stage = node.Stage?.Name,
             Timestamp = DateTimeOffset.UtcNow,
         });
-        var effects = new Effects(state.Context, data => ReturnId(item.Trigger, data));
+        var effects = new Effects(state.Context, data => ReturnId(item.Trigger, state.Resources, data));
         var nodeContext = new NodeContext(
-            state.Context, node, item.Trigger, item.Inputs, effects, token, state.Services);
+            state.Context, node, item.Trigger, item.Inputs, effects, token, state.Resources);
         try
         {
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
@@ -818,7 +818,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
 
     // ------------------------------------------------------------- patches
 
-    private static Patch BuildPatch(NodeExecution execution, Context snapshot)
+    private static Patch BuildPatch(NodeExecution execution, Context snapshot, RuntimeResources resources)
     {
         var node = execution.Item.Node;
         var output = execution.Output!;
@@ -859,7 +859,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
                 {
                     var data = output.Payload!;
                     ValidateType(node, data.GetType());
-                    var id = output.ExplicitId ?? ReturnId(execution.Item.Trigger, data);
+                    var id = output.ExplicitId ?? ReturnId(execution.Item.Trigger, resources, data);
                     patch.Operations.Add(new CreateOperation(id, data));
                     produced.Add(id);
                     createdByOutput.Add(id);
@@ -879,7 +879,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
             case NodeOutputKind.Human:
                 {
                     var question = output.Question!;
-                    var id = output.ExplicitId ?? ReturnId(execution.Item.Trigger, question);
+                    var id = output.ExplicitId ?? ReturnId(execution.Item.Trigger, resources, question);
                     patch.Operations.Add(new CreateOperation(id, question));
                     produced.Add(id);
                     createdByOutput.Add(id);
@@ -1002,14 +1002,14 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, IServiceP
         context.ApplyPatch(patch);
     }
 
-    private static string ReturnId(ArtifactEvent? trigger, object data)
+    private static string ReturnId(ArtifactEvent? trigger, RuntimeResources resources, object data)
     {
         if (trigger is not null)
         {
             var prefix = ArtifactTypes.PrefixOf(data.GetType());
             return $"{prefix}:{trigger.ArtifactId}:{Hashing.ShortHash(data)}";
         }
-        return AutoIds.For(data);
+        return resources.IdFactory?.Invoke(ArtifactTypes.PrefixOf(data.GetType())) ?? AutoIds.For(data);
     }
 
     // --------------------------------------------------------------- HITL

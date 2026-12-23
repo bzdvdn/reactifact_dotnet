@@ -1,0 +1,256 @@
+namespace Reactifact;
+
+/// <summary>
+/// Typed collaborator registry for a run: named resources by type or
+/// <see cref="ResourceKey{T}"/>, string-keyed extras, an optional fallback
+/// <see cref="IServiceProvider"/>, an injectable id factory and ownership of
+/// disposable resources (closed LIFO).
+/// </summary>
+/// <remarks>
+/// Resolution order for <see cref="Resolve{T}"/>/<see cref="GetService"/>:
+/// typed registrations (including application/scenario overrides), then the
+/// fallback <see cref="IServiceProvider"/>. Custom resources can still be
+/// registered as typed resources without touching the service provider.
+/// </remarks>
+public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisposable
+{
+    private readonly Dictionary<object, object> _typed = new();
+    private readonly List<object> _owned = [];
+    private readonly Dictionary<string, object?> _extras = new(StringComparer.Ordinal);
+    private bool _disposed;
+
+    /// <summary>Creates an empty registry with an optional fallback service provider and id factory.</summary>
+    public RuntimeResources(IServiceProvider? services = null, Func<string, string>? idFactory = null)
+    {
+        Services = services;
+        IdFactory = idFactory;
+    }
+
+    /// <summary>Optional fallback service provider consulted after typed registrations.</summary>
+    public IServiceProvider? Services { get; private set; }
+
+    /// <summary>
+    /// Optional factory for artifact ids created without an explicit id
+    /// (receives the artifact type prefix). When null, content-addressed
+    /// <see cref="AutoIds"/> is used.
+    /// </summary>
+    public Func<string, string>? IdFactory { get; }
+
+    /// <summary>Creates a deterministic counter-based id factory scoped to this instance.</summary>
+    /// <param name="prefix">Id prefix, default <c>id</c>.</param>
+    public static Func<string, string> CounterIdFactory(string prefix = "id")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
+        var counter = 0;
+        return name => $"{prefix}:{name}:{Interlocked.Increment(ref counter)}";
+    }
+
+    /// <summary>Registers a resource under its CLR type (overwriting a previous registration).</summary>
+    /// <param name="instance">Resource instance.</param>
+    /// <param name="owned">When true, <see cref="DisposeAsync"/> closes the instance.</param>
+    public T Register<T>(T instance, bool owned = false) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        _typed[typeof(T)] = instance;
+        if (owned)
+        {
+            _owned.Add(instance);
+        }
+        return instance;
+    }
+
+    /// <summary>Registers a resource under a typed <see cref="ResourceKey{T}"/>.</summary>
+    /// <param name="key">Typed resource key.</param>
+    /// <param name="instance">Resource instance.</param>
+    /// <param name="owned">When true, <see cref="DisposeAsync"/> closes the instance.</param>
+    public T Register<T>(ResourceKey<T> key, T instance, bool owned = false) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(instance);
+        _typed[key] = instance;
+        if (owned)
+        {
+            _owned.Add(instance);
+        }
+        return instance;
+    }
+
+    /// <summary>Resolves a typed resource or fallback service, or returns null when absent.</summary>
+    public T? TryGet<T>() where T : class => Resolve<T>();
+
+    /// <summary>Resolves a typed resource or fallback service, or returns null when absent.</summary>
+    public T? Resolve<T>() where T : class => (T?)GetService(typeof(T));
+
+    /// <summary>Resolves a typed resource or fallback service, or returns null when absent.</summary>
+    public T? Get<T>() where T : class => Resolve<T>();
+
+    /// <summary>Resolves a required typed resource or fallback service.</summary>
+    /// <exception cref="MissingResourceException">The resource is not registered.</exception>
+    public T Require<T>() where T : class =>
+        Resolve<T>() ?? throw new MissingResourceException(typeof(T));
+
+    /// <summary>Returns the resource registered under a typed key, or null.</summary>
+    public T? Get<T>(ResourceKey<T> key) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return _typed.TryGetValue(key, out var value) ? (T)value : null;
+    }
+
+    /// <summary>Returns the resource registered under a typed key, or null.</summary>
+    public T? TryGet<T>(ResourceKey<T> key) where T : class => Get(key);
+
+    /// <summary>Returns the resource registered under a typed key or throws.</summary>
+    /// <exception cref="MissingResourceException">The keyed resource is not registered.</exception>
+    public T Require<T>(ResourceKey<T> key) where T : class =>
+        Get(key) ?? throw new MissingResourceException(key.ToString());
+
+    /// <summary>True when a typed registration or fallback service can be resolved for <typeparamref name="T"/>.</summary>
+    public bool Has<T>() where T : class => Resolve<T>() is not null;
+
+    /// <summary>True when a resource is registered under the typed key.</summary>
+    public bool Has<T>(ResourceKey<T> key) where T : class => Get(key) is not null;
+
+    /// <summary>Stores a string-keyed extra value.</summary>
+    public void Set(string name, object? value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        _extras[name] = value;
+    }
+
+    /// <summary>Reads a string-keyed extra value, or null when absent.</summary>
+    public object? Get(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return _extras.TryGetValue(name, out var value) ? value : null;
+    }
+
+    /// <summary>Registered keys (CLR types and <see cref="ResourceKey{T}"/> instances) in registration order.</summary>
+    public IReadOnlyList<object> Registered => _typed.Keys.ToArray();
+
+    /// <summary>Registered CLR type keys only (excluding <see cref="ResourceKey{T}"/> keys).</summary>
+    public IReadOnlyList<Type> RegisteredTypes => _typed.Keys.OfType<Type>().ToArray();
+
+    /// <summary>Values of every typed registration (read-only introspection).</summary>
+    public IReadOnlyList<object> Values() => _typed.Values.ToArray();
+
+    /// <summary>Returns a shallow copy with one typed override; the original registry is unchanged.</summary>
+    public RuntimeResources WithOverride<T>(T instance) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        return WithOverrides(new Dictionary<Type, object> { [typeof(T)] = instance });
+    }
+
+    /// <summary>Returns a shallow copy with typed overrides; owned resources are not transferred to the copy.</summary>
+    public RuntimeResources WithOverrides(IReadOnlyDictionary<Type, object> overrides)
+    {
+        ArgumentNullException.ThrowIfNull(overrides);
+        var copy = Clone();
+        foreach (var pair in overrides)
+        {
+            copy._typed[pair.Key] = pair.Value;
+        }
+        return copy;
+    }
+
+    /// <summary>Returns a shallow copy whose fallback service provider is replaced; original is unchanged.</summary>
+    public RuntimeResources WithServices(IServiceProvider? services)
+    {
+        var copy = Clone();
+        copy.Services = services;
+        return copy;
+    }
+
+    /// <inheritdoc />
+    public object? GetService(Type serviceType)
+    {
+        ArgumentNullException.ThrowIfNull(serviceType);
+        if (serviceType == typeof(RuntimeResources) || serviceType == typeof(IServiceProvider))
+        {
+            return this;
+        }
+        if (_typed.TryGetValue(serviceType, out var typed))
+        {
+            return typed;
+        }
+        return Services?.GetService(serviceType);
+    }
+
+    /// <summary>Builds resources in a scope and disposes them when the scope leaves.</summary>
+    public static ResourceScope OpenScope(Func<RuntimeResources> factory) => ResourceScope.Create(factory);
+
+    /// <summary>Builds resources asynchronously in a scope and disposes them when the scope leaves.</summary>
+    public static Task<ResourceScope> OpenScopeAsync(Func<Task<RuntimeResources>> factory) =>
+        ResourceScope.CreateAsync(factory);
+
+    /// <summary>Closes owned resources in reverse registration order (async closers first, then sync).</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        await CloseAllAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Synchronously closes owned resources in reverse registration order.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        CloseAllAsync().GetAwaiter().GetResult();
+    }
+
+    private async Task CloseAllAsync()
+    {
+        var owned = _owned.ToArray();
+        _owned.Clear();
+        var errors = new List<Exception>();
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        for (var index = owned.Length - 1; index >= 0; index--)
+        {
+            var resource = owned[index];
+            if (!seen.Add(resource))
+            {
+                continue;
+            }
+            try
+            {
+                switch (resource)
+                {
+                    case IAsyncDisposable asyncDisposable:
+                        await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                        break;
+                    case IDisposable disposable:
+                        disposable.Dispose();
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                errors.Add(ex);
+            }
+        }
+        if (errors.Count > 0)
+        {
+            throw new AggregateException("failed to close runtime resources", errors);
+        }
+    }
+
+    private RuntimeResources Clone()
+    {
+        var copy = new RuntimeResources(Services, IdFactory);
+        foreach (var pair in _typed)
+        {
+            copy._typed[pair.Key] = pair.Value;
+        }
+        foreach (var pair in _extras)
+        {
+            copy._extras[pair.Key] = pair.Value;
+        }
+        return copy;
+    }
+}

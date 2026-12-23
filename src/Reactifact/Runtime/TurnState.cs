@@ -14,7 +14,7 @@ internal sealed class TurnState
     public required int MaxConcurrency { get; init; }
     public TraceCollector? Trace { get; init; }
     public IProgress<ProgressEvent>? Progress { get; init; }
-    public IServiceProvider? Services { get; init; }
+    public required RuntimeResources Resources { get; init; }
     public IOutboxDispatcher? Dispatcher { get; init; }
 
     public int Runs { get; set; }

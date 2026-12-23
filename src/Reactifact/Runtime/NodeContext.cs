@@ -10,7 +10,7 @@ public sealed class NodeContext
     private readonly ResolvedInputs _inputs;
     private readonly ArtifactEvent? _trigger;
     private readonly Dictionary<Port, string> _bindingNames;
-    private readonly IServiceProvider? _services;
+    private readonly RuntimeResources _resources;
 
     internal NodeContext(
         Context context,
@@ -19,7 +19,7 @@ public sealed class NodeContext
         ResolvedInputs inputs,
         Effects effects,
         CancellationToken cancellationToken,
-        IServiceProvider? services = null)
+        RuntimeResources? resources = null)
     {
         Context = context;
         _node = node;
@@ -27,7 +27,7 @@ public sealed class NodeContext
         _inputs = inputs;
         Effects = effects;
         CancellationToken = cancellationToken;
-        _services = services;
+        _resources = resources ?? new RuntimeResources();
         _bindingNames = new Dictionary<Port, string>(ReferenceEqualityComparer.Instance);
         foreach (var binding in node.Bindings)
         {
@@ -50,13 +50,15 @@ public sealed class NodeContext
     /// <summary>Cancellation token cancelled on timeout or on a sibling's fail-loud error.</summary>
     public CancellationToken CancellationToken { get; }
 
+    /// <summary>Typed resources registry and fallback services available to this node.</summary>
+    public RuntimeResources Resources => _resources;
+
     /// <summary>Resolves a registered collaborator service, or null when it is not registered.</summary>
-    public T? TryGetService<T>() where T : class => _services?.GetService(typeof(T)) as T;
+    public T? TryGetService<T>() where T : class => _resources.Resolve<T>();
 
     /// <summary>Resolves a required collaborator service from the application service provider.</summary>
     /// <exception cref="MissingResourceException">No service of <typeparamref name="T"/> is registered.</exception>
-    public T GetService<T>() where T : class =>
-        TryGetService<T>() ?? throw new MissingResourceException(typeof(T));
+    public T GetService<T>() where T : class => _resources.Require<T>();
 
     /// <summary>Returns a resolved input by binding name, or null when absent.</summary>
     /// <exception cref="InvalidOperationException">The input resolved to another payload type.</exception>
