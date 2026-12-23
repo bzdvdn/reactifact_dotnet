@@ -8,7 +8,15 @@ DotEnv.Load();
 
 if (args.Contains("web", StringComparer.OrdinalIgnoreCase))
 {
-    Console.WriteLine("knowledge-web is not ported yet; use demo/chat/eval or the Reactifact.Knowledge pipeline.");
+    var url = args.FirstOrDefault(argument => argument.StartsWith("--url=", StringComparison.Ordinal))?[6..]
+              ?? "http://127.0.0.1:5082";
+    var webDocs = args.FirstOrDefault(argument => argument.StartsWith("--docs=", StringComparison.Ordinal))?[7..];
+    var dataDir = args.FirstOrDefault(argument => argument.StartsWith("--data=", StringComparison.Ordinal))?[7..]
+                  ?? Environment.GetEnvironmentVariable("KNOWLEDGE_DATA");
+    await using var web = KnowledgeServer.BuildWebApplication(url, webDocs, dataDir);
+    Console.WriteLine($"Knowledge assistant web UI: {url}");
+    Console.WriteLine("Endpoints: POST /api/chat/stream, GET /api/runs/{sessionId}, /traces, /knowledge/, /contracts");
+    await web.RunAsync();
     return;
 }
 

@@ -104,3 +104,95 @@ public class KnowledgeExampleTests
         Assert.Contains("recall=1.000", text);
     }
 }
+
+public class KnowledgeWebTests
+{
+    private static string CopyCorpus()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-kweb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        Copy(KnowledgeBackend.DefaultDocsDir(), Path.Combine(directory, "docs"));
+        Copy(KnowledgeBackend.DefaultSkillsDir(), Path.Combine(directory, "skills"));
+        return directory;
+    }
+
+    private static void Copy(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
+    }
+
+    [Fact]
+    public async Task Web_Streams_Answers_Shows_Traces_And_Knowledge_Status()
+    {
+        var directory = CopyCorpus();
+        try
+        {
+            await using var web = KnowledgeServer.BuildWebApplication(
+                url: "http://127.0.0.1:0",
+                docs: Path.Combine(directory, "docs"),
+                dataDir: Path.Combine(directory, "data"),
+                detectEnvironment: false);
+            await web.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+            Assert.Contains("Knowledge AI", await client.GetStringAsync("/"));
+            Assert.Contains("Knowledge", await client.GetStringAsync("/knowledge/"));
+            using (var status = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/knowledge/status")))
+            {
+                var root = status.RootElement;
+                Assert.Equal("SqliteIndex", root.GetProperty("index").GetProperty("type").GetString());
+                Assert.True(root.GetProperty("index").GetProperty("count").GetInt32() > 0);
+                var source = Assert.Single(root.GetProperty("sources").EnumerateArray(),
+                    item => item.GetProperty("source_id").GetString() == "knowledge");
+                Assert.True(source.GetProperty("last_run").GetProperty("ok").GetBoolean());
+                Assert.True(source.GetProperty("last_run").GetProperty("chunks").GetInt32() > 0);
+            }
+            using (var streamRequest = new HttpRequestMessage(HttpMethod.Post, "/api/chat/stream")
+            {
+                Content = new StringContent(
+                    "{\"message\":\"how much does gpu cost in total?\",\"session_id\":\"web-1\"}",
+                    System.Text.Encoding.UTF8,
+                    "application/json"),
+            })
+            {
+                using var streamResponse = await client.SendAsync(streamRequest, HttpCompletionOption.ResponseHeadersRead);
+                Assert.Equal(System.Net.HttpStatusCode.OK, streamResponse.StatusCode);
+                var body = await streamResponse.Content.ReadAsStringAsync();
+                Assert.Contains("event: session", body);
+                Assert.Contains("event: message", body);
+                Assert.Contains("3580", body);
+                Assert.Contains("costs:gpu_usage.csv", body);
+            }
+            using (var history = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/runs/web-1")))
+            {
+                Assert.Contains(history.RootElement.GetProperty("messages").EnumerateArray(),
+                    message => message.GetProperty("role").GetString() == "user");
+                Assert.Contains(history.RootElement.GetProperty("messages").EnumerateArray(),
+                    message => message.GetProperty("role").GetString() == "assistant");
+            }
+            using (var columns = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/ui/columns")))
+            {
+                var labels = columns.RootElement.GetProperty("items").EnumerateArray()
+                    .Select(item => item.GetProperty("label").GetString() ?? "").ToArray();
+                Assert.Equal(new[] { "Question", "Answer", "Sources" }, labels);
+            }
+            var tracesPage = await client.GetStringAsync("/traces");
+            Assert.Contains("/traces/assets/app.css", tracesPage);
+            Assert.Contains("/api/ui/traces", tracesPage);
+            Assert.Contains("flowchart LR", await client.GetStringAsync("/contracts/mermaid"));
+            Assert.Contains("\"ok\":true", await client.GetStringAsync("/api/health"));
+            using var delete = await client.DeleteAsync("/api/runs/web-1");
+            Assert.Equal(System.Net.HttpStatusCode.OK, delete.StatusCode);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+}

@@ -18,5 +18,6 @@
     <Content Include="docs\**\*" Link="knowledge-docs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="skills\**\*" Link="knowledge-skills\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="index.html" Link="knowledge-web\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="knowledge.html" Link="knowledge-web\knowledge.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
