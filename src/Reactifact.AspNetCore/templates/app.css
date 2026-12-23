@@ -320,7 +320,7 @@ details.agent>summary:hover{background:var(--hover);}
 .agent-body{padding:6px 16px 16px;border-top:1px solid var(--border);background:var(--panel-alt);border-radius:0 0 var(--r-md) var(--r-md);}
 details.agent:not([open])>summary{border-radius:var(--r-md);}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;}
-.chip{display:inline-flex;align-items:center;gap:6px;background:var(--artifact-soft);color:var(--artifact);border-radius:12px;padding:2px 9px;font-family:var(--mono);font-size:11.5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--artifact-soft);color:var(--artifact);border-radius:12px;padding:2px 9px;font-family:var(--mono);font-size:11.5px;white-space:nowrap;flex-shrink:0;}
 .flow{display:inline-flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap;}
 .flow .c-side{display:inline-flex;align-items:center;gap:5px;min-width:0;}
 .flow .consume{font-family:var(--mono);font-size:11.5px;color:var(--artifact);background:var(--artifact-soft);border-radius:6px;padding:1px 7px;white-space:nowrap;}
@@ -333,7 +333,7 @@ details.agent:not([open])>summary{border-radius:var(--r-md);}
 .chip.produce .ops{background:rgba(21,128,61,.16);color:var(--ok);border-radius:7px;padding:0 6px;font-size:10px;font-variant-numeric:tabular-nums;}
 .chip.produce.noop .ops.zero{background:var(--border);color:var(--faint);}
 .chip.tool{background:var(--tool-soft);color:var(--tool);}
-.consume{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:11.5px;color:var(--artifact);background:var(--artifact-soft);border-radius:6px;padding:1px 7px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;}
+.consume{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:11.5px;color:var(--artifact);background:var(--artifact-soft);border-radius:6px;padding:1px 7px;white-space:nowrap;flex-shrink:0;}
 .consume.muted{color:var(--muted);background:transparent;border:1px dashed var(--border-strong);}
 .tl-track-wrap{min-width:0;}
 .chip.muted,.consume.muted{opacity:.55;}
