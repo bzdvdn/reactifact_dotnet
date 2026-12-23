@@ -19,6 +19,7 @@ public static class CliApp
           reactifact contracts --assembly <dll> --type <FullTypeName> [--member <name>]
                               [--mermaid | --describe]
           reactifact traces   --db <sqlite-path> [--latest | --id <trace-id>]
+          reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
           reactifact version
           reactifact help
 
@@ -40,6 +41,13 @@ public static class CliApp
     private static readonly HashSet<string> TraceFlags = new(StringComparer.Ordinal) { "--latest", "--help" };
 
     private static readonly HashSet<string> TraceValues = new(StringComparer.Ordinal) { "--db", "--id" };
+
+    private static readonly HashSet<string> ScenarioFlags = new(StringComparer.Ordinal) { "--help" };
+
+    private static readonly HashSet<string> ScenarioValues = new(StringComparer.Ordinal)
+    {
+        "--db", "--run-id", "--output",
+    };
 
     private static readonly JsonSerializerOptions PrettyJson = new(JsonDefaults.Options) { WriteIndented = true };
 
@@ -79,6 +87,8 @@ public static class CliApp
                 return await ContractsCommandAsync(args[1..], output, error).ConfigureAwait(false);
             case "traces":
                 return await TracesCommandAsync(args[1..], output, error).ConfigureAwait(false);
+            case "scenario":
+                return await ScenarioCommandAsync(args[1..], output, error).ConfigureAwait(false);
             default:
                 await error.WriteLineAsync($"unknown command '{args[0]}'").ConfigureAwait(false);
                 await error.WriteLineAsync(Usage).ConfigureAwait(false);
@@ -445,6 +455,70 @@ public static class CliApp
             return 0;
         }
         await output.WriteLineAsync(JsonSerializer.Serialize(store.List(), PrettyJson)).ConfigureAwait(false);
+        return 0;
+    }
+
+    private static async Task<int> ScenarioCommandAsync(string[] args, TextWriter output, TextWriter error)
+    {
+        CommandOptions options;
+        try
+        {
+            options = CommandOptions.Parse(args, ScenarioFlags, ScenarioValues);
+        }
+        catch (CliUsageException ex)
+        {
+            await error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            return 2;
+        }
+        if (options.Flag("--help"))
+        {
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
+            return 0;
+        }
+        var database = options.Value("--db");
+        if (string.IsNullOrWhiteSpace(database))
+        {
+            await error.WriteLineAsync("--db is required").ConfigureAwait(false);
+            return 2;
+        }
+        ITraceStore store;
+        try
+        {
+            store = new SqliteTraceStore(database);
+        }
+        catch (Exception ex)
+        {
+            await error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            return 2;
+        }
+        var runId = options.Value("--run-id");
+        var trace = string.IsNullOrWhiteSpace(runId) ? store.Latest() : store.Get(runId);
+        if (trace is null)
+        {
+            await error.WriteLineAsync(string.IsNullOrWhiteSpace(runId)
+                ? "no traces stored"
+                : $"trace not found: {runId}").ConfigureAwait(false);
+            return 1;
+        }
+        TraceScenario scenario;
+        try
+        {
+            scenario = TraceScenario.FromTrace(trace);
+        }
+        catch (ScenarioException ex)
+        {
+            await error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            return 1;
+        }
+        if (options.Value("--output") is { } outputPath)
+        {
+            scenario.Save(outputPath);
+            await output.WriteLineAsync(outputPath).ConfigureAwait(false);
+        }
+        else
+        {
+            await output.WriteLineAsync(scenario.ToJson()).ConfigureAwait(false);
+        }
         return 0;
     }
 

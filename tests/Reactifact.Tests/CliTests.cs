@@ -290,4 +290,45 @@ public class CliTests
         Assert.Equal(2, emptyCode);
         Assert.Contains("Usage:", emptyOutput);
     }
+
+    [Fact]
+    public async Task Scenario_Command_Exports_Trace_To_Scenario_File()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-cli-scenario", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var database = Path.Combine(directory, "traces.db");
+        var outputPath = Path.Combine(directory, "scenario.json");
+        try
+        {
+            var run = await DemoPipeline.RunAsync();
+            var trace = run.Trace!;
+            new SqliteTraceStore(database).Save(trace);
+
+            var (code, output, error) = await RunAsync(
+                "scenario", "--db", database, "--run-id", trace.Id, "--output", outputPath);
+
+            Assert.Equal(0, code);
+            Assert.Equal("", error);
+            Assert.Contains("scenario.json", output);
+            var scenario = TraceScenario.Load(outputPath);
+            Assert.Equal(trace.Id, scenario.TraceId);
+            Assert.Equal("completed", scenario.Outcome);
+            Assert.Equal(trace.Spans.Select(span => span.Node).Distinct().OrderBy(name => name).ToArray(),
+                scenario.Agents);
+
+            var (stdoutCode, stdout, _) = await RunAsync("scenario", "--db", database);
+            Assert.Equal(0, stdoutCode);
+            using var document = JsonDocument.Parse(stdout);
+            Assert.Equal(trace.Id, document.RootElement.GetProperty("trace_id").GetString());
+            Assert.True(document.RootElement.GetProperty("seeds").GetArrayLength() >= 1);
+
+            var (missingCode, _, missingError) = await RunAsync("scenario", "--db", database, "--run-id", "missing");
+            Assert.Equal(1, missingCode);
+            Assert.Contains("trace not found", missingError);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }
