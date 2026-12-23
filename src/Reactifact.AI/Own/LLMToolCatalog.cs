@@ -307,9 +307,12 @@ public sealed class LLMToolCatalog
         {
             results = results.Where(tool =>
                 Contains(tool.Name, query!) ||
+                Contains(tool.Title, query!) ||
                 Contains(tool.Description, query!) ||
+                Contains(tool.WhenToUse, query!) ||
                 Contains(tool.Group, query!) ||
-                tool.Tags.Any(item => Contains(item, query!)));
+                tool.Tags.Any(item => Contains(item, query!)) ||
+                tool.Keywords.Any(item => Contains(item, query!)));
         }
         return results.ToArray();
     }
@@ -341,14 +344,15 @@ public sealed class LLMToolCatalog
             var item = new Dictionary<string, object?>
             {
                 ["name"] = tool.Name,
-                ["title"] = tool.Name,
+                ["title"] = string.IsNullOrEmpty(tool.Title) ? tool.Name : tool.Title,
                 ["description"] = tool.Description,
                 ["group"] = tool.Group ?? "",
                 ["tags"] = tool.Tags,
-                ["keywords"] = Array.Empty<string>(),
-                ["when_to_use"] = "",
+                ["keywords"] = tool.Keywords,
+                ["when_to_use"] = tool.WhenToUse,
                 ["requires_approval"] = tool.RequiresApproval,
                 ["destructive"] = tool.Destructive,
+                ["mutating"] = tool.Mutating || tool.Destructive,
             };
             if (includeSchema)
             {

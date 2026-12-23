@@ -28,6 +28,18 @@ public sealed class LLMTool
     /// <summary>True when a human must approve the call before execution.</summary>
     public bool RequiresApproval { get; init; }
 
+    /// <summary>Optional human-readable tool title for catalog search.</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>Optional search keywords for catalog search.</summary>
+    public IReadOnlyList<string> Keywords { get; init; } = [];
+
+    /// <summary>Optional guidance describing when to use the tool.</summary>
+    public string WhenToUse { get; init; } = "";
+
+    /// <summary>True when the tool mutates external state.</summary>
+    public bool Mutating { get; init; }
+
     /// <summary>Executes the tool from raw JSON arguments and returns a JSON-serializable result.</summary>
     public required Func<string, ToolInvocationContext, CancellationToken, ValueTask<object?>> Handler { get; init; }
 }

@@ -26,4 +26,16 @@ public sealed class ToolAttribute : Attribute
 
     /// <summary>True when a human must approve a call before execution.</summary>
     public bool RequiresApproval { get; set; }
+
+    /// <summary>Optional human-readable tool title for catalog search.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>Optional search keywords for catalog search.</summary>
+    public string[] Keywords { get; set; } = [];
+
+    /// <summary>Optional guidance describing when to use the tool.</summary>
+    public string WhenToUse { get; set; } = "";
+
+    /// <summary>True when the tool mutates external state.</summary>
+    public bool Mutating { get; set; }
 }

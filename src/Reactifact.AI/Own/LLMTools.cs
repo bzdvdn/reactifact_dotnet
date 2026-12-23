@@ -87,6 +87,10 @@ public static class LLMTools
                 Tags = attribute.Tags ?? [],
                 Destructive = attribute.Destructive,
                 RequiresApproval = attribute.RequiresApproval,
+                Title = attribute.Title,
+                Keywords = attribute.Keywords ?? [],
+                WhenToUse = attribute.WhenToUse,
+                Mutating = attribute.Mutating,
                 Handler = async (argumentsJson, context, cancellationToken) =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
