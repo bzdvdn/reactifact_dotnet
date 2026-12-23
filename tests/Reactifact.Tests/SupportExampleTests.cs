@@ -136,6 +136,39 @@ public class SupportExampleTests
     }
 
     [Fact]
+    public async Task Support_Chat_Stream_Reports_Progress_And_Renders_In_Web_Ui()
+    {
+        await using var web = SupportServer.BuildWebApplication(
+            url: "http://127.0.0.1:0", detectEnvironment: false);
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var first = await client.PostAsync(
+            "/chat/stream",
+            Json("{\"sessionId\":\"s-stream\",\"message\":\"I'd like a refund for ORD-2087.\"}"));
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.StartsWith("text/event-stream", first.Content.Headers.ContentType!.ToString());
+        var firstBody = await first.Content.ReadAsStringAsync();
+        Assert.Contains("event: status", firstBody);
+        Assert.Contains("Searching the refund policy…", firstBody);
+        Assert.Contains("Waiting for manager approval…", firstBody);
+        Assert.Contains("event: message", firstBody);
+        Assert.Contains("\"waiting\":true", firstBody);
+
+        var second = await client.PostAsync(
+            "/chat/stream",
+            Json("{\"sessionId\":\"s-stream\",\"message\":\"yes, approve it\"}"));
+        var secondBody = await second.Content.ReadAsStringAsync();
+        Assert.Contains("Finalizing the approved refund…", secondBody);
+        Assert.Contains("$349.00", secondBody);
+        Assert.Contains("\"waiting\":false", secondBody);
+
+        var home = await client.GetStringAsync("/");
+        Assert.Contains("/chat/stream", home);
+        Assert.Contains("spinner", home);
+    }
+
+    [Fact]
     public async Task Support_Web_Chat_And_Trace_Ui_Work_End_To_End()
     {
         await using var web = SupportServer.BuildWebApplication(url: "http://127.0.0.1:0", detectEnvironment: false);

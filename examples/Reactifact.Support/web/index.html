@@ -83,6 +83,8 @@
     .composer{padding:12px}
     .approval .btn{flex:1}
   }
+  .spinner{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:7px;animation:pulse 1s infinite ease-in-out}
+  @keyframes pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}
 </style>
 </head>
 <body>
@@ -154,7 +156,11 @@ let statusEl = null;
 
 function setSid() { document.getElementById("sid").textContent = "session " + sid.slice(0, 8); }
 function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-function setStatus(text) { if (!statusEl) statusEl = add("status", ""); statusEl.textContent = text; }
+function setStatus(text, kind) {
+  if (!statusEl) statusEl = add("status", "");
+  const icon = kind === "tool" ? "🔧 " : kind === "agent" ? "🧠 " : "⏳ ";
+  statusEl.innerHTML = `<span class="spinner"></span>${escapeHtml(icon + text)}`;
+}
 function clearStatus() { if (statusEl) { statusEl.remove(); statusEl = null; } }
 function showWelcome() { add("assistant", "Hi — I can check a refund against the order and the policy. Try a sample order below, or ask about ORD-1042."); }
 function add(kind, text, payload) {
@@ -193,6 +199,53 @@ function renderContext(last) {
     <div style="margin-top:12px"><div class="k">policy evidence</div>${cites}</div>
     <div class="trace-row"><a href="/ui" target="_blank" rel="noreferrer">Open traces UI →</a></div>`;
 }
+function applyMessage(payload) {
+  clearStatus();
+  const last = payload.data && payload.data.last ? payload.data.last : null;
+  if (last && last.needs_approval) last.waiting = true;
+  if (payload.reply) add("assistant", payload.reply, last);
+  if (payload.waiting) {
+    approval.classList.add("show");
+    approvalText.textContent = payload.pendingQuestion || "Manager approval required.";
+  } else {
+    approval.classList.remove("show");
+  }
+  if (last) renderContext(last);
+}
+async function streamChat(text) {
+  const resp = await fetch("/chat/stream", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({sessionId: sid, message: text}),
+  });
+  if (!resp.ok || !resp.body) {
+    let error = "HTTP " + resp.status;
+    try { error = (await resp.json()).error || error; } catch (_) {}
+    throw new Error(error);
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, {stream: true});
+    let idx;
+    while ((idx = buffer.indexOf("\n\n")) !== -1) {
+      const frame = buffer.slice(0, idx); buffer = buffer.slice(idx + 2);
+      let event = "message", data = "";
+      for (const line of frame.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).trim();
+      }
+      if (!data) continue;
+      const payload = JSON.parse(data);
+      if (event === "status") setStatus(payload.message || payload.kind, payload.kind);
+      else if (event === "message") applyMessage(payload);
+      else if (event === "error") throw new Error(payload.error || "stream error");
+    }
+  }
+}
 async function send(text) {
   if (busy || !text.trim()) return;
   busy = true;
@@ -200,30 +253,14 @@ async function send(text) {
   sendBtn.disabled = true;
   add("user", text);
   input.value = "";
-  setStatus("… thinking");
+  setStatus("Starting…");
   try {
-    const resp = await fetch("/chat", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({sessionId: sid, message: text}),
-    });
-    const payload = await resp.json();
-    clearStatus();
-    if (!resp.ok) throw new Error(payload.error || ("HTTP " + resp.status));
-    const last = payload.data && payload.data.last ? payload.data.last : null;
-    if (last && last.needs_approval) last.waiting = true;
-    if (payload.reply) add("assistant", payload.reply, last);
-    if (payload.waiting) {
-      approval.classList.add("show");
-      approvalText.textContent = payload.pendingQuestion || "Manager approval required.";
-    } else {
-      approval.classList.remove("show");
-    }
-    if (last) renderContext(last);
+    await streamChat(text);
   } catch (err) {
     clearStatus();
     add("status", "Could not reach the support service: " + err.message);
   } finally {
+    clearStatus();
     busy = false;
     sendBtn.disabled = false;
   }

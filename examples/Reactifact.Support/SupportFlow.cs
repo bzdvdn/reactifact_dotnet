@@ -47,6 +47,8 @@ public static class SupportFlow
             "lookup-order",
             async ctx =>
             {
+                ctx.Progress("Looking up the order…");
+                ctx.Progress("Searching the refund policy…");
                 var artifact = ctx.Get<Question>(question);
                 var orderId = string.IsNullOrWhiteSpace(artifact.Data.OrderId)
                     ? OrderRepository.OrderIdIn(artifact.Data.Text)
@@ -100,6 +102,7 @@ public static class SupportFlow
             "decide",
             ctx =>
             {
+                ctx.Progress("Checking the refund window…");
                 var orderArtifact = ctx.Get<Order>("order");
                 var policy = ctx.Value<Policy>("policy");
                 if (ctx.Context.List<Decision>().Any(existing =>
@@ -123,6 +126,7 @@ public static class SupportFlow
                 var decision = decisionArtifact.Data;
                 if (decision.NeedsApproval)
                 {
+                    ctx.Progress("Waiting for manager approval…");
                     var amount = Money(decision.Amount, decision.Currency);
                     var questionArtifact = new PendingQuestion
                     {
@@ -144,6 +148,7 @@ public static class SupportFlow
                     ctx.Effects.Create(questionArtifact, $"approval:{decisionArtifact.Id}");
                     return NodeOutput<Reply>.None;
                 }
+                ctx.Progress("Composing the reply…");
                 var text = await ComposeAsync(ctx, decision, orderArtifact.Data, policyArtifact.Data, null).ConfigureAwait(false);
                 return NodeOutput.Create(
                     BuildReply(decision, policyArtifact.Data, text, escalated: false),
@@ -161,6 +166,7 @@ public static class SupportFlow
             async ctx =>
             {
                 var answer = ctx.Value<ApprovalDecision>("answer");
+                ctx.Progress(answer.Allows ? "Finalizing the approved refund…" : "Recording the decision…");
                 var decisionArtifact = ctx.Get<Decision>("decision");
                 var orderArtifact = ctx.Get<Order>("order");
                 var policyArtifact = ctx.Get<Policy>("policy");

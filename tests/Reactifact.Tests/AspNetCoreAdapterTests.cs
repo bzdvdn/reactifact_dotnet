@@ -282,6 +282,49 @@ public class AspNetCoreAdapterTests
     }
 
     [Fact]
+    public async Task Chat_Stream_Emits_Progress_Status_And_Final_Message()
+    {
+        var flow = new Flow("chat-stream");
+        var prompt = flow.Input<HttpPrompt>();
+        var answer = flow.Node<HttpAnswer>(
+            "work",
+            ctx =>
+            {
+                ctx.Progress("Thinking about the answer…", ProgressKind.Agent,
+                    new Dictionary<string, object?> { ["step"] = 1 });
+                return new HttpAnswer(ctx.Value<HttpPrompt>(prompt).Text.ToUpperInvariant());
+            },
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapReactifactChat(flow.BuildApplication(), new ReactifactChatOptions
+        {
+            Store = new InMemorySessionStore(),
+            SeedFactory = message => new HttpPrompt(message),
+            ReplyFactory = result => result.Context.Latest<HttpAnswer>()?.Data.Text ?? "",
+        });
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var response = await client.PostAsync(
+            "/chat/stream",
+            Json("{\"sessionId\":\"stream-1\",\"message\":\"hi\"}"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.StartsWith("text/event-stream", response.Content.Headers.ContentType!.ToString());
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("event: status", body);
+        Assert.Contains("\"kind\":\"agent\"", body);
+        Assert.Contains("Thinking about the answer…", body);
+        Assert.Contains("event: message", body);
+        Assert.Contains("\"reply\":\"HI\"", body);
+        Assert.Contains("\"waiting\":false", body);
+    }
+
+    [Fact]
     public async Task MapReactifact_Requires_SeedType_When_Flow_Has_Multiple_Input_Types()
     {
         var flow = new Flow("multi");
