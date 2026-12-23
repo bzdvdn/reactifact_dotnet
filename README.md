@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.43` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.44` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -24,7 +24,10 @@
 > (`Reactifact.Masking`), trace columns, trace redaction hook,
 > PostgreSQL checkpoint/session/trace stores (`Reactifact.Postgres`) с
 > append-log compaction сессий, durable trace tags, MCP-сервер, masking
-> SQLite-словарь и CLI `scenario --from-trace`; старый `/ui`-дашборд удалён,
+> SQLite-словарь, CLI `scenario --from-trace`, guardrails/authz/MemoryStore,
+> clarify-HITL в `AddToolAgent`, structured logging (`Reactifact.Logging`),
+> ядро Knowledge-пайплайна и SQLite-бэкенды (`Reactifact.Knowledge`,
+> `Reactifact.Knowledge.Sqlite`); старый `/ui`-дашборд удалён,
 > `/ui` редиректит на Python-паритетный `/traces`.
 > Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
@@ -1273,6 +1276,60 @@ var vectors = await embedder!.EmbedAsync(new EmbeddingRequest { Inputs = ["hello
   веб-чате возобновляют цикл. Без ключей остаётся прежний детерминированный
   routing-fallback.
 
+### Логи (`Reactifact.Logging`)
+
+Коррелированные структурированные логи: `run_id`, `session_id`, `generation`,
+`agent`, `request_id` автоматически добавляются runtime/агентами через
+`LogContext` (AsyncLocal) и попадают в human/JSON-формат. Библиотека по
+умолчанию молчит; приложение включает логи одной строкой.
+
+```csharp
+using Reactifact.Logging;
+
+// Консольный вариант: human в stderr/stdout, env-оверрайды работают сразу.
+using var logging = ReactifactLogging.Configure();
+
+// JSON + файл с дневной ротацией:
+using var jsonLogs = ReactifactLogging.Configure(options =>
+{
+    options.Format = "json";
+    options.Level = Microsoft.Extensions.Logging.LogLevel.Debug;
+    options.File = new LogFileOptions { Path = "logs/reactifact.log", Rolling = "day", RetainDays = 7 };
+});
+```
+
+ASP.NET Core / `ILoggingBuilder`:
+
+```csharp
+builder.Logging.ClearProviders();
+builder.Logging.AddReactifactLogging(builder.Configuration);
+```
+
+```json
+{
+  "Reactifact": {
+    "Logging": {
+      "Level": "Information",
+      "Format": "human",
+      "Console": true,
+      "Categories": { "Reactifact.AI.ToolLoop": "Debug" },
+      "File": { "Path": "logs/reactifact.log", "Rolling": "day", "RetainDays": 7 }
+    }
+  }
+}
+```
+
+Env-оверрайды: `REACTIFACT_LOG_LEVEL` (fallback `LOG_LEVEL`),
+`REACTIFACT_LOG_FORMAT=human|json` (fallback `LOG_FORMAT`),
+`REACTIFACT_LOG_CONSOLE=0|1`, `REACTIFACT_LOG_FILE`,
+`REACTIFACT_LOG_FILE_ROLLING=day|none`, `REACTIFACT_LOG_RETAIN_DAYS`.
+`LogContext.Bind("tenant", "acme")` добавляет доменные поля в scope;
+`RuntimeResources.LoggerFactory` / `ILoggerFactory` из DI имеют приоритет над
+глобальным factory. Логи пишут метаданные (статусы, длительности, счётчики,
+идентификаторы артефактов/инструментов), но не тексты промптов, artifact data
+и аргументы tools. Покрыты runtime/node/guardrails/authz/outbox, `ToolLoop` и
+`AddToolAgent` (HITL), `Reactifact.Knowledge` (ingest/query/http).
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -1331,6 +1388,7 @@ src/Reactifact/
   Core/Models/      PendingQuestion, PendingAction, Deletion
   Flow/             Flow, FlowStage, Port, NodeHandle, Inputs, Compiled/*
   Flow/Contracts/   WiringReport, NodeWiring, BindingWiring, EdgeWiring, ...
+  Logging/          LogContext, ReactifactLog (structured correlation + ILogger)
   Tracing/          RunTrace, GenerationTrace, NodeSpan, ITraceStore, InMemoryTraceStore
   Observability/    ReactifactTelemetry (ActivitySource), ProgressEvent, ProgressKind
   Runtime/          NodeContext, NodeOutput, Effects, Runtime, Application, RunConfig,
@@ -1350,11 +1408,14 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, Dashboard/Pytho
 src/Reactifact.Mcp/         MCP client (HTTP/SSE + stdio), tools/resources/prompts helpers
 src/Reactifact.Masking/     prompt masking: detectors, codec/vault, MaskingLLM
 src/Reactifact.Postgres/    PostgreSQL checkpoint, session and trace stores + durable tags
+src/Reactifact.Logging/     console human/JSON formatters, rolling file sink, config/env binding
+src/Reactifact.Knowledge/   knowledge pipeline: connectors/extractors/chunkers/embedders/indexes
+src/Reactifact.Knowledge.Sqlite/ SQLite index, docstore, document archive
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     291 тест: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     315 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1370,7 +1431,8 @@ tests/Reactifact.Tests/     291 тест: Context, Flow, Runtime, качеств
                             rich dashboard + Python templates, MCP client, deferred ToolCatalog,
                             outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
-                            PublicApi.approved.txt, демо-паритет
+                            guardrails/authz/memory, clarify-HITL, logging,
+                            knowledge pipeline/SQLite, PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 

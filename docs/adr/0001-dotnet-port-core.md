@@ -1099,6 +1099,25 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   Старый `/ui` больше не является отдельным UI, только redirect для
   совместимости закладок.
 
+## Уточнения v0.44: structured logging и ядро Knowledge
+
+- **Логи — отдельный optional-пакет `Reactifact.Logging`.** Core зависит только
+  от `Microsoft.Extensions.Logging.Abstractions`; `LogContext` (AsyncLocal)
+  хранит корреляцию `run_id`/`session_id`/`generation`/`agent`/`request_id`.
+  По умолчанию библиотека молчит (`NullLoggerFactory`), приложение включает
+  логи через `ReactifactLogging.Configure(...)` или
+  `builder.Logging.AddReactifactLogging(builder.Configuration)`. Поддержаны
+  human/JSON-форматы, консоль, rolling-file sink, `Reactifact:Logging` в
+  `appsettings.json` и env-оверрайды `REACTIFACT_LOG_*`. Пишутся метаданные,
+  не тексты промптов/артефактов/аргументов tools.
+- **Knowledge-слой разделён на пакеты.** `Reactifact.Knowledge` — линейный
+  code-first pipeline (connector -> extract -> chunk -> embed -> index),
+  connectors/extractors/chunkers/embedders/indexes/query (hybrid RRF, ACL,
+  filters, per-document cap, MMR, rerank), JSON docstore и memory archive.
+  `Reactifact.Knowledge.Sqlite` — SQLite index/docstore/archive. Тяжёлые
+  форматы, облачные коннекторы, Postgres/pgvector и Qdrant/Chroma вынесены в
+  следующие optional-пакеты, чтобы core оставался без тяжёлых зависимостей.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
