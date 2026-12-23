@@ -698,7 +698,7 @@ internal sealed class UiTraceService
             return false;
         }
         var branch = query["branch"].FirstOrDefault();
-        if (!string.IsNullOrEmpty(branch))
+        if (!Equal(trace.Branch, branch))
         {
             return false;
         }
@@ -1254,7 +1254,7 @@ internal sealed class UiTraceService
             ["run_id"] = trace.Id,
             ["id"] = trace.Id,
             ["outcome"] = UiTraceProjection.Outcome(trace.Outcome),
-            ["branch"] = "",
+            ["branch"] = trace.Branch,
             ["started_at"] = trace.StartedAt,
             ["duration_ms"] = trace.DurationMs,
             ["resumed_question_id"] = trace.ResumedQuestionId,

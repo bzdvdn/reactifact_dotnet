@@ -20,6 +20,12 @@ public static class CliApp
                               [--mermaid | --describe]
           reactifact traces   --db <sqlite-path> [--latest | --id <trace-id>]
           reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
+          reactifact knowledge sync --assembly <dll> --registry <FullTypeName> [--member <name>]
+                              [--source <id> ...] [--incremental | --full] [--state <path>]
+                              [--jobs-db <path> | --dsn <postgres-dsn> | --no-ledger]
+                              [--worker <name>] [--batch-size <n>] [--json] [--cron <expr>] [--tz <zone>]
+          reactifact knowledge jobs [--source <id>] [--status <status>] [--limit <n>]
+                              [--jobs-db <path> | --dsn <postgres-dsn>] [--json]
           reactifact version
           reactifact help
 
@@ -89,6 +95,8 @@ public static class CliApp
                 return await TracesCommandAsync(args[1..], output, error).ConfigureAwait(false);
             case "scenario":
                 return await ScenarioCommandAsync(args[1..], output, error).ConfigureAwait(false);
+            case "knowledge":
+                return await KnowledgeCliCommands.RunAsync(args[1..], output, error, cancellationToken).ConfigureAwait(false);
             default:
                 await error.WriteLineAsync($"unknown command '{args[0]}'").ConfigureAwait(false);
                 await error.WriteLineAsync(Usage).ConfigureAwait(false);
@@ -535,7 +543,7 @@ internal sealed class CliUsageException(string message) : Exception(message);
 
 internal sealed class CommandOptions
 {
-    private readonly Dictionary<string, string?> _values = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<string?>> _values = new(StringComparer.Ordinal);
 
     public IReadOnlyList<string> Positionals { get; private set; } = [];
 
@@ -573,7 +581,7 @@ internal sealed class CommandOptions
                 {
                     throw new CliUsageException($"option {name} does not take a value");
                 }
-                result._values[name] = null;
+                List(result._values, name).Add(null);
             }
             else if (values.Contains(name))
             {
@@ -585,7 +593,7 @@ internal sealed class CommandOptions
                     }
                     inlineValue = args[++index];
                 }
-                result._values[name] = inlineValue;
+                List(result._values, name).Add(inlineValue);
             }
             else
             {
@@ -598,7 +606,29 @@ internal sealed class CommandOptions
 
     public bool Flag(string name) => _values.ContainsKey(name);
 
-    public string? Value(string name) => _values.TryGetValue(name, out var value) ? value : null;
+    public string? Value(string name)
+    {
+        if (!_values.TryGetValue(name, out var list) || list.Count == 0)
+        {
+            return null;
+        }
+        return list[^1];
+    }
+
+    public IReadOnlyList<string> Values(string name) =>
+        _values.TryGetValue(name, out var list)
+            ? list.Where(value => value is not null).Select(value => value!).ToArray()
+            : [];
+
+    private static List<string?> List(Dictionary<string, List<string?>> values, string name)
+    {
+        if (!values.TryGetValue(name, out var list))
+        {
+            list = [];
+            values[name] = list;
+        }
+        return list;
+    }
 }
 
 internal sealed record LoadedFlow(Application Application, CompiledFlow Compiled, Assembly Assembly);

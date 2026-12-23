@@ -931,7 +931,19 @@ public sealed class Context : IReadOnlyContext
     /// single commit when it changes state.
     /// </summary>
     /// <exception cref="MergeConflictException">Conflicts exist and the policy is <see cref="MergePolicy.FailOnConflict"/>.</exception>
-    public Context Merge(Context other, MergePolicy policy = MergePolicy.FailOnConflict)
+    public Context Merge(Context other, MergePolicy policy = MergePolicy.FailOnConflict) =>
+        Merge(other, resolvers: null, policy);
+
+    /// <summary>
+    /// Merges another context, resolving same-id conflicts with per-payload-type
+    /// resolvers (<c>(mine, theirs) =&gt; resolved</c>). Conflicts without a
+    /// resolver fall back to <paramref name="policy"/>.
+    /// </summary>
+    /// <exception cref="MergeConflictException">An unresolved conflict exists and the policy is <see cref="MergePolicy.FailOnConflict"/>.</exception>
+    public Context Merge(
+        Context other,
+        IReadOnlyDictionary<Type, Func<object, object, object>>? resolvers,
+        MergePolicy policy = MergePolicy.FailOnConflict)
     {
         ArgumentNullException.ThrowIfNull(other);
         var conflicts = new List<MergeConflict>();
@@ -944,7 +956,7 @@ public sealed class Context : IReadOnlyContext
                 conflicts.Add(new MergeConflict(artifact.Id, current.ContentHash, artifact.ContentHash));
             }
         }
-        if (conflicts.Count > 0 && policy == MergePolicy.FailOnConflict)
+        if (resolvers is null && conflicts.Count > 0 && policy == MergePolicy.FailOnConflict)
         {
             throw new MergeConflictException(conflicts);
         }
@@ -957,13 +969,34 @@ public sealed class Context : IReadOnlyContext
             if (current is null)
             {
                 patch.Operations.Add(new CreateOperation(artifact.Id, artifact.Data));
+                continue;
             }
-            else if (current.DataType != artifact.DataType || current.ContentHash != artifact.ContentHash)
+            if (current.DataType == artifact.DataType && current.ContentHash == artifact.ContentHash)
             {
-                if (policy == MergePolicy.PreferOther)
+                continue;
+            }
+            if (resolvers is not null && current.DataType == artifact.DataType &&
+                resolvers.TryGetValue(current.DataType, out var resolver))
+            {
+                var resolved = resolver(current.Data, artifact.Data);
+                if (resolved is not null)
                 {
-                    patch.Operations.Add(new UpdateOperation(artifact.Id, artifact.Data));
+                    if (!current.DataType.IsInstanceOfType(resolved))
+                    {
+                        throw new InvalidOperationException(
+                            $"merge resolver for {current.DataType.Name} returned {resolved.GetType().Name}");
+                    }
+                    patch.Operations.Add(new UpdateOperation(artifact.Id, resolved));
+                    continue;
                 }
+            }
+            if (policy == MergePolicy.PreferOther)
+            {
+                patch.Operations.Add(new UpdateOperation(artifact.Id, artifact.Data));
+            }
+            else if (policy == MergePolicy.FailOnConflict)
+            {
+                throw new MergeConflictException([new MergeConflict(artifact.Id, current.ContentHash, artifact.ContentHash)]);
             }
         }
         foreach (var relation in other.Relations())

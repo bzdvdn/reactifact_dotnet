@@ -1,10 +1,12 @@
 namespace Reactifact;
 
-/// <summary>Thread-safe in-memory trace store, useful for tests and local dashboards.</summary>
-public sealed class InMemoryTraceStore : ITraceStore
+/// <summary>Thread-safe in-memory trace store with reviewer tags, useful for tests and local dashboards.</summary>
+public sealed class InMemoryTraceStore : ITraceStore, ITraceReviewStore
 {
     private readonly object _gate = new();
     private readonly List<RunTrace> _traces = [];
+    private readonly Dictionary<string, TraceTag> _tags = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, TraceTagAssignment>> _assignments = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
     public void Save(RunTrace trace)
@@ -50,6 +52,151 @@ public sealed class InMemoryTraceStore : ITraceStore
         lock (_gate)
         {
             _traces.Clear();
+            _tags.Clear();
+            _assignments.Clear();
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TraceTag> ListTags()
+    {
+        lock (_gate)
+        {
+            return _tags.Values
+                .Select(tag => tag with
+                {
+                    Count = _assignments.Values.Sum(map => map.ContainsKey(tag.Name) ? 1 : 0),
+                })
+                .OrderBy(tag => tag.Name, StringComparer.Ordinal)
+                .ToArray();
+        }
+    }
+
+    /// <inheritdoc />
+    public int TagRuns(IReadOnlyList<string> runIds, string tag, string note = "", string color = "")
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        lock (_gate)
+        {
+            var existing = _traces.Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
+            var matched = runIds.Distinct(StringComparer.Ordinal).Where(existing.Contains).ToArray();
+            if (matched.Length == 0)
+            {
+                return 0;
+            }
+            var now = DateTimeOffset.UtcNow;
+            if (!_tags.TryGetValue(tag, out var current))
+            {
+                _tags[tag] = new TraceTag(tag, color ?? "", 0, now);
+            }
+            else if (!string.IsNullOrEmpty(color))
+            {
+                _tags[tag] = current with { Color = color };
+            }
+            var tagColor = _tags[tag].Color;
+            foreach (var id in matched)
+            {
+                if (!_assignments.TryGetValue(id, out var map))
+                {
+                    map = new Dictionary<string, TraceTagAssignment>(StringComparer.Ordinal);
+                    _assignments[id] = map;
+                }
+                map[tag] = new TraceTagAssignment(tag, note ?? "", tagColor, now, now);
+            }
+            return matched.Length;
+        }
+    }
+
+    /// <inheritdoc />
+    public int UntagRuns(IReadOnlyList<string> runIds, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        lock (_gate)
+        {
+            var removed = 0;
+            foreach (var id in runIds.Distinct(StringComparer.Ordinal))
+            {
+                if (_assignments.TryGetValue(id, out var map) && map.Remove(tag))
+                {
+                    removed++;
+                }
+            }
+            return removed;
+        }
+    }
+
+    /// <inheritdoc />
+    public void SetTagColor(string name, string color)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        lock (_gate)
+        {
+            _tags[name] = _tags.TryGetValue(name, out var existing)
+                ? existing with { Color = color ?? "" }
+                : new TraceTag(name, color ?? "", 0, DateTimeOffset.UtcNow);
+        }
+    }
+
+    /// <inheritdoc />
+    public void RenameTag(string oldName, string newName, string? color = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(oldName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newName);
+        if (string.Equals(oldName, newName, StringComparison.Ordinal))
+        {
+            if (color is not null)
+            {
+                SetTagColor(oldName, color);
+            }
+            return;
+        }
+        lock (_gate)
+        {
+            if (_tags.TryGetValue(oldName, out var existing))
+            {
+                _tags.Remove(oldName);
+                _tags[newName] = existing with { Name = newName, Color = color ?? existing.Color };
+            }
+            else
+            {
+                _tags[newName] = new TraceTag(newName, color ?? "", 0, DateTimeOffset.UtcNow);
+            }
+            var newColor = _tags[newName].Color;
+            foreach (var map in _assignments.Values)
+            {
+                if (map.Remove(oldName, out var assignment))
+                {
+                    map[newName] = assignment with { Tag = newName, Color = newColor, UpdatedAt = DateTimeOffset.UtcNow };
+                }
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void DeleteTag(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        lock (_gate)
+        {
+            _tags.Remove(name);
+            foreach (var map in _assignments.Values)
+            {
+                map.Remove(name);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TraceTagAssignment> Annotations(string traceId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(traceId);
+        lock (_gate)
+        {
+            return _assignments.TryGetValue(traceId, out var map)
+                ? map.Values.OrderBy(item => item.Tag, StringComparer.Ordinal).ToArray()
+                : [];
         }
     }
 }

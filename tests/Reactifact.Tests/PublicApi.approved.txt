@@ -409,6 +409,7 @@ type Reactifact.Context : System.Object | Reactifact.IReadOnlyContext
   method System.Collections.Generic.IReadOnlyList<Reactifact.IArtifact> List(System.Type, System.Boolean)
   method System.Collections.Generic.IReadOnlyList<Reactifact.IArtifact> ListAll()
   method Reactifact.Context Merge(Reactifact.Context, Reactifact.MergePolicy)
+  method Reactifact.Context Merge(Reactifact.Context, System.Collections.Generic.IReadOnlyDictionary<System.Type, System.Func<System.Object, System.Object, System.Object>>, Reactifact.MergePolicy)
   method System.Collections.Generic.IReadOnlyList<Reactifact.Artifact<Reactifact.PendingAction>> PendingActions()
   method System.Collections.Generic.IReadOnlyList<Reactifact.Artifact<Reactifact.PendingQuestion>> PendingQuestions()
   method System.Collections.Generic.IReadOnlyList<Reactifact.IArtifact> Related(System.String, System.String)
@@ -822,13 +823,20 @@ type Reactifact.InMemorySessionStore : System.Object | Reactifact.ISessionStore
   method System.Collections.Generic.IReadOnlyList<System.String> List()
   method Reactifact.Context Load(System.String)
   method System.Void Save(System.String, Reactifact.Context)
-type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceStore
+type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceReviewStore, Reactifact.ITraceStore
   ctor ()
+  method System.Collections.Generic.IReadOnlyList<Reactifact.TraceTagAssignment> Annotations(System.String)
   method System.Void Clear()
+  method System.Void DeleteTag(System.String)
   method Reactifact.RunTrace Get(System.String)
   method Reactifact.RunTrace Latest()
   method System.Collections.Generic.IReadOnlyList<Reactifact.RunTrace> List()
+  method System.Collections.Generic.IReadOnlyList<Reactifact.TraceTag> ListTags()
+  method System.Void RenameTag(System.String, System.String, System.String)
   method System.Void Save(Reactifact.RunTrace)
+  method System.Void SetTagColor(System.String, System.String)
+  method System.Int32 TagRuns(System.Collections.Generic.IReadOnlyList<System.String>, System.String, System.String, System.String)
+  method System.Int32 UntagRuns(System.Collections.Generic.IReadOnlyList<System.String>, System.String)
 type Reactifact.InjectionGuardrail : Reactifact.PatternGuardrail | Reactifact.IGuardrail
   field static System.Collections.Generic.IReadOnlyList<System.String> DefaultPatterns
   ctor (System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IReadOnlyList<System.String>, Reactifact.GuardrailAction, System.String)
@@ -1210,6 +1218,112 @@ type Reactifact.NoopRedactor : System.Object | Reactifact.IRedactor
   ctor ()
   prop static Reactifact.NoopRedactor Instance { get; }
   method System.String Redact(System.String)
+type Reactifact.OnlineEvalConfig : System.Object | System.IEquatable<Reactifact.OnlineEvalConfig>
+  ctor ()
+  prop System.Boolean Annotate { get; set; }
+  prop System.Func<Reactifact.RunTrace, Reactifact.Context> ContextProvider { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.OnlineEvalMetric> Evaluators { get; set; }
+  prop System.String FailureTag { get; set; }
+  prop System.Int32 Limit { get; set; }
+  prop System.Nullable<Reactifact.RunOutcome> Outcome { get; set; }
+  prop System.Double PassedThreshold { get; set; }
+  prop System.Func<Reactifact.RunTrace, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>> ReferenceProvider { get; set; }
+  prop System.Double SampleRate { get; set; }
+  prop System.Int32 Seed { get; set; }
+  prop System.String SessionId { get; set; }
+  prop System.String Strategy { get; set; }
+  prop System.String Tag { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Tags { get; set; }
+  method Reactifact.OnlineEvalConfig <Clone>$()
+  method System.Boolean Equals(Reactifact.OnlineEvalConfig)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.OnlineEvalConfig, Reactifact.OnlineEvalConfig)
+  method static System.Boolean op_Inequality(Reactifact.OnlineEvalConfig, Reactifact.OnlineEvalConfig)
+type Reactifact.OnlineEvalInput : System.Object | System.IEquatable<Reactifact.OnlineEvalInput>
+  ctor ()
+  prop Reactifact.Context Context { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Outputs { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ReferenceOutputs { get; set; }
+  prop Reactifact.RunTrace Trace { get; set; }
+  prop System.String TraceId { get; set; }
+  method Reactifact.OnlineEvalInput <Clone>$()
+  method System.Boolean Equals(Reactifact.OnlineEvalInput)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.OnlineEvalInput, Reactifact.OnlineEvalInput)
+  method static System.Boolean op_Inequality(Reactifact.OnlineEvalInput, Reactifact.OnlineEvalInput)
+type Reactifact.OnlineEvalMetric : System.Object | System.IEquatable<Reactifact.OnlineEvalMetric>
+  ctor (System.String, System.Func<Reactifact.OnlineEvalInput, System.Nullable<System.Double>>)
+  prop System.Func<Reactifact.OnlineEvalInput, System.Nullable<System.Double>> Evaluate { get; set; }
+  prop System.String Name { get; set; }
+  method Reactifact.OnlineEvalMetric <Clone>$()
+  method System.Void Deconstruct(System.String&, System.Func`2[[Reactifact.OnlineEvalInput, Reactifact, Version=0.45.0.0, Culture=neutral, PublicKeyToken=null],[System.Nullable`1[[System.Double, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.OnlineEvalMetric)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.OnlineEvalMetric, Reactifact.OnlineEvalMetric)
+  method static System.Boolean op_Inequality(Reactifact.OnlineEvalMetric, Reactifact.OnlineEvalMetric)
+type Reactifact.OnlineEvalResult : System.Object | System.IEquatable<Reactifact.OnlineEvalResult>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.OnlineMetricResult> Metrics { get; set; }
+  prop System.Double Overall { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Skipped { get; set; }
+  prop System.String TraceId { get; set; }
+  method Reactifact.OnlineEvalResult <Clone>$()
+  method System.Boolean Equals(Reactifact.OnlineEvalResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.OnlineEvalResult, Reactifact.OnlineEvalResult)
+  method static System.Boolean op_Inequality(Reactifact.OnlineEvalResult, Reactifact.OnlineEvalResult)
+type Reactifact.OnlineEvaluator : System.Object
+  ctor (Reactifact.ITraceStore, Reactifact.OnlineEvalConfig, System.Action<Reactifact.OnlineReport>)
+  prop Reactifact.OnlineEvalConfig Config { get; }
+  prop Reactifact.OnlineReport LastReport { get; }
+  prop System.Action<Reactifact.OnlineReport> OnReport { get; }
+  prop Reactifact.ITraceStore Store { get; }
+  method System.Threading.Tasks.Task RunForeverAsync(System.TimeSpan, System.Threading.CancellationToken, System.Nullable<System.Int32>)
+  method System.Threading.Tasks.Task<Reactifact.OnlineReport> RunOnceAsync(System.Threading.CancellationToken)
+type Reactifact.OnlineMetricResult : System.Object | System.IEquatable<Reactifact.OnlineMetricResult>
+  ctor (System.String, System.Double)
+  prop System.String Name { get; set; }
+  prop System.Double Score { get; set; }
+  method Reactifact.OnlineMetricResult <Clone>$()
+  method System.Void Deconstruct(System.String&, System.Double&)
+  method System.Boolean Equals(Reactifact.OnlineMetricResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.OnlineMetricResult, Reactifact.OnlineMetricResult)
+  method static System.Boolean op_Inequality(Reactifact.OnlineMetricResult, Reactifact.OnlineMetricResult)
+type Reactifact.OnlineMetrics : System.Object
+  method static Reactifact.OnlineEvalMetric NoErrors()
+  method static Reactifact.OnlineEvalMetric OutputPresent(System.String)
+  method static Reactifact.OnlineEvalMetric TrajectoryMatch(System.String, System.String, System.String)
+type Reactifact.OnlineReport : System.Object | System.IEquatable<Reactifact.OnlineReport>
+  ctor ()
+  prop System.Int32 Annotated { get; set; }
+  prop System.Int32 Evaluated { get; set; }
+  prop System.Int32 Failed { get; set; }
+  prop System.Double Overall { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.OnlineEvalResult> Results { get; set; }
+  prop System.Int32 Sampled { get; set; }
+  prop System.Int32 Skipped { get; set; }
+  method Reactifact.OnlineReport <Clone>$()
+  method System.Collections.Generic.IReadOnlyDictionary<System.String, System.Double> Aggregate()
+  method System.Boolean Equals(Reactifact.OnlineReport)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method System.String Render()
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
+  method System.String ToJson()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.OnlineReport, Reactifact.OnlineReport)
+  method static System.Boolean op_Inequality(Reactifact.OnlineReport, Reactifact.OnlineReport)
 type Reactifact.Outbox : System.Object
   ctor (Reactifact.NodeContext)
   method Reactifact.EffectHandle<Reactifact.PendingAction> Enqueue<TPayload>(TPayload, System.String, System.String, System.String)
@@ -1645,6 +1759,7 @@ type Reactifact.RunResult : System.Object
 type Reactifact.RunTrace : System.Object | System.IEquatable<Reactifact.RunTrace>
   ctor ()
   prop System.Collections.Generic.IReadOnlyList<System.String> AskedQuestionIds { get; set; }
+  prop System.String Branch { get; set; }
   prop System.Double DurationMs { get; set; }
   prop System.Int32 Errors { get; set; }
   prop System.String Flow { get; set; }
@@ -2039,6 +2154,15 @@ type Reactifact.Updated<T> : System.Object | System.IEquatable<Reactifact.Update
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.Updated<T>, Reactifact.Updated<T>)
   method static System.Boolean op_Inequality(Reactifact.Updated<T>, Reactifact.Updated<T>)
+type Reactifact.WebSource : System.Object | Reactifact.ISource
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.Nullable<System.TimeSpan>, System.String, System.Int32, System.Net.Http.HttpClient)
+  prop System.Boolean Preferred { get; }
+  prop System.String SourceId { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String>> Urls { get; }
+  method System.Void AddUrl(System.String, System.String)
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
 type Reactifact.WiringReport : System.Object | System.IEquatable<Reactifact.WiringReport>
   ctor (System.String, System.Collections.Generic.IReadOnlyList<Reactifact.InputWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.OutputWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.NodeWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.StageWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.EdgeWiring>)
   prop System.Collections.Generic.IReadOnlyList<Reactifact.EdgeWiring> Edges { get; set; }

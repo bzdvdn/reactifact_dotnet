@@ -23,7 +23,7 @@ internal static class UiTraceProjection
             ["session_id"] = trace.SessionId,
             ["scope"] = trace.Scope,
             ["parent_run_id"] = trace.ParentRunId,
-            ["branch"] = "",
+            ["branch"] = trace.Branch,
             ["metadata"] = trace.Metadata,
             ["started_at"] = trace.StartedAt,
             ["duration_ms"] = trace.DurationMs,

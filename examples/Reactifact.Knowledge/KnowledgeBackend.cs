@@ -71,13 +71,14 @@ public sealed class LazyKnowledgeSource : IndexSource
 public sealed class KnowledgeBackend
 {
     private KnowledgeBackend(KnowledgePipeline pipeline, IDocStore docstore, LazyKnowledgeSource source,
-        string docsDir, string skillsDir)
+        string docsDir, string skillsDir, IJobLedger ledger)
     {
         Pipeline = pipeline;
         DocStore = docstore;
         Source = source;
         DocsDir = docsDir;
         SkillsDir = skillsDir;
+        Ledger = ledger;
     }
 
     /// <summary>Ingestion pipeline.</summary>
@@ -90,6 +91,8 @@ public sealed class KnowledgeBackend
     public string DocsDir { get; }
     /// <summary>Skills directory.</summary>
     public string SkillsDir { get; }
+    /// <summary>SQLite job ledger displayed by the /knowledge status page.</summary>
+    public IJobLedger Ledger { get; }
 
     /// <summary>Ensures incremental ingestion has run.</summary>
     public ValueTask EnsureReadyAsync(CancellationToken cancellationToken = default) =>
@@ -114,7 +117,8 @@ public sealed class KnowledgeBackend
         var store = new SqliteDocStore(Path.Combine(data, "state.sqlite3"));
         var source = new LazyKnowledgeSource(pipeline, store);
         var skillsDir = Path.GetFullPath(skills ?? DefaultSkillsDir());
-        return new KnowledgeBackend(pipeline, store, source, docsDir, skillsDir);
+        var ledger = new SqliteJobLedger(Path.Combine(data, "jobs.sqlite3"));
+        return new KnowledgeBackend(pipeline, store, source, docsDir, skillsDir, ledger);
     }
 
     /// <summary>Default corpus directory (copied next to the example or found in the source tree).</summary>

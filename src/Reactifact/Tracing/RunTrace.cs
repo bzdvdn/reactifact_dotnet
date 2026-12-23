@@ -48,6 +48,9 @@ public sealed record RunTrace
     /// <summary>Workspace/tenant scope associated with this run, when known.</summary>
     public string Scope { get; init; } = "";
 
+    /// <summary>Branch name for forked runs, when known.</summary>
+    public string Branch { get; init; } = "";
+
     /// <summary>Parent run id for subflows/branches, when known.</summary>
     public string ParentRunId { get; init; } = "";
 

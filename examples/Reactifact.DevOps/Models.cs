@@ -82,3 +82,9 @@ public sealed record AnsibleReport(string QueryId = "", string Text = "") : IDom
 
 /// <summary>Structured router decision.</summary>
 public sealed record RouteDecision(string Target = "none");
+
+/// <summary>Free-form note used by the branch/merge demo.</summary>
+public sealed record Note(string Text);
+
+/// <summary>Barrier artifact emitted after branch reports are merged.</summary>
+public sealed record MergeSignal;

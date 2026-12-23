@@ -501,37 +501,94 @@ public sealed class KnowledgePipeline
         CancellationToken cancellationToken)
     {
         var logger = ReactifactLog.CreateLogger("Reactifact.Knowledge.Pipeline");
-        var pendingChunks = new List<(Chunk Chunk, string Hash)>();
-        foreach (var artifact in artifacts)
+        if (artifacts.Count == 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            return;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var semaphore = new SemaphoreSlim(_documentConcurrency, _documentConcurrency);
+        var prep = artifacts.Select(artifact =>
+        {
             var hash = ContentHash.Of(artifact);
             var stored = state.Store?.Entry(SourceId, state.Signature, artifact.Uri);
+            return (Artifact: artifact, Hash: hash, Stored: stored);
+        }).ToArray();
+
+        async Task<DocumentOutcome> ProcessOneAsync(RawDocument artifact, string hash, DocEntry? stored)
+        {
+            var acquired = false;
             try
             {
-                var document = await _extractor.ExtractAsync(artifact, cancellationToken).ConfigureAwait(false);
-                var chunks = await _chunker.ChunkAsync(document, cancellationToken).ConfigureAwait(false);
+                await semaphore.WaitAsync(linked.Token).ConfigureAwait(false);
+                acquired = true;
+                var document = await _offload.RunAsync(
+                    _offload.Parsers, token => _extractor.ExtractAsync(artifact, token), linked.Token).ConfigureAwait(false);
+                var chunks = await _chunker.ChunkAsync(document, linked.Token).ConfigureAwait(false);
+                return new DocumentOutcome(artifact, hash, stored, document, chunks, null);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (linked.IsCancellationRequested)
+            {
+                return new DocumentOutcome(artifact, hash, stored, null, [], new OperationCanceledException());
+            }
+            catch (Exception ex)
+            {
+                if (onError == DocumentErrorMode.FailFast)
+                {
+                    linked.Cancel();
+                }
+                return new DocumentOutcome(artifact, hash, stored, null, [], ex);
+            }
+            finally
+            {
+                if (acquired)
+                {
+                    semaphore.Release();
+                }
+            }
+        }
+
+        var outcomes = await Task.WhenAll(prep.Select(item => ProcessOneAsync(item.Artifact, item.Hash, item.Stored)))
+            .ConfigureAwait(false);
+
+        var pendingChunks = new List<(Chunk Chunk, string Hash)>();
+        foreach (var outcome in outcomes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var artifact = outcome.Artifact;
+            if (outcome.Error is not null)
+            {
+                if (outcome.Error is OperationCanceledException && linked.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                {
+                    continue;
+                }
+                if (onError == DocumentErrorMode.FailFast)
+                {
+                    throw new PipelineException($"failed on artifact {artifact.Uri}: {outcome.Error.Message}", outcome.Error);
+                }
+                RecordFailure(outcome, state, onError, onProgress, logger);
+                continue;
+            }
+            try
+            {
                 if (_archive is not null)
                 {
-                    await _archive.PutAsync(SourceId, document, cancellationToken).ConfigureAwait(false);
+                    await _archive.PutAsync(SourceId, outcome.Document!, cancellationToken).ConfigureAwait(false);
                 }
-                state.Current[artifact.Uri] = hash;
+                state.Current[artifact.Uri] = outcome.Hash;
                 var listing = state.Metas.TryGetValue(artifact.Uri, out var meta) ? meta.Fingerprint : null;
-                state.Entries[artifact.Uri] = new DocEntry(hash, listing);
-                foreach (var chunk in chunks)
+                state.Entries[artifact.Uri] = new DocEntry(outcome.Hash, listing);
+                foreach (var chunk in outcome.Chunks)
                 {
                     var enrichedMetadata = new Dictionary<string, object?>(artifact.Metadata);
                     foreach (var pair in chunk.Metadata)
                     {
                         enrichedMetadata[pair.Key] = pair.Value;
                     }
-                    var enriched = chunk with
-                    {
-                        Text = chunk.Text,
-                        SourceUri = chunk.SourceUri,
-                        Metadata = enrichedMetadata,
-                    };
-                    pendingChunks.Add((enriched, hash));
+                    pendingChunks.Add((chunk with { Metadata = enrichedMetadata }, outcome.Hash));
                     state.Indexed++;
                 }
                 onProgress?.Invoke(new IngestProgress
@@ -554,29 +611,7 @@ public sealed class KnowledgePipeline
                 {
                     throw new PipelineException($"failed on artifact {artifact.Uri}: {ex.Message}", ex);
                 }
-                state.Failed++;
-                logger.LogWarning(ex,
-                    "knowledge document failed source={SourceId} uri={Uri} stage={Stage}",
-                    SourceId, artifact.Uri, "extract");
-                state.Failures.Add(new IngestFailure { Uri = artifact.Uri, Stage = "extract", Error = ex.Message });
-                if (stored is not null)
-                {
-                    state.Current[artifact.Uri] = stored.Content;
-                    state.Entries[artifact.Uri] = stored;
-                }
-                else
-                {
-                    state.Current.Remove(artifact.Uri);
-                }
-                onProgress?.Invoke(new IngestProgress
-                {
-                    SourceId = SourceId,
-                    Stage = "failed",
-                    Uri = artifact.Uri,
-                    Documents = state.Documents,
-                    Chunks = state.Indexed,
-                    Failed = state.Failed,
-                });
+                RecordFailure(outcome with { Error = ex }, state, onError, onProgress, logger);
             }
         }
         if (pendingChunks.Count == 0)
@@ -616,6 +651,48 @@ public sealed class KnowledgePipeline
             Failed = state.Failed,
         });
     }
+
+    private void RecordFailure(
+        DocumentOutcome outcome,
+        RunState state,
+        DocumentErrorMode onError,
+        Action<IngestProgress>? onProgress,
+        ILogger logger)
+    {
+        _ = onError;
+        var artifact = outcome.Artifact;
+        state.Failed++;
+        logger.LogWarning(outcome.Error,
+            "knowledge document failed source={SourceId} uri={Uri} stage={Stage}",
+            SourceId, artifact.Uri, "extract");
+        state.Failures.Add(new IngestFailure { Uri = artifact.Uri, Stage = "extract", Error = outcome.Error?.Message ?? "" });
+        if (outcome.Stored is not null)
+        {
+            state.Current[artifact.Uri] = outcome.Stored.Content;
+            state.Entries[artifact.Uri] = outcome.Stored;
+        }
+        else
+        {
+            state.Current.Remove(artifact.Uri);
+        }
+        onProgress?.Invoke(new IngestProgress
+        {
+            SourceId = SourceId,
+            Stage = "failed",
+            Uri = artifact.Uri,
+            Documents = state.Documents,
+            Chunks = state.Indexed,
+            Failed = state.Failed,
+        });
+    }
+
+    private sealed record DocumentOutcome(
+        RawDocument Artifact,
+        string Hash,
+        DocEntry? Stored,
+        Document? Document,
+        IReadOnlyList<Chunk> Chunks,
+        Exception? Error);
 
     private async ValueTask<IReadOnlyList<RawDocument>> FetchListingAsync(
         IListingConnector listing,

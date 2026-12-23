@@ -129,6 +129,7 @@ public static class DevOpsServer
             ];
         });
 
+        web.MapOnlineEval(DevOpsOnlineEval.BuildEvaluator(trace));
         web.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, ChatFor, sessions)));
         web.MapPost("/chat/stream", (Delegate)((HttpContext context) => HandleChatStreamAsync(context, ChatFor, sessions)));
         web.MapPost("/api/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, ChatFor, sessions)));

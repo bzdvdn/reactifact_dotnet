@@ -131,6 +131,7 @@ internal sealed class Runtime(
                     {
                         trace = trace with { Scope = scope.ToString() ?? "" };
                     }
+                    trace = ApplyTraceRequest(trace, resourceContext.Request);
                 }
                 stats.Trace = trace;
                 if (config.TraceStore is { } store)
@@ -189,6 +190,76 @@ internal sealed class Runtime(
             throw;
         }
     }
+
+    private static RunTrace ApplyTraceRequest(RunTrace trace, IReadOnlyDictionary<string, object?> request)
+    {
+        var branch = ReadString(request, "branch");
+        var parent = ReadString(request, "parent_run_id");
+        Dictionary<string, string>? metadata = null;
+        if (request.TryGetValue("trace_metadata", out var nested) && nested is System.Collections.IEnumerable entries && nested is not string)
+        {
+            foreach (var item in entries)
+            {
+                if (item is KeyValuePair<string, object?> pair)
+                {
+                    SetMetadata(pair.Key, pair.Value);
+                }
+                else if (item is KeyValuePair<string, string> typed)
+                {
+                    SetMetadata(typed.Key, typed.Value);
+                }
+            }
+        }
+        if (request.TryGetValue("metadata", out var rawMetadata) && rawMetadata is IEnumerable<KeyValuePair<string, string>> strings)
+        {
+            foreach (var pair in strings)
+            {
+                SetMetadata(pair.Key, pair.Value);
+            }
+        }
+        if (branch is not null)
+        {
+            trace = trace with { Branch = branch };
+        }
+        if (parent is not null)
+        {
+            trace = trace with { ParentRunId = parent };
+        }
+        if (metadata is { Count: > 0 })
+        {
+            var merged = new Dictionary<string, string>(trace.Metadata, StringComparer.Ordinal);
+            foreach (var pair in metadata)
+            {
+                merged[pair.Key] = pair.Value;
+            }
+            trace = trace with { Metadata = merged };
+        }
+        return trace;
+
+        void SetMetadata(string key, object? value)
+        {
+            if (value is null || key.Length == 0)
+            {
+                return;
+            }
+            var text = value.ToString() ?? "";
+            if (key == "branch" && branch is null)
+            {
+                branch = text;
+                return;
+            }
+            if (key == "parent_run_id" && parent is null)
+            {
+                parent = text;
+                return;
+            }
+            metadata ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            metadata[key] = text;
+        }
+    }
+
+    private static string? ReadString(IReadOnlyDictionary<string, object?> request, string key) =>
+        request.TryGetValue(key, out var value) && value is not null ? value.ToString() : null;
 
     private static void TrySaveTrace(ITraceStore store, RunTrace trace)
     {

@@ -132,6 +132,13 @@ public static class DevOpsFlow
         return flow;
     }
 
+    /// <summary>Builds the routing-only flow (used by online evaluation).</summary>
+    public static Flow BuildRouteFlow()
+    {
+        var flow = BuildRouting(out _, out _, out _);
+        return flow;
+    }
+
     private static Flow BuildRouting(
         out Port<K8sProblem> k8s,
         out Port<GitlabProblem> gitlab,

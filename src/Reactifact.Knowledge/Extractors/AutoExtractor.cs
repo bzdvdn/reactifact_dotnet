@@ -28,6 +28,26 @@ public sealed class AutoExtractor : IExtractor
         {
             extractor = new JsonExtractor();
         }
+        else if (contentType == "application/pdf" || suffix == ".pdf")
+        {
+            extractor = new PdfExtractor();
+        }
+        else if (contentType == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+                 suffix == ".docx")
+        {
+            extractor = new DocxExtractor();
+        }
+        else if (contentType is "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" or
+                 "application/vnd.ms-excel.sheet.macroEnabled.12" ||
+                 suffix is ".xlsx" or ".xlsm")
+        {
+            extractor = new XlsxExtractor();
+        }
+        else if (contentType == "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
+                 suffix == ".pptx")
+        {
+            extractor = new PptxExtractor();
+        }
         else if (contentType is "application/xml" or "text/xml" || suffix == ".xml" ||
                  (contentType.EndsWith("+xml", StringComparison.Ordinal) && !contentType.StartsWith("image/", StringComparison.Ordinal)))
         {

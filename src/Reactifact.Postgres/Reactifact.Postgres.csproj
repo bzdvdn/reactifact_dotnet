@@ -6,7 +6,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.Postgres</PackageId>
     <Version>0.45.0</Version>
-    <Description>PostgreSQL session and run-trace stores for Reactifact.</Description>
+    <Description>PostgreSQL session, run-trace and knowledge stores for Reactifact: sessions, traces, pgvector index, document archive and job ledger.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\Reactifact.Knowledge\Reactifact.Knowledge.csproj" />
   </ItemGroup>
 
   <ItemGroup>

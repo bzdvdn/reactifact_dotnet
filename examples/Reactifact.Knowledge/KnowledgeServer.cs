@@ -120,13 +120,9 @@ public static class KnowledgeServer
         foreach (var knowledgeApi in new[] { "/api/knowledge", "/knowledge/api/knowledge" })
         {
             web.MapGet($"{knowledgeApi}/status", () => HandleKnowledgeStatusAsync(backend));
-            web.MapGet($"{knowledgeApi}/jobs", () => Results.Json(Array.Empty<object>(), JsonDefaults.Options));
-            web.MapGet($"{knowledgeApi}/jobs/{{id}}", (string id) =>
-                Results.Json(new Dictionary<string, object?> { ["detail"] = "job ledger is not configured" },
-                    JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound));
-            web.MapPost($"{knowledgeApi}/jobs/{{id}}/cancel", (string id) =>
-                Results.Json(new Dictionary<string, object?> { ["detail"] = "job ledger is not configured" },
-                    JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound));
+            web.MapGet($"{knowledgeApi}/jobs", (Delegate)((HttpContext context) => HandleKnowledgeJobsAsync(context, backend)));
+            web.MapGet($"{knowledgeApi}/jobs/{{id}}", (string id) => HandleKnowledgeJobAsync(id, backend));
+            web.MapPost($"{knowledgeApi}/jobs/{{id}}/cancel", (string id) => HandleKnowledgeJobCancelAsync(id, backend));
         }
         web.MapGet("/knowledge", () => KnowledgePage("knowledge.html"));
         web.MapGet("/knowledge/{**rest}", () => KnowledgePage("knowledge.html"));
@@ -285,6 +281,44 @@ public static class KnowledgeServer
             },
             ["sources"] = sources,
         }, JsonDefaults.Options);
+    }
+
+    private static async Task<IResult> HandleKnowledgeJobsAsync(HttpContext context, KnowledgeBackend backend)
+    {
+        var query = context.Request.Query;
+        var source = query["source"].FirstOrDefault();
+        var status = query["status"].FirstOrDefault();
+        var limit = 20;
+        if (query["limit"].FirstOrDefault() is { } rawLimit &&
+            int.TryParse(rawLimit, out var parsed) && parsed > 0)
+        {
+            limit = parsed;
+        }
+        var jobs = await backend.Ledger.ListAsync(source, status, limit, context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(jobs.Select(job => job.ToDictionary()).ToArray(), JsonDefaults.Options);
+    }
+
+    private static async Task<IResult> HandleKnowledgeJobAsync(string id, KnowledgeBackend backend)
+    {
+        var job = await backend.Ledger.GetAsync(id).ConfigureAwait(false);
+        if (job is null)
+        {
+            return Results.Json(new Dictionary<string, object?> { ["detail"] = "job not found" },
+                JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound);
+        }
+        return Results.Json(job.ToDictionary(), JsonDefaults.Options);
+    }
+
+    private static async Task<IResult> HandleKnowledgeJobCancelAsync(string id, KnowledgeBackend backend)
+    {
+        var job = await backend.Ledger.GetAsync(id).ConfigureAwait(false);
+        if (job is null)
+        {
+            return Results.Json(new Dictionary<string, object?> { ["detail"] = "job not found" },
+                JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound);
+        }
+        await backend.Ledger.CancelAsync(id).ConfigureAwait(false);
+        return Results.Json(new Dictionary<string, object?> { ["ok"] = true, ["id"] = id }, JsonDefaults.Options);
     }
 
     private static Dictionary<string, object?> ToRunDictionary(RunRecord run) => new()

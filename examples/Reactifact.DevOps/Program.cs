@@ -13,7 +13,7 @@ if (HasArg(args, "web", "--web"))
                   ?? Environment.GetEnvironmentVariable("DEVOPS_DATA_DIR");
     await using var web = DevOpsServer.BuildWebApplication(url, dataDir: dataDir);
     Console.WriteLine($"DevOps assistant web UI: {url}");
-    Console.WriteLine("Endpoints: POST /chat, POST /api/chat/stream, GET /api/runs/{sessionId}, GET /traces, /sessions, /hitl, /contracts");
+    Console.WriteLine("Endpoints: POST /chat, POST /api/chat/stream, GET /api/runs/{sessionId}, GET /traces, /sessions, /hitl, /contracts, POST /api/evals/run");
     await web.RunAsync();
     return;
 }
@@ -29,6 +29,18 @@ if (HasArg(args, "safety", "--safety"))
 if (HasArg(args, "catalog", "--catalog"))
 {
     await DevOpsCatalogDemo.RunAsync();
+    return;
+}
+
+if (HasArg(args, "branches", "--branches"))
+{
+    await DevOpsBranchesDemo.RunAsync();
+    return;
+}
+
+if (HasArg(args, "online-eval", "--online-eval", "onlineeval"))
+{
+    await DevOpsOnlineEval.RunAsync();
     return;
 }
 
