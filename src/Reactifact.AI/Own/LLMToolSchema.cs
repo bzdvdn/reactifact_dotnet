@@ -109,6 +109,9 @@ internal static class LLMToolSchema
         };
     }
 
+    internal static string BuildTypeSchema(Type type) =>
+        JsonSerializer.Serialize(ForType(type, 0), JsonDefaults.Options);
+
     public static string DescribeType(Type type) =>
         type.ToString() is { Length: > 0 } name ? name : type.Name;
 }
