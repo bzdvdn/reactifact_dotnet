@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.32` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.33` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -110,7 +110,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; декларативные `LLMSpec`/`EmbeddingSpec` (`FromMapping`/`FromEnvironment`/`DetectEnvironment`/`Build`/`BuildRequired`/`Describe`), `ProviderConfigException`, `ResilientLLMProvider`/`ResilientEmbedder` (timeout/retry/backoff/pacing), `DotEnv`, `IEmbedder`/`OpenAICompatibleEmbedder`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
-| Chat engine | `Chat` (`Reactifact`): `StreamAsync` (transport-neutral `session` → `status`/`tool`… → `message`), `InvokeAsync`, `HistoryAsync`, `DeleteSessionAsync`; per-session `SemaphoreSlim` lock; fallback reply on turn failure; `ChatConfig` (`Store`, `SeedFactory`, `PendingAnswerFactory`, `ReplyFactory`, `DataFactory`, `HistoryFactory`, `FallbackReply`) |
+| Chat engine | `Chat` (`Reactifact`): `StreamAsync` (transport-neutral `session` → `status`/`tool`… → `message`), `InvokeAsync`, `HistoryAsync`, `DeleteSessionAsync`; per-session `SemaphoreSlim` lock; fallback reply on turn failure; `ChatConfig` (`Store`, `SeedFactory`, `PendingAnswerFactory`, `ReplyFactory`, `DataFactory`, `HistoryFactory`, `Memory`, `FallbackReply`); `ChatTranscript`; `ChatMemory` (`Keep`/`Summarize`/`BuildSummary`/`DigestId`, rolling `ChatDigest` pruning) |
 | ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`, `GET /ui` (встроенный тёмный дашборд: список/поиск трейсов, timeline спанов, tool-call/LLM-панели, contracts + mermaid, auto-refresh, copy hash); `MapReactifactChat(...)` → legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` + canonical **`POST /api/chat/stream`** (SSE `session`/`status`/`tool`/`message`/`error`), `POST /api/chat`, `GET/DELETE /api/runs/{sessionId}` (алиасы `/runs/{sessionId}`), всё через общий `Chat` engine; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`) |
 | Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, `/ui`, `/contracts/mermaid`); при настроенном `.env`/`appsettings.json`/env — LLM-агент (`BuildAgentApplication`) с `kubectl_get`/`gitlab_pipeline`/`ansible_last_failure`/`kubectl_restart` и approval-паузой |
 | Пример `Reactifact.Support` | порт Python support: `Question → lookup-order (@tool fetch_order) + retrieve-policy → Join → decide → reply / approval → finalize`, менеджерский approval через `PendingQuestion`, опциональный LLM только перефразирует проверенные факты, CLI-демо и веб-чат UI + traces UI |
@@ -1122,6 +1122,16 @@ await foreach (var ev in chat.StreamAsync("yes, approve it", "s1"))
 }
 var state = await chat.HistoryAsync("s1");
 await chat.DeleteSessionAsync("s1");
+
+// Bounded conversation memory: keep last N message artifacts, optionally summarize pruned ones.
+var memory = new ChatMemory
+{
+    MessageTypes = [typeof(UserMessage), typeof(Reply)],
+    Keep = 4,
+    DigestId = "digest",
+    Summarize = async (resources, previousDigest, stale, ct) => previousDigest + "\n" + string.Join("\n", stale.Select(a => a.Data)),
+};
+var transcript = ChatTranscript.FromContext(context, typeof(UserMessage)); // messages + waiting question
 ```
 
 - `Chat` — единый core-движок поверх `Application` + `ISessionStore`; хранит контекст между ходами, возобновляет `PendingQuestion` через `PendingAnswerFactory`, сохраняет сессию после запуска, эмитит `ChatEvent` (`Session`/`Status`/`Tool`/`Message`), при ошибке запуска отдаёт fallback-сообщение (`FallbackReply`, `Data["error"]`).
@@ -1130,7 +1140,8 @@ await chat.DeleteSessionAsync("s1");
   - canonical `POST /api/chat/stream` (`{message, session_id?}`) → SSE `event: session` `{session_id}`, `event: status|tool` `{message, source_kind, data?}`, `event: message` (`ChatTurnResult`), `event: error` `{error:{code,message}, message}`;
   - `POST /api/chat` — тот же turn без SSE; `GET/DELETE /api/runs/{sessionId}` (и `/runs/{sessionId}`) — состояние сессии и удаление;
   - legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` сохранены для совместимости (UI примеров уже ходят в `/api/chat/stream` и `/api/runs/{sessionId}`).
-- Default history отдаёт `messages` (`user`/`assistant` по seed/остальным артефактам), `artifacts` (id/type/version/sha256/data), `waiting`, `pendingQuestion`, `hash`; `HistoryFactory` может дать свою проекцию.
+- Default history отдаёт `messages` (`user`/`assistant` по seed/остальным текстовым артефактам, включая pending-вопрос с `waiting:true`), `artifacts` (id/type/version/sha256/data), `waiting`, `pendingQuestion`, `hash`; `HistoryFactory` может дать свою проекцию. `ChatTranscript.FromContext(...)` строит типизированный transcript (`ChatTranscriptMessage`) и `ToState()`.
+- `ChatMemory` (аналог Python): после turn-а оставляет последние `Keep` артефактов из `MessageTypes`, удаляет старые патчем автора `chat-memory`; при `Summarize` передаёт `(resources, previousDigestText, staleArtifacts)` и сохраняет rolling digest (`DigestId`, по умолчанию `ChatDigest`, либо `BuildSummary(text)`).
 
 ### Progress из доменных функций (`IProgress<string>`)
 
@@ -1296,7 +1307,7 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     242 теста: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     246 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1308,6 +1319,7 @@ tests/Reactifact.Tests/     242 теста: Context, Flow, Runtime, качест
                             `NodeContext<TOut>`/Ask/Outbox/method-group, `[Node]` binder
                             (nullable T?→None, source generator + reflection fallback),
                             Chat engine + canonical `/api/chat/stream`/`/api/runs`,
+                            ChatMemory/ChatTranscript,
                             rich dashboard,
                             outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,

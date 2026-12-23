@@ -825,6 +825,25 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   артефактов (для доменных примеров задаётся `HistoryFactory`); нет
   `POST /api/chat/clear` и heartbeat `: ping`.
 
+## Уточнения v0.33: ChatMemory и ChatTranscript
+
+- **`ChatMemory`.** Политика памяти для `Chat`: `MessageTypes`, `Keep`,
+  `Summarize(resources, previousDigest, stale, ct)`, `BuildSummary`, `DigestId`.
+  Применяется после `Application.RunAsync` до сохранения сессии: артефакты
+  message-типов сверх `Keep` удаляются патчем с автором `chat-memory`; при
+  `Summarize` создаётся/обновляется digest-артефакт (`ChatDigest(text)` по
+  умолчанию), предыдущий digest передаётся в callback. Валидация выполняется
+  в конструкторе `Chat`.
+- **`ChatTranscript`/`ChatTranscriptMessage`.** Реконструкция сообщений из
+  `IReadOnlyContext` по текстовым артефактам (seed-тип → user, остальные →
+  assistant) с добавлением pending-вопроса (`waiting:true`, `QuestionId`);
+  `ToState()` отдаёт JSON-словарь. Default history `Chat.HistoryAsync` теперь
+  использует `ChatTranscript`.
+- **Границы.** Нет `compact_commits` (сжатия commit-лога) и полноценных
+  Python `ChatMemory.from_transcript`/rollup-транскрипта; `Summarize` получает
+  `Application.Resources` (не per-turn resources); prune удаляет артефакты
+  из истории без отдельного archive-store.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
