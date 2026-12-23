@@ -72,6 +72,9 @@ public class NodeContext
     /// <summary>Effect slot for low-level planned operations.</summary>
     public Effects Effects { get; }
 
+    /// <summary>High-level changes collaborator for producing multiple artifacts or links.</summary>
+    public Changes Changes => new(this);
+
     /// <summary>Cancellation token cancelled on timeout or on a sibling's fail-loud error.</summary>
     public CancellationToken CancellationToken { get; }
 

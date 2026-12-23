@@ -124,6 +124,24 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
             }
             return new ReturnModel(wrapper, ReturnKind.NodeOutput, output, ConversionKind.NodeOutput);
         }
+        if (IsNamed(inner, "Reactifact", "Linked", 1))
+        {
+            var output = ((INamedTypeSymbol)inner).TypeArguments[0];
+            if (!IsAccessible(output))
+            {
+                return null;
+            }
+            return new ReturnModel(wrapper, ReturnKind.Payload, output, ConversionKind.Linked);
+        }
+        if (IsNamed(inner, "Reactifact", "Updated", 1))
+        {
+            var output = ((INamedTypeSymbol)inner).TypeArguments[0];
+            if (!IsAccessible(output))
+            {
+                return null;
+            }
+            return new ReturnModel(wrapper, ReturnKind.Payload, output, ConversionKind.Updated);
+        }
         if (IsNamed(inner, "Reactifact", "NodeOutput", 0))
         {
             return null;
@@ -239,6 +257,11 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
         if (IsNamed(type, "Reactifact", "Outbox", 0))
         {
             kind = "Outbox";
+            return true;
+        }
+        if (IsNamed(type, "Reactifact", "Changes", 0))
+        {
+            kind = "Changes";
             return true;
         }
         if (IsNamed(type, "Reactifact", "Human", 1) &&
@@ -418,7 +441,7 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
         var lambda = model.ReturnWrapper == ReturnWrapper.Sync ? "ctx =>" : "async ctx =>";
         builder.AppendLine($"            return new global::System.Func<global::Reactifact.NodeContext<{model.OutputTypeDisplay}>, global::System.Threading.Tasks.Task<global::Reactifact.NodeOutput<{model.OutputTypeDisplay}>>>({lambda}");
         builder.AppendLine("            {");
-        if (model.Parameters.Any(p => IsSpecial(p.Kind) && p.Kind is "Progress" or "Outbox" or "Human" or "StringProgress"))
+        if (model.Parameters.Any(p => IsSpecial(p.Kind) && p.Kind is "Progress" or "Outbox" or "Changes" or "Human" or "StringProgress"))
         {
             if (model.Parameters.Any(p => p.Kind == "Progress"))
             {
@@ -427,6 +450,10 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
             if (model.Parameters.Any(p => p.Kind == "Outbox"))
             {
                 builder.AppendLine("                global::Reactifact.Outbox outbox = null;");
+            }
+            if (model.Parameters.Any(p => p.Kind == "Changes"))
+            {
+                builder.AppendLine("                global::Reactifact.Changes changes = null;");
             }
             if (model.Parameters.Any(p => p.Kind == "Human"))
             {
@@ -486,6 +513,9 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
                 return;
             case "Outbox":
                 builder.AppendLine($"                arg_{index} = outbox ??= new global::Reactifact.Outbox(ctx);");
+                return;
+            case "Changes":
+                builder.AppendLine($"                arg_{index} = changes ??= new global::Reactifact.Changes(ctx);");
                 return;
             case "Human":
                 builder.AppendLine($"                arg_{index} = human ??= new global::Reactifact.Human<{model.OutputTypeDisplay}>(ctx);");
@@ -587,6 +617,14 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
         {
             return resultVariable;
         }
+        if (model.Conversion == ConversionKind.Linked)
+        {
+            return $"{resultVariable} is null ? global::Reactifact.NodeOutput<{model.OutputTypeDisplay}>.None : global::Reactifact.NodeOutput.Create<{model.OutputTypeDisplay}>({resultVariable}.Data, {resultVariable}.Id, global::System.Linq.Enumerable.ToArray({resultVariable}.Links))";
+        }
+        if (model.Conversion == ConversionKind.Updated)
+        {
+            return $"{resultVariable} is null ? global::Reactifact.NodeOutput<{model.OutputTypeDisplay}>.None : global::Reactifact.NodeOutput.Updated<{model.OutputTypeDisplay}>({resultVariable}.Id, {resultVariable}.Data, {resultVariable}.ExpectedVersion)";
+        }
         if (model.Conversion == ConversionKind.NullableValue)
         {
             return $"{resultVariable}.HasValue ? global::Reactifact.NodeOutput.Create<{model.OutputTypeDisplay}>({resultVariable}.Value) : global::Reactifact.NodeOutput<{model.OutputTypeDisplay}>.None";
@@ -599,7 +637,7 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
     }
 
     private static bool IsSpecial(string kind) =>
-        kind is "CancellationToken" or "Progress" or "Outbox" or "Human" or "Context" or "ReadOnlyContext" or "Resources" or "Trigger" or "StringProgress";
+        kind is "CancellationToken" or "Progress" or "Outbox" or "Changes" or "Human" or "Context" or "ReadOnlyContext" or "Resources" or "Trigger" or "StringProgress";
 
     private enum ReturnWrapper
     {
@@ -617,6 +655,8 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
     private enum ConversionKind
     {
         NodeOutput,
+        Linked,
+        Updated,
         Reference,
         Value,
         NullableValue,

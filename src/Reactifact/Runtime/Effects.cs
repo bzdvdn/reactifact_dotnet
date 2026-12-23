@@ -50,6 +50,38 @@ public sealed class Effects
     /// <summary>Creates or refreshes an artifact with an explicit id.</summary>
     public EffectHandle<T> Upsert<T>(T data, string id) => Create(data, id);
 
+    internal EffectHandle<T> CreateSide<T>(T data, string? id = null)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (id is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        }
+        id ??= _newId(data);
+        Operations.Add(new CreateOperation(id, data) { Unconstrained = true });
+        return new EffectHandle<T>(this, id, data);
+    }
+
+    internal EffectHandle<T>? CreateOnceSide<T>(T data, string id)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        if (_readContext.Get(id) is not null ||
+            Operations.Any(op => op is CreateOperation create && create.Id == id))
+        {
+            return null;
+        }
+        return CreateSide(data, id);
+    }
+
+    internal Effects UpdateSide<T>(string id, T data, int? expectedVersion = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(data);
+        Operations.Add(new UpdateOperation(id, data, expectedVersion) { Unconstrained = true });
+        return this;
+    }
+
     /// <summary>Plans an update of an existing artifact with an optional expected version.</summary>
     public Effects Update<T>(string id, T data, int? expectedVersion = null)
     {

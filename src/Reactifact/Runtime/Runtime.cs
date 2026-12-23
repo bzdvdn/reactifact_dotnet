@@ -1038,11 +1038,17 @@ internal sealed class Runtime(
             switch (operation)
             {
                 case CreateOperation create:
-                    ValidateType(node, create.Data.GetType());
+                    if (!create.Unconstrained)
+                    {
+                        ValidateType(node, create.Data.GetType());
+                    }
                     produced.Add(create.Id);
                     break;
                 case UpdateOperation update:
-                    ValidateType(node, update.Data.GetType());
+                    if (!update.Unconstrained)
+                    {
+                        ValidateType(node, update.Data.GetType());
+                    }
                     produced.Add(update.Id);
                     break;
                 case DeleteOperation delete:

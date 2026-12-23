@@ -120,6 +120,11 @@ internal static class NodeMethodBinder
             plan = Special(ParameterKind.Access, parameter);
             return true;
         }
+        if (type == typeof(Changes))
+        {
+            plan = Special(ParameterKind.Changes, parameter);
+            return true;
+        }
         if (type == typeof(Human<TOut>))
         {
             plan = Special(ParameterKind.Human, parameter);
@@ -236,6 +241,16 @@ internal static class NodeMethodBinder
         {
             return new ReturnInfo<TOut>(wrapper, ValueKind.NodeOutput);
         }
+        if (inner.IsGenericType && inner.GetGenericTypeDefinition() == typeof(Linked<>) &&
+            inner.GetGenericArguments()[0] == typeof(TOut))
+        {
+            return new ReturnInfo<TOut>(wrapper, ValueKind.Linked);
+        }
+        if (inner.IsGenericType && inner.GetGenericTypeDefinition() == typeof(Updated<>) &&
+            inner.GetGenericArguments()[0] == typeof(TOut))
+        {
+            return new ReturnInfo<TOut>(wrapper, ValueKind.Updated);
+        }
         if (inner == typeof(NodeOutput))
         {
             return new ReturnInfo<TOut>(wrapper, ValueKind.NodeOutputBase);
@@ -262,6 +277,7 @@ internal static class NodeMethodBinder
         Progress,
         Outbox,
         Access,
+        Changes,
         Human,
         Context,
         ReadOnlyContext,
@@ -295,6 +311,8 @@ internal static class NodeMethodBinder
         Payload,
         NodeOutput,
         NodeOutputBase,
+        Linked,
+        Updated,
     }
 
     private sealed class BoundNodeMethod<TOut>(
@@ -310,6 +328,7 @@ internal static class NodeMethodBinder
             Progress? progress = null;
             Outbox? outbox = null;
             Access? access = null;
+            Changes? changes = null;
             Human<TOut>? human = null;
             IProgress<string>? stringProgress = null;
             for (var i = 0; i < plans.Length; i++)
@@ -321,6 +340,7 @@ internal static class NodeMethodBinder
                     ParameterKind.Progress => progress ??= new Progress(context),
                     ParameterKind.Outbox => outbox ??= new Outbox(context),
                     ParameterKind.Access => access ??= context.Resources.CreateAccess(),
+                    ParameterKind.Changes => changes ??= new Changes(context),
                     ParameterKind.Human => human ??= new Human<TOut>(context),
                     ParameterKind.Context => context,
                     ParameterKind.ReadOnlyContext => context.Context,
@@ -407,6 +427,28 @@ internal static class NodeMethodBinder
                     }
                     throw new InvalidOperationException(
                         $"node '{nodeName}': method returned {Describe(value)} that is not NodeOutput<{typeof(TOut).Name}>");
+                case ValueKind.Linked:
+                    if (value is null)
+                    {
+                        return NodeOutput<TOut>.None;
+                    }
+                    if (value is Linked<TOut> linked)
+                    {
+                        return NodeOutput.Create(linked.Data, linked.Id, linked.Links.ToArray());
+                    }
+                    throw new InvalidOperationException(
+                        $"node '{nodeName}': method returned {Describe(value)} instead of Linked<{typeof(TOut).Name}>");
+                case ValueKind.Updated:
+                    if (value is null)
+                    {
+                        return NodeOutput<TOut>.None;
+                    }
+                    if (value is Updated<TOut> updated)
+                    {
+                        return NodeOutput.Updated(updated.Id, updated.Data, updated.ExpectedVersion);
+                    }
+                    throw new InvalidOperationException(
+                        $"node '{nodeName}': method returned {Describe(value)} instead of Updated<{typeof(TOut).Name}>");
                 case ValueKind.Payload:
                     if (value is null)
                     {
