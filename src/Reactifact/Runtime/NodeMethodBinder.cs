@@ -235,7 +235,8 @@ internal static class NodeMethodBinder
         {
             return new ReturnInfo<TOut>(wrapper, ValueKind.NodeOutputBase);
         }
-        if (typeof(TOut).IsAssignableFrom(inner))
+        if (typeof(TOut).IsAssignableFrom(inner) ||
+            Nullable.GetUnderlyingType(inner) == typeof(TOut))
         {
             return new ReturnInfo<TOut>(wrapper, ValueKind.Payload);
         }
@@ -399,12 +400,15 @@ internal static class NodeMethodBinder
                     throw new InvalidOperationException(
                         $"node '{nodeName}': method returned {Describe(value)} that is not NodeOutput<{typeof(TOut).Name}>");
                 case ValueKind.Payload:
+                    if (value is null)
+                    {
+                        return NodeOutput<TOut>.None;
+                    }
                     if (value is TOut payload)
                     {
                         if (payload is null)
                         {
-                            throw new InvalidOperationException(
-                                $"node '{nodeName}': method returned null instead of {typeof(TOut).Name}");
+                            return NodeOutput<TOut>.None;
                         }
                         return NodeOutput.Create(payload);
                     }

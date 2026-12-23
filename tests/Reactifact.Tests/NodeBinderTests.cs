@@ -74,6 +74,31 @@ public class NodeBinderTests
     }
 
     [Node]
+    private static async Task<Answer?> AskOrNullStep(
+        Seed seed,
+        Human<Answer> human,
+        Progress progress,
+        CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (seed.Text == "ask")
+        {
+            progress.Report("Pausing with a nullable result…");
+            human.Ask<OtherAnswer>(
+                "Approve nullable?",
+                QuestionKind.Approval,
+                notes: new Dictionary<string, object?> { ["seed"] = seed.Text },
+                id: "nullable-question");
+            return null;
+        }
+        return new Answer("nullable:" + seed.Text);
+    }
+
+    [Node]
+    private static int? MaybeInt(Seed seed) => seed.Text == "none" ? null : seed.Text.Length;
+
+    [Node]
     private static Task<Answer> AttributedStep(
         [FromInput("seed")] Seed input,
         [FromService] Greeter seed,
@@ -145,6 +170,39 @@ public class NodeBinderTests
         Assert.Equal("ok:ship", answered.Require<Answer>().Data.Text);
         Assert.Equal(["notify:ship"], dispatched);
         Assert.Equal(ActionStatus.Dispatched, answered.Context.Require<PendingAction>("action:notify:ship").Data.Status);
+    }
+
+    [Fact]
+    public async Task Node_Method_Nullable_Return_Maps_Null_To_None_And_Keeps_Ask_Effect()
+    {
+        var flow = new Flow("node-nullable");
+        var seed = flow.Input<Seed>();
+        var step = flow.Node<Answer>("nullable", AskOrNullStep, Inputs.Of(("seed", seed)));
+        flow.Output(step);
+        var app = flow.BuildApplication();
+
+        var asked = await app.RunAsync(new Seed("ask"));
+
+        Assert.Null(asked.Latest<Answer>());
+        var question = Assert.Single(asked.Context.PendingQuestions());
+        Assert.Equal("nullable-question", question.Id);
+        Assert.Equal("Approve nullable?", question.Data.Question);
+        Assert.Equal(ArtifactTypes.IdOf<OtherAnswer>(), question.Data.AnswerTypeId);
+        Assert.Equal("ask", question.Data.Notes!["seed"]);
+
+        var answered = await app.RunAsync(new Seed("go"));
+        Assert.Equal("nullable:go", answered.Require<Answer>().Data.Text);
+
+        var intFlow = new Flow("node-nullable-value");
+        var intSeed = intFlow.Input<Seed>();
+        var intStep = intFlow.Node<int>("maybe-int", MaybeInt, Inputs.Of(("seed", intSeed)));
+        intFlow.Output(intStep);
+        var intApp = intFlow.BuildApplication();
+
+        var none = await intApp.RunAsync(new Seed("none"));
+        Assert.Null(none.Latest<int>());
+        var value = await intApp.RunAsync(new Seed("abc"));
+        Assert.Equal(3, value.Require<int>().Data);
     }
 
     [Fact]
