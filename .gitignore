@@ -1,0 +1,33 @@
+# Build output
+bin/
+obj/
+artifacts/
+*.nupkg
+*.snupkg
+
+# Test output
+TestResults/
+coverage/
+coverage.*
+*.trx
+*.received.*
+
+# IDE / tooling
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+.dotnet/
+
+# Runtime-local state
+.reactifact/
+*.db
+*.db-shm
+*.db-wal
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db

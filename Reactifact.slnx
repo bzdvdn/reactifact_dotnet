@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/examples/">
+    <Project Path="examples/Reactifact.Demo/Reactifact.Demo.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Reactifact.Sqlite/Reactifact.Sqlite.csproj" />
+    <Project Path="src/Reactifact/Reactifact.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Reactifact.Tests/Reactifact.Tests.csproj" />
+  </Folder>
+</Solution>
