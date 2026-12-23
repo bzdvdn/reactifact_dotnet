@@ -5,10 +5,15 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt)
 {
     private readonly List<GenerationTrace> _generations = [];
     private readonly List<NodeSpan> _spans = [];
+    private readonly List<ToolCallSpan> _toolCalls = [];
+    private int _toolSequence;
 
     public void AddGeneration(GenerationTrace generation) => _generations.Add(generation);
 
     public void AddSpans(IEnumerable<NodeSpan> spans) => _spans.AddRange(spans);
+
+    public void AddToolCall(ToolCallSpan span) =>
+        _toolCalls.Add(span with { Sequence = Interlocked.Increment(ref _toolSequence) });
 
     public RunTrace Build(RunStats stats, string hash)
     {
@@ -29,6 +34,7 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt)
                 .OrderBy(span => span.Generation)
                 .ThenBy(span => span.Index)
                 .ToArray(),
+            ToolCalls = _toolCalls.OrderBy(span => span.Sequence).ToArray(),
         };
     }
 }

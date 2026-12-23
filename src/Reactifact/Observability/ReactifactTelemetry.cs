@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Threading;
 
 namespace Reactifact;
 
@@ -12,6 +13,59 @@ public static class ReactifactTelemetry
 {
     /// <summary>The activity source name: <c>Reactifact</c>.</summary>
     public const string SourceName = "Reactifact";
+
+    private static readonly AsyncLocal<TraceCollector?> ActiveCollector = new();
+
+    /// <summary>
+    /// Records one tool invocation into the active run trace, when tool code
+    /// executes inside a traced node. Does nothing outside a traced run.
+    /// </summary>
+    public static void RecordToolCall(
+        string name,
+        string? group,
+        bool destructive,
+        bool requiresApproval,
+        bool succeeded,
+        double durationMs,
+        string? error = null)
+    {
+        var collector = ActiveCollector.Value;
+        collector?.AddToolCall(new ToolCallSpan
+        {
+            Name = name,
+            Group = group,
+            Destructive = destructive,
+            RequiresApproval = requiresApproval,
+            Succeeded = succeeded,
+            Error = error,
+            DurationMs = durationMs,
+        });
+    }
+
+    internal static IDisposable BeginTraceScope(TraceCollector? collector)
+    {
+        if (collector is null)
+        {
+            return NoopDisposable.Instance;
+        }
+        var previous = ActiveCollector.Value;
+        ActiveCollector.Value = collector;
+        return new TraceScope(previous);
+    }
+
+    private sealed class TraceScope(TraceCollector? previous) : IDisposable
+    {
+        public void Dispose() => ActiveCollector.Value = previous;
+    }
+
+    private sealed class NoopDisposable : IDisposable
+    {
+        public static readonly NoopDisposable Instance = new();
+
+        public void Dispose()
+        {
+        }
+    }
 
     /// <summary>The shared activity source for runtime and adapter instrumentation.</summary>
     public static readonly ActivitySource Source = new(

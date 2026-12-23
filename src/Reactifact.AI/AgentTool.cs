@@ -54,16 +54,21 @@ public sealed class AgentTool
         }
         activity?.SetTag("reactifact.tool.destructive", Destructive);
         activity?.SetTag("reactifact.tool.requires_approval", RequiresApproval);
+        var watch = Stopwatch.StartNew();
         try
         {
             var result = await Function.InvokeAsync(arguments, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("reactifact.tool.succeeded", true);
+            ReactifactTelemetry.RecordToolCall(
+                Name, Group, Destructive, RequiresApproval, true, watch.Elapsed.TotalMilliseconds);
             return result;
         }
         catch (Exception ex)
         {
             activity?.SetTag("reactifact.tool.succeeded", false);
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            ReactifactTelemetry.RecordToolCall(
+                Name, Group, Destructive, RequiresApproval, false, watch.Elapsed.TotalMilliseconds, ex.Message);
             throw;
         }
     }

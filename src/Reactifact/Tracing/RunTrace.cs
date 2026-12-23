@@ -35,4 +35,7 @@ public sealed record RunTrace
 
     /// <summary>Node spans ordered by generation and work index.</summary>
     public IReadOnlyList<NodeSpan> Spans { get; init; } = [];
+
+    /// <summary>Tool invocations made during the run, ordered by sequence.</summary>
+    public IReadOnlyList<ToolCallSpan> ToolCalls { get; init; } = [];
 }

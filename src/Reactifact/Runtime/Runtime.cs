@@ -773,6 +773,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
         var effects = new Effects(state.Context, data => ReturnId(item.Trigger, state.Resources, data));
         var nodeContext = new NodeContext(
             state.Context, node, item.Trigger, item.Inputs, effects, token, state.Resources);
+        using var traceScope = ReactifactTelemetry.BeginTraceScope(state.Trace);
         try
         {
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
