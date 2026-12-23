@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.AspNetCore</PackageId>
-    <Version>0.42.0</Version>
+    <Version>0.43.0</Version>
     <Description>ASP.NET Core minimal API endpoints for Reactifact applications: run, SSE stream, contracts and traces.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

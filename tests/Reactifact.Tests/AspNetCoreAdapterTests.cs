@@ -132,7 +132,7 @@ public class AspNetCoreAdapterTests
         var ui = await server.Client.GetAsync("/ui");
         Assert.Equal(System.Net.HttpStatusCode.OK, ui.StatusCode);
         Assert.StartsWith("text/html", ui.Content.Headers.ContentType!.ToString());
-        Assert.Contains("Reactifact dashboard", await ui.Content.ReadAsStringAsync());
+        Assert.Contains("/traces/assets/app.css", await ui.Content.ReadAsStringAsync());
     }
 
     [Fact]

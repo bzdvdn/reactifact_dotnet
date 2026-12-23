@@ -21,13 +21,10 @@ public sealed class ReactifactApiOptions
     /// <summary>Include the full <see cref="RunTrace"/> in the <c>/run</c> response (default true).</summary>
     public bool IncludeTrace { get; set; } = true;
 
-    /// <summary>Serve the embedded traces/contracts dashboard at <c>GET /ui</c> (default true).</summary>
-    public bool EnableUi { get; set; } = true;
-
     /// <summary>
     /// Optional directory containing overrides for the embedded HTML/CSS pages
-    /// (<c>layout.html</c>, <c>traces.html</c>, <c>trace_run.html</c>,
-    /// <c>contracts.html</c>, <c>dashboard.html</c>, fragment templates, <c>app.css</c>).
+    /// (<c>traces.html</c>, <c>trace_run.html</c>, <c>sessions.html</c>,
+    /// <c>session.html</c>, <c>hitl.html</c>, <c>contracts.html</c>, <c>app.css</c>).
     /// Files missing from the directory fall back to the embedded copies.
     /// </summary>
     public string? TemplateDirectory { get; set; }

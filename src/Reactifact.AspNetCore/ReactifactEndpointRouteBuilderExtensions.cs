@@ -48,12 +48,7 @@ public static class ReactifactEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup(prefix);
         group.MapPost("/run", (Delegate)((HttpContext context) => HandleRunAsync(context, effective, seedType, options)));
         group.MapPost("/stream", (Delegate)((HttpContext context) => HandleStreamAsync(context, effective, seedType)));
-        if (options.EnableUi)
-        {
-            group.MapGet("/ui", () => Results.Content(
-                HtmlTemplates.LoadRaw("dashboard.html", options.TemplateDirectory),
-                "text/html; charset=utf-8"));
-        }
+        group.MapGet("/ui", () => Results.Redirect(prefix + "/traces"));
         var store = options.TraceStore ?? effective.Config.TraceStore;
         ReactifactPagesEndpointExtensions.MapContractsPages(
             group, effective, prefix, "Reactifact contracts", options.TemplateDirectory);
