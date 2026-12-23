@@ -381,6 +381,24 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   по key/полю); отсутствие поля у триггера — явная ошибка, как раньше.
   `NodeWiring.Scope` показывает имя поля или `key`.
 
+## Уточнения v0.14: `[Tool]`-атрибут
+
+- **Декоратор `@tool` в C# — это `[Tool]`.** Атрибут на публичном методе
+  (`Name`, `Description`, `Group`, `Tags`, `Destructive`, `RequiresApproval`)
+  заменяет обёртку `AgentTools.Function(delegate)` как основной способ
+  объявить инструмент. `AgentTools.FromObject(target, resources)` сканирует
+  методы, строит `AIFunction` через `AIFunctionFactory` с `JsonDefaults.Options`
+  и проверяет уникальность имён.
+- **DI в инструментах.** Рекомендуемый путь — конструктор класса инструментов
+  (`K8sTools(IK8sClient k8s)`), тогда зависимости вообще не попадают в схему.
+  Для параметров-зависимостей в самом методе добавлен `[Injected]`:
+  `ConfigureParameterBinding` исключает параметр из JSON-схемы и биндит его из
+  `RuntimeResources` при вызове (`MissingResourceException`, если ресурса нет).
+- **Метаданные и границы.** `AgentTool` несёт `Name/Description/Function/Group/
+  Tags/Destructive/RequiresApproval`. Принудительное approval-gate и
+  трассировка tool-call'ов не входят в этот шаг: `FunctionInvokingChatClient`
+  метаданные не читает — это следующий слой (policy + `FunctionInvoker`).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

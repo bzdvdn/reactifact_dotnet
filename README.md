@@ -5,13 +5,14 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.13` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.14` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
-> `QuestionKind`/статусами и `Scope`, `ScenarioLab`, eval, HTTP-адаптером
-> ASP.NET Core, CLI и примером `Reactifact.DevOps`. Демо из Python-версии
-> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> `QuestionKind`/статусами и `Scope`, `[Tool]`-атрибутом для методов,
+> `ScenarioLab`, eval, HTTP-адаптером ASP.NET Core, CLI и примером
+> `Reactifact.DevOps`. Демо из Python-версии воспроизведено полностью. См.
+> [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -98,7 +99,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
-| AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `AgentChat.WithTools/AskAsync` |
+| AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `[Tool]`/`[Injected]` + `AgentTools.FromObject(...)` (декоратор над методами, DI-параметры вне JSON-схемы, метаданные `Group/Tags/Destructive/RequiresApproval`), `AgentChat.WithTools/AskAsync` |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | ASP.NET Core адаптер | отдельный пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE progress + result/error), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`) |
@@ -693,6 +694,65 @@ scope: Scope.ByField("QueryId").WithOwner(typeof(Question));
   преобразование; `.Unscoped()` на порту отключает фильтр; в контракте
   `NodeWiring.Scope` — имя поля или `key`.
 
+### `@tool`-аналог: атрибут `[Tool]` над методом
+
+В C# нет декораторов Python, поэтому роль `@tool` выполняет атрибут
+`[Tool]` (плюс `[Injected]` для параметров из `RuntimeResources`). Раньше без
+него использовали только делегат-обёртку:
+
+```csharp
+// было: делегат с замыканием на клиент
+var kubectlGet = AgentTools.Function(
+    (string resource, string ns) => k8s.GetAsync(resource, ns, CancellationToken.None),
+    "kubectl_get", "Get the state of Kubernetes pods in a namespace.");
+```
+
+Теперь — обычный метод класса с внедрённым через конструктор клиентом (или
+`[Injected]`-параметром из `RuntimeResources`):
+
+```csharp
+public sealed class K8sTools(IK8sClient k8s)
+{
+    [Tool(Name = "kubectl_get", Description = "Get the state of Kubernetes pods in a namespace.",
+          Group = "k8s", Tags = ["read-only"])]
+    public Task<K8sSnapshot> KubectlGetAsync(
+        [Description("Resource kind, for example pods.")] string resource,
+        [Description("Namespace to inspect.")] string namespaceName,
+        CancellationToken cancellationToken = default) =>
+        k8s.GetPodsAsync(namespaceName, cancellationToken).AsTask();
+
+    [Tool(Name = "kubectl_restart", Description = "Restart a deployment.",
+          Group = "k8s-mutating", Tags = ["mutating"],
+          Destructive = true, RequiresApproval = true)]
+    public Task<string> KubectlRestartAsync(
+        [Description("Deployment name.")] string deployment,
+        [Description("Namespace.")] string namespaceName,
+        [Injected] IK8sClient client,
+        CancellationToken cancellationToken = default) => ...;
+}
+
+var resources = new RuntimeResources(services);
+var tools = AgentTools.FromObject(new K8sTools(k8s), resources);
+var reply = await AgentChat.AskAsync(
+    chatClient, "pods are crashlooping in production",
+    tools: tools.Select(tool => (AITool)tool.Function));
+```
+
+- `[Tool]` (метод, `Name`, `Description`, `Group`, `Tags`, `Destructive`,
+  `RequiresApproval`) — метаданные инструмента; `[Description]` на параметрах
+  попадает в JSON-схему; `CancellationToken` обрабатывается `AIFunctionFactory`.
+- `[Injected]`-параметр исключается из схемы модели и резолвится из
+  `RuntimeResources` при вызове (ошибка — `MissingResourceException`).
+  Альтернатива и рекомендация — внедрять клиента в конструктор класса
+  инструментов (`K8sTools(IK8sClient k8s)`).
+- `AgentTools.FromObject(target, resources)` сканирует публичные методы,
+  проверяет уникальность имён и возвращает `AgentTool` (`Name`, `Description`,
+  `Function`, `Group`, `Tags`, `Destructive`, `RequiresApproval`). Готовый
+  пример — `examples/Reactifact.DevOps/K8sTools.cs`.
+- `Destructive`/`RequiresApproval` пока только метаданные для будущего
+  policy/approval-слоя и каталога: `FunctionInvokingChatClient` их не
+  применяет автоматически.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -710,7 +770,7 @@ scope: Scope.ByField("QueryId").WithOwner(typeof(Question));
 | `None` из узла | `NodeOutput<T>.None` (типизированный no-op для объявленного выхода) |
 | `effects.create(...)` | `ctx.Effects.Create(...)` |
 | `flow.compile(config)` → `Application` | `flow.BuildApplication(config)` или `flow.Compile().CreateApplication(config)` |
-| `@tool` | `AgentTools.Function(delegate)` (`AIFunction`) + `ChatOptions.Tools`/`AgentChat.AskAsync` (`Reactifact.AI`) |
+| `@tool` | `[Tool]`-атрибут на методе + `AgentTools.FromObject(...)` (или `AgentTools.Function(delegate)`) + `ChatOptions.Tools`/`AgentChat.AskAsync` (`Reactifact.AI`) |
 | `Injected[T]`, `RuntimeResources` | `ctx.GetService<T>()` из `IServiceProvider` (`RunConfig.Services`, `Application.Override<T>`) |
 | `Outbox[T]` | `NodeOutput.Outbox<T>(payload, idempotencyKey)` + `RunConfig.Dispatcher` |
 | `ScenarioLab`, traces, sessions, CLI, HTTP, MCP | в дорожной карте |
@@ -768,9 +828,9 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     152 теста: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     154 теста: Context, Flow, Runtime, качество, контракты,
                             трассы, наблюдаемость, композиция, Scope, kinds, персистентность,
-                            SQLite, ресурсы/DI, outbox, AI, сценарии/golden, eval,
+                            SQLite, ресурсы/DI, outbox, AI/[Tool], сценарии/golden, eval,
                             HTTP, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
@@ -786,9 +846,11 @@ API), встроенные анализаторы .NET и `.editorconfig`.
    для HTTP-адаптера.
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
-3. **Агентные возможности дальше**: streaming-ответы LLM и tool-call
-   трассировка в `RunTrace`, ретраи/бэкофф outbox, per-run `ResourcesFactory`
-   (`ResourceContext`) с автоматическим закрытием ресурсов на turn.
+3. **Агентные возможности дальше**: enforcement `Destructive`/`RequiresApproval`
+   (HITL-approval поверх `FunctionInvokingChatClient.FunctionInvoker`),
+   `ToolCatalog` с поиском/загрузкой групп, tool-call трассировка в `RunTrace`,
+   streaming-ответы LLM, ретраи/бэкофф outbox, per-run `ResourcesFactory`
+   (`ResourceContext`).
 4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
    прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
@@ -850,6 +912,10 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   usage), а `FakeChatClient`/`AgentChat` не претендуют на роль полноценного
   агентного цикла — цикл вызовов инструментов делает `FunctionInvokingChatClient`
   из `Microsoft.Extensions.AI`.
+- `[Tool]`-метаданные `Destructive`/`RequiresApproval` пока не применяются
+  автоматически (нет approval-gate/трассировки tool-call'ов); `[Tool]`-методы
+  не поддерживают generic-методы; `Tags`/`Group` не участвуют в фильтрации,
+  пока нет `ToolCatalog`.
 - В `RunTrace` пока нет спанов LLM-вызовов и tool-call'ов.
 - Стадии: synthetic wake для `Turn`/`Context` и очередь событий; нет
   outbox-дренажа и отдельных tail-стадий.
