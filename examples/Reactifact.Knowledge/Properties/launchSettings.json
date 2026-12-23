@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Demo": {
+      "commandName": "Project",
+      "commandLineArgs": ""
+    },
+    "Web": {
+      "commandName": "Project",
+      "commandLineArgs": "web",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "Chat": {
+      "commandName": "Project",
+      "commandLineArgs": "chat"
+    },
+    "Eval": {
+      "commandName": "Project",
+      "commandLineArgs": "eval"
+    }
+  }
+}

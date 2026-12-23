@@ -1,9 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Reactifact.KnowledgeBase</AssemblyName>
+    <RootNamespace>Reactifact.KnowledgeBase</RootNamespace>
+    <Version>0.46.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />

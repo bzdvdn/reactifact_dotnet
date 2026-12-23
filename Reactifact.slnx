@@ -1,14 +1,27 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Reactifact/Reactifact.csproj" />
+    <Project Path="src/Reactifact.AI/Reactifact.AI.csproj" />
+    <Project Path="src/Reactifact.AI.Microsoft/Reactifact.AI.Microsoft.csproj" />
+    <Project Path="src/Reactifact.AspNetCore/Reactifact.AspNetCore.csproj" />
+    <Project Path="src/Reactifact.Cli/Reactifact.Cli.csproj" />
+    <Project Path="src/Reactifact.Generators/Reactifact.Generators.csproj" />
+    <Project Path="src/Reactifact.Knowledge/Reactifact.Knowledge.csproj" />
+    <Project Path="src/Reactifact.Knowledge.Cloud/Reactifact.Knowledge.Cloud.csproj" />
+    <Project Path="src/Reactifact.Knowledge.Sqlite/Reactifact.Knowledge.Sqlite.csproj" />
+    <Project Path="src/Reactifact.Logging/Reactifact.Logging.csproj" />
+    <Project Path="src/Reactifact.Masking/Reactifact.Masking.csproj" />
+    <Project Path="src/Reactifact.Mcp/Reactifact.Mcp.csproj" />
+    <Project Path="src/Reactifact.Postgres/Reactifact.Postgres.csproj" />
+    <Project Path="src/Reactifact.Sqlite/Reactifact.Sqlite.csproj" />
+  </Folder>
   <Folder Name="/examples/">
     <Project Path="examples/Reactifact.Demo/Reactifact.Demo.csproj" />
     <Project Path="examples/Reactifact.DevOps/Reactifact.DevOps.csproj" />
-  </Folder>
-  <Folder Name="/src/">
-    <Project Path="src/Reactifact.AI/Reactifact.AI.csproj" />
-    <Project Path="src/Reactifact.AspNetCore/Reactifact.AspNetCore.csproj" />
-    <Project Path="src/Reactifact.Cli/Reactifact.Cli.csproj" />
-    <Project Path="src/Reactifact.Sqlite/Reactifact.Sqlite.csproj" />
-    <Project Path="src/Reactifact/Reactifact.csproj" />
+    <Project Path="examples/Reactifact.Knowledge/Reactifact.KnowledgeExample.csproj" />
+    <Project Path="examples/Reactifact.KnowledgeBase/Reactifact.KnowledgeBase.csproj" />
+    <Project Path="examples/Reactifact.KnowledgeFormats/Reactifact.KnowledgeFormats.csproj" />
+    <Project Path="examples/Reactifact.Support/Reactifact.Support.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Reactifact.Tests/Reactifact.Tests.csproj" />

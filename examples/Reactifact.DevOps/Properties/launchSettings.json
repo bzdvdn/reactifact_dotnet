@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Demo": {
+      "commandName": "Project",
+      "commandLineArgs": ""
+    },
+    "Web": {
+      "commandName": "Project",
+      "commandLineArgs": "web",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "Chat": {
+      "commandName": "Project",
+      "commandLineArgs": "chat"
+    },
+    "Branches": {
+      "commandName": "Project",
+      "commandLineArgs": "branches"
+    },
+    "OnlineEval": {
+      "commandName": "Project",
+      "commandLineArgs": "online-eval"
+    }
+  }
+}

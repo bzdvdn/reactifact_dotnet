@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Reactifact.KnowledgeFormats</AssemblyName>
+    <RootNamespace>Reactifact.KnowledgeFormats</RootNamespace>
+    <Version>0.46.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Knowledge\Reactifact.Knowledge.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Knowledge.Sqlite\Reactifact.Knowledge.Sqlite.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Logging\Reactifact.Logging.csproj" />
+  </ItemGroup>
+</Project>

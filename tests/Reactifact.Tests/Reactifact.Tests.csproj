@@ -43,6 +43,7 @@
     <ProjectReference Include="..\..\examples\Reactifact.Knowledge\Reactifact.KnowledgeExample.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.KnowledgeBase\Reactifact.KnowledgeBase.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Knowledge.Cloud\Reactifact.Knowledge.Cloud.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.KnowledgeFormats\Reactifact.KnowledgeFormats.csproj" />
   </ItemGroup>
 
 </Project>
