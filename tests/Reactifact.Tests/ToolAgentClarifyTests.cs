@@ -53,6 +53,34 @@ public class ToolAgentClarifyTests
     }
 
     [Fact]
+    public async Task ToolAgent_Parses_Ask_Json_Embedded_In_Prose()
+    {
+        var provider = new FakeLLMProvider(
+            "To help investigate, I need to know the namespace.\n\n" +
+            "{\"type\":\"ask\",\"text\":\"Which namespace?\"}");
+        var result = await ToolLoop.RunAsync(
+            provider,
+            [LLMMessage.User("why is the pod down?")],
+            [],
+            new ToolLoopOptions { AllowClarify = true, MaxAsks = 1 });
+        Assert.Equal(ToolLoopStatus.WaitingForClarification, result.Status);
+        Assert.Equal("Which namespace?", result.PendingQuestion);
+    }
+
+    [Fact]
+    public async Task ToolAgent_Treats_Plain_Question_Before_Tools_As_Clarify()
+    {
+        var provider = new FakeLLMProvider("Which namespace is the pod in?");
+        var result = await ToolLoop.RunAsync(
+            provider,
+            [LLMMessage.User("why is the pod down?")],
+            [],
+            new ToolLoopOptions { AllowClarify = true, MaxAsks = 1 });
+        Assert.Equal(ToolLoopStatus.WaitingForClarification, result.Status);
+        Assert.Equal("Which namespace is the pod in?", result.PendingQuestion);
+    }
+
+    [Fact]
     public async Task ToolLoop_Ask_Is_Disabled_Without_AllowClarify()
     {
         var provider = new FakeLLMProvider();

@@ -229,7 +229,7 @@ internal static class UiTraceColumns
                 {
                     return resolution.ValueKind == JsonValueKind.String
                         ? resolution.GetString()
-                        : resolution.GetRawText();
+                        : DisplayObject(resolution);
                 }
             }
         }
@@ -342,8 +342,27 @@ internal static class UiTraceColumns
             JsonValueKind.False => "false",
             JsonValueKind.String => element.GetString(),
             JsonValueKind.Number => element.GetRawText(),
-            JsonValueKind.Object => element.GetRawText(),
+            JsonValueKind.Object => DisplayObject(element),
             _ => element.GetRawText(),
         };
+    }
+
+    private static string DisplayObject(JsonElement element)
+    {
+        foreach (var key in new[] { "answer", "comment", "text", "value" })
+        {
+            if (element.TryGetProperty(key, out var value) &&
+                value.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(value.GetString()))
+            {
+                return value.GetString()!;
+            }
+        }
+        if (element.TryGetProperty("approved", out var approved) &&
+            approved.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return approved.GetBoolean() ? "yes" : "no";
+        }
+        return element.GetRawText();
     }
 }

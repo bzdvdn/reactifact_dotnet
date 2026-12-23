@@ -286,7 +286,9 @@ public static class ToolLoop
             messages.Add(response.Message);
             if (calls.Count == 0)
             {
-                if (options.AllowClarify && TryParseAsk(text, out var askQuestion))
+                if (options.AllowClarify &&
+                    (TryParseAsk(text, out var askQuestion) ||
+                     (executed == 0 && TryDetectClarifyingQuestion(text, out askQuestion))))
                 {
                     if (asks >= Math.Max(0, options.MaxAsks))
                     {
@@ -1044,6 +1046,24 @@ public static class ToolLoop
 
     private static bool IsUsableAnswer(string? text) => !string.IsNullOrWhiteSpace(text);
 
+    private static bool TryDetectClarifyingQuestion(string? text, out string question)
+    {
+        question = "";
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+        var trimmed = text.Trim();
+        if (!trimmed.Contains('?', StringComparison.Ordinal) ||
+            trimmed.StartsWith('{') ||
+            trimmed.Contains("```", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        question = trimmed;
+        return true;
+    }
+
     private static bool TryParseAsk(string? text, out string question)
     {
         question = "";
@@ -1066,13 +1086,16 @@ public static class ToolLoop
             }
             trimmed = trimmed.Trim();
         }
-        if (!trimmed.StartsWith('{') || !trimmed.EndsWith('}'))
+        var start = trimmed.IndexOf('{');
+        var end = trimmed.LastIndexOf('}');
+        if (start < 0 || end <= start)
         {
             return false;
         }
+        var json = trimmed[start..(end + 1)];
         try
         {
-            using var document = JsonDocument.Parse(trimmed);
+            using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("type", out var type) ||

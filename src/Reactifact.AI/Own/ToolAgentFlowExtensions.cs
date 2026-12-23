@@ -45,10 +45,12 @@ public static class ToolAgentFlowExtensions
         var effective = options ?? new ToolAgentOptions();
         var approvalPort = flow.Watch<ToolApprovalAnswer>($"{name}:approval").Optional();
         var clarifyPort = flow.Watch<ToolClarifyAnswer>($"{name}:clarify").Optional();
+        var questionPort = flow.Watch<PendingQuestion>($"{name}:question").Readonly().Optional();
         var inputs = Inputs.Of(
             ("source", source),
             ("approval", approvalPort),
-            ("clarify", clarifyPort));
+            ("clarify", clarifyPort),
+            ("question", questionPort));
 
         return flow.Node<ToolAgentReply>(
             $"{name}:tool",
