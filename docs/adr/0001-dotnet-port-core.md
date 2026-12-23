@@ -735,6 +735,32 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   аннотациям (Python `progress: Progress`) по-прежнему требует source
   generator/adapter; `Resume` как node-effect пока не добавлен.
 
+## Уточнения v0.29: reflection-биндер `[Node]`-методов
+
+- **Два способа в одном `flow.Node`.** Остаётся явный `NodeContext<TOut>`-путь
+  (лямбда/method group) и добавлен overload `Node<TOut>(name, Delegate, ...)`
+  / `Node<TOut>(Delegate, ..., name?)`. C# overload resolution выбирает
+  типизированный `Func<NodeContext<TOut>, ...>` для методов с `NodeContext`,
+  а Delegate-ветку — для доменных сигнатур. `[Node]` — маркер без аргументов;
+  имя берётся из аргумента `name` или из имени метода.
+- **Авто-биндинг.** `NodeMethodBinder` (reflection) строит план параметров:
+  входы по имени/`[FromInput]` (`Artifact<T>`, payload `T`, many
+  `IReadOnlyList<...>`), `[FromService]`/любой сервис из `RuntimeResources`,
+  `Progress`, `Outbox`, `Human<TOut>`, `NodeContext`/`NodeContext<TOut>`,
+  `IReadOnlyContext`, `RuntimeResources`, `ArtifactEvent`, `IProgress<string>`,
+  `CancellationToken`; optional-параметры получают дефолт/`null`. Результат
+  `T`/`Task<T>`/`ValueTask<T>` оборачивается в `NodeOutput<T>`, `NodeOutput<T>`
+  и `void`/`Task` поддерживаются напрямую.
+- **Интерактивные коллабораторы.** `Human<TOut>.Ask<TAnswer>` возвращает
+  `NodeOutput<TOut>.None`, `Outbox.Enqueue` пишет `PendingAction` через
+  `Effects.CreateOnce` без остановки узла; `Progress.Report` форвардит в
+  `ctx.Progress`.
+- **Пример и ограничения.** `DevOpsFlow` route-узел переведён на `[Node]`
+  `RouteStep(UserRequest request, Progress progress)`. Пока reflection:
+  регистрация валидирует generic/by-ref/return type и ловит `[FromInput]`
+  на отсутствующий binding; invocation использует `MethodInfo.Invoke`;
+  trimming/AOT и compile-time проверки — задача будущего source generator.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
