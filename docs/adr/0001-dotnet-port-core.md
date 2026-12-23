@@ -1086,6 +1086,19 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `reactifact_traces` (без нормализованных `spans`/HITL ledger и серверных
   фильтров); append-log есть только у Postgres session store, не у SQLite.
 
+## Уточнения v0.43: удаление старого `/ui` в пользу `/traces`
+
+- **Один dashboard вместо двух.** Старый самодельный `dashboard.html` удалён из
+  `Reactifact.AspNetCore`; `GET /ui` теперь отдаёт редирект на
+  `<prefix>/traces` (Python-паритетные `traces.html`/`trace_run.html`).
+  `ReactifactApiOptions.EnableUi` удалён; опция `TemplateDirectory` и
+  `TraceColumns` остаются.
+- **Примеры ведут сразу в `/traces`.** `Reactifact.DevOps` и
+  `Reactifact.Support` ссылаются на `/traces`, `/sessions`, `/hitl`;
+  DevOps настраивает колонки `Domain`/`Summary`, Support — `TraceColumns.Chat()`.
+  Старый `/ui` больше не является отдельным UI, только redirect для
+  совместимости закладок.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

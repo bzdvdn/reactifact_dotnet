@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.42` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.43` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -24,7 +24,8 @@
 > (`Reactifact.Masking`), trace columns, trace redaction hook,
 > PostgreSQL checkpoint/session/trace stores (`Reactifact.Postgres`) с
 > append-log compaction сессий, durable trace tags, MCP-сервер, masking
-> SQLite-словарь и CLI `scenario --from-trace`.
+> SQLite-словарь и CLI `scenario --from-trace`; старый `/ui`-дашборд удалён,
+> `/ui` редиректит на Python-паритетный `/traces`.
 > Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
 
@@ -125,9 +126,9 @@ trace          3 spans · 4 generations · 44.1 ms
 | Trace redaction | `IRedactor`, `RegexRedactor` (email/SSN/IBAN/bearer/API keys), `NoopRedactor`; `RuntimeResources.Redactor` применяется только к тексту трасс (`ArtifactRef.Data`, LLM messages/response/reasoning, tool args/output/errors), не к живому `Context` |
 | Prompt masking (`Reactifact.Masking`) | `MaskingLLM` поверх `ILLMProvider`: `RegexDetector` (email/SSN/IBAN/bearer/API-key), `DictionaryDetector` с нормализацией слов/алиасами и `MaskStorage.Memory`/`Sqlite`, `MaskingPolicy` (`Allow`/`Mask`/`Block` по kind и ролям), детерминированные `PlaceholderCodec`/`MaskVault` (HMAC, per-request vault), `StreamUnmasker`, JSON-aware restore, `MaskEvent`, fail-closed `MaskBlockedException`/`MaskLimitExceededException` |
 | MCP (`Reactifact.Mcp`) | **Клиент:** `McpClient.ConnectHttpAsync`/`ConnectStdioAsync`: initialize/notifications, cached/refreshable `LLMTool` wrappers с `prefix=` и destructive annotations, `CallToolAsync`, resources/templates/read, prompts/list/get, `AttachAsync`; `McpHttpTransport` (JSON и SSE, session/protocol headers), `McpStdioTransport`. **Сервер:** `McpServer` — JSON-RPC `initialize`/`ping`/`tools/list`/`tools/call`/`resources/templates/list`/`resources/read`/`prompts/list`, проброс `LLMTool` с inputSchema/destructiveHint и `Context` как `context://artifacts/{type}`/`context://artifact/{id}`, `ServeStdioAsync` |
-| ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts` (HTML-шаблон Python-паритета), `GET /api/contracts`, `/contracts/describe`, `/contracts/mermaid`, `/contracts.md`, `GET /traces` (HTML dashboard), `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl`, JSON `/api/traces*`, `/api/ui/*` (фильтры/теги/сессии/HITL/diagram/compare/export); `/traces/assets/app.css` и `favicon.svg`; `GET /ui` (встроенный тёмный дашборд); `MapReactifactChat(...)` → legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` + canonical **`POST /api/chat/stream`** (SSE `session`/`status`/`tool`/`message`/`error`), `POST /api/chat`, `GET/DELETE /api/runs/{sessionId}` (алиасы `/runs/{sessionId}`), всё через общий `Chat` engine; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`, `TemplateDirectory`) |
-| Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, `/ui`, `/contracts/mermaid`); при настроенном `.env`/`appsettings.json`/env — LLM-агент (`BuildAgentApplication`) с `kubectl_get`/`gitlab_pipeline`/`ansible_last_failure`/`kubectl_restart` и approval-паузой |
-| Пример `Reactifact.Support` | порт Python support: `Question → lookup-order (@tool fetch_order) + retrieve-policy → Join → decide → reply / approval → finalize`, менеджерский approval через `PendingQuestion`, опциональный LLM только перефразирует проверенные факты, CLI-демо и веб-чат UI + traces UI |
+| ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts` (HTML-шаблон Python-паритета), `GET /api/contracts`, `/contracts/describe`, `/contracts/mermaid`, `/contracts.md`, `GET /traces` (Python-паритетный HTML dashboard), `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl`, JSON `/api/traces*`, `/api/ui/*` (фильтры/теги/сессии/HITL/diagram/compare/export); `/traces/assets/app.css` и `favicon.svg`; `GET /ui` редиректит на `/traces`; `MapReactifactChat(...)` → legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` + canonical **`POST /api/chat/stream`** (SSE `session`/`status`/`tool`/`message`/`error`), `POST /api/chat`, `GET/DELETE /api/runs/{sessionId}` (алиасы `/runs/{sessionId}`), всё через общий `Chat` engine; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `TemplateDirectory`, `TraceColumns`) |
+| Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, новые `/traces`/`/sessions`/`/hitl`, `/contracts/mermaid`, колонки Domain/Summary через `TraceColumns`); при настроенном `.env`/`appsettings.json`/env — LLM-агент (`BuildAgentApplication`) с `kubectl_get`/`gitlab_pipeline`/`ansible_last_failure`/`kubectl_restart` и approval-паузой |
+| Пример `Reactifact.Support` | порт Python support: `Question → lookup-order (@tool fetch_order) + retrieve-policy → Join → decide → reply / approval → finalize`, менеджерский approval через `PendingQuestion`, опциональный LLM только перефразирует проверенные факты, CLI-демо и веб-чат UI + новые `/traces`/`/sessions`/`/hitl` |
 | CLI (`Reactifact.Cli`) | dotnet-tool `reactifact`: `run` (загрузка `Application`/`CompiledFlow`/`Flow` из сборки по `--assembly`/`--type`/`--member`, сид из `--seed`/`--seed-file`/stdin/`--context`, бюджет, `--json`, `--trace`), `contracts` (wiring JSON/`--mermaid`/`--describe`), `traces` (SQLite store: список/`--latest`/`--id`), `version`, `help` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
 | Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
@@ -842,7 +843,7 @@ foreach (var call in result.Trace!.LlmCalls)
 ### UI, HTTP-чат и провайдеры
 
 ```csharp
-// ASP.NET Core: дашборд /ui (traces + contracts), API и чат в одном приложении
+// ASP.NET Core: Python-паритетные /traces + /contracts, API и чат в одном приложении
 app.MapReactifact(reactifactApp, options => options.TraceStore = new InMemoryTraceStore());
 app.MapReactifactChat(reactifactApp, new ReactifactChatOptions
 {
@@ -851,7 +852,7 @@ app.MapReactifactChat(reactifactApp, new ReactifactChatOptions
     ReplyFactory = result => result.Context.Latest<FinalReply>()?.Data.ToString() ?? "",
     PendingAnswerFactory = (message, answerTypeId) => /* типизированный ответ для HITL */ null,
 });
-// GET /ui — встроенный тёмный дашборд: список трейсов (spans/toolCalls/llmCalls) и контракт wiring,
+// GET /traces — Python-паритетный дашборд трейсов (сессии/HITL/compare/artifacts), GET /ui редиректит сюда,
 // без внешних CDN; POST /chat {sessionId,message} → {reply,waiting,pendingQuestion,hash,outcome};
 // GET /chat/history/{sessionId} → активные артефакты сессии.
 ```
@@ -1008,7 +1009,7 @@ dotnet run --project examples/Reactifact.DevOps -- web --url=http://127.0.0.1:50
 - **DevOps web-чат.** `DevOpsServer.BuildWebApplication(...)` монтирует
   `MapReactifactChat` (UI использует `POST /api/chat/stream` и показывает
   `⏳/🧠/🔧`-статусы агента и approval-карточку Approve/Deny),
-  `/ui`, `/traces`, `/contracts/mermaid` и `/health`;
+  новые `/traces`, `/traces/{id}`, `/sessions`, `/hitl`, `/api/ui/*`, `/contracts/mermaid` и `/health`;
   UI (`devops-web/index.html`) показывает домен, summary, evidence и ссылку на
   traces. Без настроенного провайдера работает детерминированный
   `devops-assistant` flow (route → specialist → AnyOf → reply). Скопируйте
@@ -1033,7 +1034,7 @@ dotnet run --project examples/Reactifact.DevOps -- web --url=http://127.0.0.1:50
   (`web/index.html`, тёмный UI с кнопками-примерами, spinner-статусами
   `Looking up the order…`/`Searching the refund policy…`/`Waiting for manager
   approval…`, approval-карточкой и decision context), `POST /chat/stream`
-  (SSE status/message), `POST /chat`, `GET /chat/history/{sid}`, `/ui` (новый
+  (SSE status/message), `POST /chat`, `GET /chat/history/{sid}`, новые `/traces`/`/sessions`/`/hitl` (новый
   timeline-дашборд traces + contracts), `/traces`, `/contracts/mermaid` и
   `/health`. `DataFactory` возвращает UI-проекцию состояния (`messages`,
   `last`, `waiting`) в `ChatReply.Data`.
