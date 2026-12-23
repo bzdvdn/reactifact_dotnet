@@ -1431,9 +1431,9 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-examples/Reactifact.Knowledge/ порт examples/knowledge: multi-source flow, evidence/claims, calculator, eval, CLI
+examples/Reactifact.Knowledge/ порт examples/knowledge: multi-source flow, evidence/claims, calculator, eval, CLI/web+SSE
 examples/Reactifact.KnowledgeBase/ порт examples/knowledge_base: индексация и запросы к KB
-tests/Reactifact.Tests/     324 теста: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     326 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1451,7 +1451,7 @@ tests/Reactifact.Tests/     324 теста: Context, Flow, Runtime, качест
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             guardrails/authz/memory, clarify-HITL, logging,
                             knowledge pipeline/SQLite, Sources/IndexSource/retrieval eval,
-                            Changes/Linked/Updated/[Node] generator, Knowledge examples,
+                            Changes/Linked/Updated/[Node] generator, Scope owner, Knowledge examples/web,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```

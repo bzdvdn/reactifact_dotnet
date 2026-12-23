@@ -1143,7 +1143,10 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   → детерминированный расчёт 3580 → answer с provenance/skills; CLI chat/demo/eval.
   `examples/Reactifact.KnowledgeBase` повторяет `knowledge_base/build.py`
   (SQLite/JSON docstore, Hash/Provider embedder, кэш, hybrid query).
-  Web-часть knowledge-примера пока не портирована.
+  Web-часть knowledge-примера портирована: `POST /api/chat/stream` (SSE с
+  `sources`/`claims`/`calculations`), `/api/runs/{sid}`, `/traces` с колонками
+  Question/Answer/Sources, `/contracts`, `/api/knowledge/status` (index count +
+  docstore runs) и страницы `/` + `/knowledge/`.
 
 ## Альтернативы
 
