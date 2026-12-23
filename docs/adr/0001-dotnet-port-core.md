@@ -971,6 +971,33 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `McpStdioTransport` рассчитан на newline-delimited JSON stdio-серверы и не
   проверяется live-процессом в тестах; HTTP-клиент проверен mock-транспортом.
 
+## Уточнения v0.38: prompt masking и trace columns
+
+- **Новый опциональный пакет `Reactifact.Masking`.** `MaskingLLM` оборачивает
+  `ILLMProvider`: маскирует содержимое сообщений по ролям политики (system
+  исключён по умолчанию), подставляет детерминированные placeholders
+  `[[KIND:digest]]`/алиасы, восстанавливает их в `Content`, `Reasoning`,
+  JSON structured output и потоковых чанках. `RegexDetector` покрывает
+  email/SSN/IBAN/bearer/API-key и поддерживает кастомные patterns;
+  `DictionaryDetector` ищет нормализованные n-граммы слов с алиасами и
+  poison-on-failure; `MaskingPolicy` задаёт `Allow`/`Mask`/`Block` по kind и
+  `MaxPlaceholders`; `PlaceholderCodec` использует HMAC-SHA256 + Base32,
+  `MaskVault` — per-request reverse map, `StreamUnmasker` удерживает хвост
+  токена между чанками. Ошибки fail-closed и не содержат исходных значений.
+- **Trace columns.** В ядре добавлены `TraceColumn`, direction/scope/source/
+  follow enum'ы и `TraceColumns.Chat()`; `ReactifactApiOptions.TraceColumns`
+  передаёт колонки в `/api/columns` и `/api/ui/columns`, а значения
+  возвращаются в `fields` списка/детали/экспорта трейсов. Извлекаются
+  артефактные поля (agent/type/direction/op_types/event_artifact/index/
+  scope run/session/related_run, dotted path) и timeline-пресеты
+  user_message/assistant_message/hitl_question/hitl_answer.
+- **UI.** Python-шаблон `traces.html` теперь получает непустой список колонок
+  и показывает выбранные поля в таблице; `/api/columns` также обновлён.
+- **Границы.** `DictionaryDetector(storage="sqlite")`, trace-redaction hook
+  (`RegexRedactor` для исходящих трасс) и Python `MaskingLLM`-совместимый
+  `aclose`/провайдер-специфичный `__getattr__` пока не портированы;
+  dictionary detector в C# хранит термины в памяти.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
