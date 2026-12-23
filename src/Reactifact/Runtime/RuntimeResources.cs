@@ -35,6 +35,9 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <summary>Optional guardrail policy applied to agent-produced artifacts before commit.</summary>
     public GuardrailPolicy? Guardrails { get; set; }
 
+    /// <summary>Optional logger factory used by framework components during a run.</summary>
+    public Microsoft.Extensions.Logging.ILoggerFactory? LoggerFactory { get; set; }
+
     /// <summary>Principal the run acts for (used with <see cref="Authorizer"/>).</summary>
     public Principal? Principal { get; set; }
 
@@ -280,6 +283,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
             Guardrails = Guardrails,
             Principal = Principal,
             Authorizer = Authorizer,
+            LoggerFactory = LoggerFactory,
         };
         foreach (var pair in _typed)
         {
