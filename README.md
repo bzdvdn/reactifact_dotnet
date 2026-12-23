@@ -5,12 +5,12 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.6` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.7` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста (JSON, файлы, SQLite),
-> сессиями, replay-верификацией, live-наблюдаемостью и композицией графа
-> (`AnyOf`, коррелированный `Join`, `Branch`/`Merge`, `Scope`/`Unscoped`).
-> Демо из Python-версии воспроизведено полностью. См.
-> [Дорожную карту](#дорожная-карта).
+> сессиями, replay-верификацией, live-наблюдаемостью, композицией графа и
+> агентными возможностями (DI-сервисы, Outbox-диспетчер, пакет
+> `Reactifact.AI` для `Microsoft.Extensions.AI`). Демо из Python-версии
+> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -73,6 +73,9 @@ trace          3 spans · 4 generations · 44.1 ms
 | Стадии | `flow.Stage(name, reopen, wake)` с барьером quiescence, `wake: Turn/Context/Events` и повторным входом |
 | Бюджеты | `Budget { MaxRuns, MaxIterations, MaxDuration }`; исходы `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted` |
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
+| DI-сервисы | `RunConfig.Services` (`IServiceProvider`), `Application.WithServices/Override<T>`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
+| Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); статусы `pending`/`dispatched`/`failed`, `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
+| AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `AgentChat.WithTools/AskAsync` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
 | Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
 | Время | `Context(TimeProvider)` — тестируемые детерминированные метки времени |
@@ -273,6 +276,61 @@ var other = branchA.Merge(branchB, MergePolicy.PreferOther);
   и пишет один коммит с автором `merge`; исходные контексты не меняются.
   Конфликт — одинаковый id с разным типом/содержимым.
 
+### Агенты: DI, Outbox и Microsoft.Extensions.AI
+
+```csharp
+// DI-сервисы: любой IServiceProvider (например, Microsoft.Extensions.DependencyInjection)
+using var services = new ServiceCollection()
+    .AddSingleton<IChatClient>(new FakeChatClient("model says hi"))
+    .BuildServiceProvider();
+
+var app = flow.BuildApplication(new RunConfig { Services = services });
+var overridden = app.Override<IChatClient>(new FakeChatClient("override")); // без пересборки flow
+
+// В узле:
+//   var client = ctx.GetService<IChatClient>();   // MissingResourceException, если сервиса нет
+//   var maybe = ctx.TryGetService<IOptional>();   // null, если не зарегистрирован
+
+// Outbox: узел фиксирует намерение, runtime доставляет его после коммита
+var notify = flow.Node<Notification>(
+    "notify",
+    ctx => NodeOutput.Outbox(
+        new Notification("notify:" + ctx.Value<Seed>("seed").Text),
+        idempotencyKey: "notify:1"),
+    Inputs.Of(("seed", seed.Changed())));
+var outboxApp = flow.BuildApplication(new RunConfig { Dispatcher = new MyDispatcher() });
+
+// Microsoft.Extensions.AI: инструменты и чат
+AIFunction greet = AgentTools.Function(
+    (string name) => "Hello " + name, "greet", "Greets a person by name");
+var reply = await AgentChat.AskAsync(fakeClient, "hi", tools: [greet], instructions: "be brief");
+var withTools = fakeClient.WithTools(maxIterations: 8);   // FunctionInvokingChatClient
+var replay = new ReplayChatClient(new FakeChatClient("r1"), "chat.jsonl"); // запись/воспроизведение
+```
+
+- **DI.** `RunConfig.Services` — стандартный `IServiceProvider`; `Application.Override<T>`
+  добавляет переопределение поверх текущего провайдера, `WithServices` заменяет
+  провайдер целиком. Сервисы резолвятся из корневого провайдера (scope на
+  запуск не создаётся).
+- **Outbox.** `NodeOutput.Outbox<T>` создаёт `PendingAction` с id
+  `action:{idempotencyKey}` идемпотентно: повторная генерация того же ключа
+  (даже после `dispatched`/`failed`) не создаёт новый интент. Диспетчер
+  вызывается после коммита генерации (и в конце запуска для восстановленных
+  контекстов) в порядке создания; успех → `dispatched`, исключение → `failed`
+  с `Attempts + 1` и `Error`, затем исходное исключение пробрасывается.
+  Отметки статуса пишутся коммитом с автором `outbox`. Без диспетчера интенты
+  остаются `pending`; `Context.RetryAction(id)` возвращает `failed` в
+  `pending` для следующего прохода.
+- **AI.** `Reactifact.AI` — отдельный пакет поверх `Microsoft.Extensions.AI`,
+  ядро от него не зависит. `IChatClient` инжектируется в узлы через
+  `RunConfig.Services`. `AgentTools.Function` оборачивает делегат в
+  `AIFunction` (`AIFunctionFactory`), `AgentChat.WithTools` — в
+  `FunctionInvokingChatClient`, `AgentChat.AskAsync` передаёт tools/instructions.
+  `FakeChatClient` — детерминированный сценарий для тестов без ключа;
+  `ReplayChatClient` пишет JSONL-запись (запрос-отпечаток + текст ответа) и
+  при следующем запуске воспроизводит ответы без вызова inner-клиента,
+  проверяя совпадение запросов.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -290,7 +348,9 @@ var other = branchA.Merge(branchB, MergePolicy.PreferOther);
 | `None` из узла | `NodeOutput<T>.None` (типизированный no-op для объявленного выхода) |
 | `effects.create(...)` | `ctx.Effects.Create(...)` |
 | `flow.compile(config)` → `Application` | `flow.BuildApplication(config)` или `flow.Compile().CreateApplication(config)` |
-| `@tool`, `Injected[T]`, `RuntimeResources` | в дорожной карте (DI через `Microsoft.Extensions.DependencyInjection`) |
+| `@tool` | `AgentTools.Function(delegate)` (`AIFunction`) + `ChatOptions.Tools`/`AgentChat.AskAsync` (`Reactifact.AI`) |
+| `Injected[T]`, `RuntimeResources` | `ctx.GetService<T>()` из `IServiceProvider` (`RunConfig.Services`, `Application.Override<T>`) |
+| `Outbox[T]` | `NodeOutput.Outbox<T>(payload, idempotencyKey)` + `RunConfig.Dispatcher` |
 | `ScenarioLab`, traces, sessions, CLI, HTTP, MCP | в дорожной карте |
 
 ### Отличия дизайна
@@ -335,10 +395,12 @@ src/Reactifact/
   Persistence/      ContextSerializer, ContextSnapshot, ISessionStore,
                     InMemory/FileSessionStore, Replay, ReplayReport
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
+src/Reactifact.AI/          FakeChatClient, ReplayChatClient, AgentTools, AgentChat
 examples/Reactifact.Demo/   порт reactifact/demo.py
-tests/Reactifact.Tests/     95 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     108 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы, наблюдаемость, композиция, персистентность,
-                            SQLite, replay, PublicApi.approved.txt, демо-паритет
+                            SQLite, DI, outbox, AI, replay,
+                            PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -348,15 +410,14 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Агентные возможности**: `Outbox` + диспетчер, DI-ресурсы/`Injected<T>`,
-   `@tool`-аналоги, LLM-провайдеры через `Microsoft.Extensions.AI`,
-   `FakeLLM`/`ReplayLLM`.
-2. **Тестирование и eval**: `ScenarioLab` (stubs/faults/golden), детерминированные
+1. **Тестирование и eval**: `ScenarioLab` (stubs/faults/golden), детерминированные
    метрики, датасеты.
-3. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
+2. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
    `/traces`), MCP, чат-сессии; knowledge/eval — по необходимости.
-4. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
+3. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
+4. **Агентные возможности дальше**: streaming-ответы LLM и tool-call
+   трассировка в `RunTrace`, ретраи/бэкофф outbox, scoped-сервисы на запуск.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
    проверка графа без рефлексии, `IsAotCompatible`.
 
@@ -382,8 +443,14 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   типов используйте `AnyOf(params Port[])` и `GetAny`).
 - `Merge` сливает только активные артефакты и provenance; удаления (tombstone)
   и очередь событий второй ветки не переносятся.
-- Нет DI-ресурсов в `NodeContext` (только `Context`, `Effects`,
-  `CancellationToken`) и нет outbox-диспетчера.
+- Сервисы в `NodeContext` резолвятся из корневого `IServiceProvider`, без
+  отдельного scope на запуск; outbox-диспетчер вызывается последовательно и
+  fail-loud, без встроенных ретраев/бэкоффа (есть `Context.RetryAction`).
+- `ReplayChatClient` записывает только текст ответов (без tool-call'ов и
+  usage), а `FakeChatClient`/`AgentChat` не претендуют на роль полноценного
+  агентного цикла — цикл вызовов инструментов делает `FunctionInvokingChatClient`
+  из `Microsoft.Extensions.AI`.
+- В `RunTrace` пока нет спанов LLM-вызовов и tool-call'ов.
 - Стадии: synthetic wake для `Turn`/`Context` и очередь событий; нет
   outbox-дренажа и отдельных tail-стадий.
 - `Deleted`-порт отдаёт последний снимок удалённого артефакта; маркер
@@ -412,7 +479,9 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 контракты, трассы/`ITraceStore`, JSON- и файловая персистентность, сессии
 (InMemory/File/SQLite), `Context.At`, replay-верификация, live-progress,
 иерархия `ActivitySource`-активностей, `AnyOf`, `Join`, `Scope`/`Unscoped`,
-`Branch`/`Merge`, снимок публичного API и паритет демо.
+`Branch`/`Merge`, DI-сервисы и `Application.Override`, outbox-доставка с
+идемпотентностью/ошибками/retry, `FakeChatClient`/`ReplayChatClient` и
+инструменты `Microsoft.Extensions.AI`, снимок публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта

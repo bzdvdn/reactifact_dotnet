@@ -192,6 +192,35 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `JoinGroup`, `Unscoped`; `NodeWiring` — `Scope`, так что `WiringJson()`
   описывает AnyOf/Join/Scope без исполнения графа.
 
+## Уточнения v0.7: агентные возможности
+
+- **DI через стандартный `IServiceProvider`.** Ядро не зависит от
+  `Microsoft.Extensions.DependencyInjection`: `RunConfig.Services`,
+  `Application.WithServices/Override<T>` и `NodeContext.GetService<T>/
+  TryGetService<T>` работают с любым провайдером (`System.IServiceProvider`).
+  `OverrideServiceProvider` — цепочка переопределений поверх базового
+  провайдера; отсутствующий обязательный сервис даёт
+  `MissingResourceException` внутри `NodeExecutionException`.
+- **Outbox — намерение в артефакте, доставка после коммита.** `NodeOutput.Outbox<T>`
+  создаёт `PendingAction` идемпотентно по id `action:{idempotencyKey}`:
+  `BuildPatch` проверяет снимок контекста и не пересоздаёт уже существующий
+  интент (в том числе `dispatched`/`failed`). Runtime вызывает
+  `IOutboxDispatcher` после применения патчей генерации и в конце запуска
+  (для восстановленных контекстов), в порядке создания. Успех пишется
+  патчем-коммитом автора `outbox` (`dispatched`), ошибка — `failed` с
+  `Attempts + 1`, `Error` и пробросом исходного исключения; `Context.RetryAction`
+  возвращает `failed` в `pending`. Без диспетчера интенты остаются `pending`.
+- **AI вынесен в отдельный пакет `Reactifact.AI`.** Ядро остаётся без
+  зависимостей; пакет ссылается на `Microsoft.Extensions.AI` и даёт
+  `FakeChatClient` (сценарные ответы + запись запросов), `ReplayChatClient`
+  (JSONL record/replay с проверкой отпечатка запроса; только текст ответов),
+  `AgentTools.Function` (обёртка `AIFunctionFactory`) и `AgentChat`
+  (`FunctionInvokingChatClient` + `AskAsync`). Реальные провайдеры подключает
+  потребитель через `IChatClient` и DI.
+- **Тестируемость без ключа.** `FakeChatClient`/`ReplayChatClient` позволяют
+  детерминированно проверять узлы с LLM и replay-сценарии; в `RunTrace`
+  спанов LLM/tool-вызовов пока нет — это следующий шаг.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
