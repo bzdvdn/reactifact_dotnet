@@ -844,6 +844,31 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `Application.Resources` (не per-turn resources); prune удаляет артефакты
   из истории без отдельного archive-store.
 
+## Уточнения v0.34: базовые recipes structured LLM и approval
+
+- **`PromptTemplate`.** `{name}`/`{name:format}`/`{{`/`}}` (InvariantCulture),
+  рендер из `IReadOnlyDictionary<string,object?>` или публичных свойств
+  объекта (case-insensitive); отсутствующий placeholder —
+  `KeyNotFoundException`, кривой синтаксис — `FormatException`.
+- **`StructuredLLM`.** `CompleteAsync<T>` добавляет в system prompt JSON-schema
+  типа (`LLMToolSchema.BuildTypeSchema`), инструкцию «только JSON», вырезает
+  markdown-fence и парсит `JsonDefaults.Options`; до `maxAttempts` повторов,
+  затем `LLMStructuredOutputException(RawText)`. Каждый вызов идёт через
+  `provider.WithTracing()`, поэтому попадает в `RunTrace.LlmCalls`; temperature
+  по умолчанию 0.
+- **`AddLLMStep<TInput,TOut>`.** Рецепт-узел Flow: берёт `ILLMProvider` из
+  `RuntimeResources`, рендерит prompt из входа (функция/шаблон/ToString),
+  публикует `ProgressKind.Agent`, возвращает typed `TOut`; настройки в
+  `LLMStepOptions`.
+- **`ApprovalInterpreter`.** Детерминированный разбор yes/approve/ok/confirm
+  vs no/deny/reject/decline (+ русские формы) с проверкой границ слов;
+  возвращает `ApprovalInterpretation(Approved?, Reason, PolicyHash)`, неясный
+  ответ — `NeedsClarification`. Хеш — `Hashing.ShortHash(policy)`.
+- **Границы.** Нет conversation/turn hooks, full approval recipes
+  (`add_approval_gate`/clarifier с LLM-fallback), `router`/`supervisor`,
+  `map_reduce`/`reflection`/`plan_execute`/`swarm` и `search`/`materialize_doc`;
+  schema для `StructuredLLM` базовая (как у tools, без `oneOf`/`anyOf`).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

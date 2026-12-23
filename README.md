@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.33` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.34` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -107,7 +107,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | `[Node]` binding | method group без `NodeContext`: `flow.Node<Out>(method, Inputs.Of(...))` или `flow.Node<Out>("name", method, ...)`; авто-инъекция входов по имени (`Artifact<T>`/`T`/`IReadOnlyList<...>`), `[FromInput]`/`[FromService]`, `Progress`, `IProgress<string>`, `Human<TOut>`, `Outbox`, `NodeContext` (опционально), `CancellationToken`, `IReadOnlyContext`, `RuntimeResources`, `ArtifactEvent`, сервисов `RuntimeResources`; `[Node]` — маркер без параметров, имя из метода/аргумента; возврат `T`/`T?`/`NodeOutput<T>`/`Task`/`ValueTask` (`null` → `NodeOutput<T>.None`); compile-time source generator `Reactifact.Generators` для доступных сигнатур + reflection-fallback; `[FromInput]` отсутствующий binding ловится при регистрации |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`/`ResourcesFactory`, `ResourceContext` + `Application.WithResourceContext`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`), `OutboxRetry` (`OutboxRetryPolicy`: `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`), `OnDispatchError`; `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`, `PayloadType` (типизированный payload после `ContextSerializer`); `Context.PendingActions()`, `Context.RetryAction(id)` |
-| AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; декларативные `LLMSpec`/`EmbeddingSpec` (`FromMapping`/`FromEnvironment`/`DetectEnvironment`/`Build`/`BuildRequired`/`Describe`), `ProviderConfigException`, `ResilientLLMProvider`/`ResilientEmbedder` (timeout/retry/backoff/pacing), `DotEnv`, `IEmbedder`/`OpenAICompatibleEmbedder`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
+| AI-интеграция | `Reactifact.AI` **без `Microsoft.Extensions.AI`**: свои `ILLMProvider`/`LLMTool`/`ToolLoop`/`AddToolAgent` (HITL-пауза), `LLMTools.FromObject/Function` + `LLMToolCatalog`, `TracingLLMProvider`/`WithTracing`, `LLMChat.AskAsync`, `FakeLLMProvider`, провайдеры `OpenAICompatibleLLMProvider` (tools + SSE), `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`, `LLMProviderException`; декларативные `LLMSpec`/`EmbeddingSpec` (`FromMapping`/`FromEnvironment`/`DetectEnvironment`/`Build`/`BuildRequired`/`Describe`), `ProviderConfigException`, `ResilientLLMProvider`/`ResilientEmbedder` (timeout/retry/backoff/pacing), `DotEnv`, `IEmbedder`/`OpenAICompatibleEmbedder`, recipes `PromptTemplate`, `StructuredLLM`/`LLMStructuredOutputException`, `AddLLMStep`, `ApprovalInterpreter`; опциональный пакет `Reactifact.AI.Microsoft` содержит legacy-мост (`IChatClient`, `AgentTools`, `ToolCatalog`, `AgentChat`, `TracingChatClient`, `FakeChatClient`, `ReplayChatClient`, `OpenAICompatibleChatClient`) |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | Chat engine | `Chat` (`Reactifact`): `StreamAsync` (transport-neutral `session` → `status`/`tool`… → `message`), `InvokeAsync`, `HistoryAsync`, `DeleteSessionAsync`; per-session `SemaphoreSlim` lock; fallback reply on turn failure; `ChatConfig` (`Store`, `SeedFactory`, `PendingAnswerFactory`, `ReplyFactory`, `DataFactory`, `HistoryFactory`, `Memory`, `FallbackReply`); `ChatTranscript`; `ChatMemory` (`Keep`/`Summarize`/`BuildSummary`/`DigestId`, rolling `ChatDigest` pruning) |
@@ -1143,6 +1143,32 @@ var transcript = ChatTranscript.FromContext(context, typeof(UserMessage)); // me
 - Default history отдаёт `messages` (`user`/`assistant` по seed/остальным текстовым артефактам, включая pending-вопрос с `waiting:true`), `artifacts` (id/type/version/sha256/data), `waiting`, `pendingQuestion`, `hash`; `HistoryFactory` может дать свою проекцию. `ChatTranscript.FromContext(...)` строит типизированный transcript (`ChatTranscriptMessage`) и `ToState()`.
 - `ChatMemory` (аналог Python): после turn-а оставляет последние `Keep` артефактов из `MessageTypes`, удаляет старые патчем автора `chat-memory`; при `Summarize` передаёт `(resources, previousDigestText, staleArtifacts)` и сохраняет rolling digest (`DigestId`, по умолчанию `ChatDigest`, либо `BuildSummary(text)`).
 
+### Recipes: PromptTemplate, StructuredLLM, AddLLMStep, ApprovalInterpreter
+
+```csharp
+var template = PromptTemplate.Parse("Order {OrderId}: {Amount:0.00}");
+
+var answer = await StructuredLLM.CompleteAsync<Answer>(
+    provider,
+    new LLMRequest
+    {
+        SystemPrompt = "You are a concise assistant.",
+        Messages = [LLMMessage.User("Summarize the refund")],
+    },
+    instructions: "Return Answer JSON",
+    maxAttempts: 2);
+
+var step = flow.AddLLMStep<Question, Answer>(
+    "answer",
+    question,
+    prompt: q => template.Render(q));
+```
+
+- `PromptTemplate`: `{name}`/`{name:format}`/`{{`/`}}`, рендер из словаря или публичных свойств объекта; отсутствующий placeholder → `KeyNotFoundException`.
+- `StructuredLLM.CompleteAsync<T>`: добавляет в system prompt JSON-schema типа (через `LLMToolSchema`), просит только JSON, вырезает markdown-fence, парсит `JsonDefaults.Options`, ретраит до `maxAttempts`, бросает `LLMStructuredOutputException` с `RawText`; вызовы идут через `WithTracing()` и попадают в `RunTrace.LlmCalls`.
+- `AddLLMStep<TInput,TOut>`: монтирует узел Flow с `Progress("Calling LLM for …", Agent)`, берёт `ILLMProvider` из `RuntimeResources`, рендерит prompt (func/шаблон) и возвращает typed `TOut`; опции `LLMStepOptions` (`Prompt`, `SystemPrompt`, `Model`, `Temperature`, `MaxOutputTokens`, `Instructions`, `MaxAttempts`, `Priority`).
+- `ApprovalInterpreter.Interpret(message, policy?)` → `ApprovalInterpretation(Approved?, Reason, PolicyHash)`: детерминированно распознаёт yes/approve/ok и no/deny/reject (в том числе русские формы), для неоднозначных возвращает `Approved = null`/`NeedsClarification`; `PolicyHash` стабилен для описания политики.
+
 ### Progress из доменных функций (`IProgress<string>`)
 
 Доменная функция может не знать про Reactifact и всё равно сообщать несколько статусов через стандартный .NET `IProgress<string>`:
@@ -1307,7 +1333,7 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     246 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     250 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1333,10 +1359,9 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Recipes и Chat memory**: `llm_step`/structured output, prompt templates,
-   approval gate/interpreter/policy hash, conversation/turn, `ChatMemory`/
-   transcript/hooks, `router`/`supervisor`, `map_reduce`, `reflection`,
-   `plan_execute`, `swarm`, `search`/`materialize_doc`, `skills`.
+1. **Recipes дальше**: conversation/turn hooks, `router`/`supervisor`,
+   approval gate recipes поверх `ApprovalInterpreter`, `map_reduce`,
+   `reflection`, `plan_execute`, `swarm`, `search`/`materialize_doc`, `skills`.
 2. **Остальные примеры и адаптеры**: перенести оставшиеся Python-примеры
    (`repair`, `knowledge`, `knowledge_formats`, `forklab`, `workspaces`,
    `crew`, `code_review`, `fintech_audit`, `medic_lab`, `outbox`, `sandbox`,
