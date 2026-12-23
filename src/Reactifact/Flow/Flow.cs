@@ -137,8 +137,11 @@ public sealed class Flow
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(compute);
-        var bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
-        return Node<TOut>(name, bound, inputs, provenance, priority, scope);
+        if (!NodeMethodRegistry.TryCreateBinder<TOut>(compute, inputs, name, out var bound))
+        {
+            bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
+        }
+        return Node<TOut>(name, bound!, inputs, provenance, priority, scope);
     }
 
     /// <summary>

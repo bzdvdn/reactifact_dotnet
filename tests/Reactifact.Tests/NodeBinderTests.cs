@@ -268,3 +268,73 @@ public class NodeBinderTests
     private static Task<Answer> MissingFromInputStep(
         [FromInput("missing")] Seed seed) => Task.FromResult(new Answer(seed.Text));
 }
+
+public class GeneratedNodeBinderTests
+{
+    private sealed class ProgressList : IProgress<ProgressEvent>
+    {
+        public List<ProgressEvent> Events { get; } = [];
+
+        public void Report(ProgressEvent value) => Events.Add(value);
+    }
+
+    private sealed class Dispatcher(List<string> keys) : IOutboxDispatcher
+    {
+        public ValueTask DispatchAsync(Artifact<PendingAction> action, CancellationToken cancellationToken)
+        {
+            keys.Add(action.Data.IdempotencyKey);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Source_Generated_Binder_Runs_Human_Outbox_Service_And_Nullable_Return()
+    {
+        Assert.True(NodeMethodRegistry.HasGeneratedBinder(GeneratedNodeFixture.Handler));
+        var flow = new Flow("generated-binder");
+        var seed = flow.Input<GeneratedSeed>();
+        var step = flow.Node<GeneratedAnswer>(
+            "generated",
+            GeneratedNodeFixture.Handler,
+            Inputs.Of(("seed", seed)));
+        flow.Output(step);
+        var dispatched = new List<string>();
+        var resources = new RuntimeResources();
+        resources.Register(new GeneratedService("svc"));
+        var app = flow.BuildApplication(new RunConfig
+        {
+            Resources = resources,
+            Dispatcher = new Dispatcher(dispatched),
+            Traces = true,
+        });
+        var progress = new ProgressList();
+
+        var asked = await app.RunAsync(new GeneratedSeed("ask"), budget: null, progress: progress);
+
+        Assert.Null(asked.Latest<GeneratedAnswer>());
+        var question = Assert.Single(asked.Context.PendingQuestions());
+        Assert.Equal("generated:question", question.Id);
+        Assert.Equal(ArtifactTypes.IdOf<GeneratedNotice>(), question.Data.AnswerTypeId);
+        var report = Assert.Single(progress.Events, item => item.Kind == ProgressKind.Agent);
+        Assert.Equal("Generated step running…", report.Message);
+
+        var answered = await app.RunAsync(new GeneratedSeed("ship"), budget: null, progress: progress);
+
+        Assert.Equal("svc:ship", answered.Require<GeneratedAnswer>().Data.Text);
+        Assert.Equal(["generated:ship"], dispatched);
+        Assert.Equal(ActionStatus.Dispatched, answered.Context.Require<PendingAction>("action:generated:ship").Data.Status);
+        Assert.Equal("generated", Assert.Single(answered.Trace!.Spans).Node);
+    }
+
+    [Fact]
+    public void Source_Generated_Binder_Validates_Required_Input_Binding_At_Registration()
+    {
+        Assert.True(NodeMethodRegistry.HasGeneratedBinder(GeneratedNodeFixture.Handler));
+        var flow = new Flow("generated-missing-input");
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            flow.Node<GeneratedAnswer>("generated", GeneratedNodeFixture.Handler, Inputs.Of()));
+
+        Assert.Contains("seed", error.Message);
+    }
+}

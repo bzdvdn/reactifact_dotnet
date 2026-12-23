@@ -8,7 +8,9 @@ public sealed class Progress
 {
     private readonly NodeContext _context;
 
-    internal Progress(NodeContext context) => _context = context;
+    /// <summary>Creates a progress reporter bound to a node context.</summary>
+    /// <param name="context">Owning node context.</param>
+    public Progress(NodeContext context) => _context = context ?? throw new ArgumentNullException(nameof(context));
 
     /// <summary>Publishes an ephemeral human-readable progress status.</summary>
     /// <param name="message">Status text shown by live UIs.</param>

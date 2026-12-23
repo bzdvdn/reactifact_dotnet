@@ -76,8 +76,11 @@ public sealed class FlowStage
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(compute);
-        var bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
-        return Node<TOut>(name, bound, inputs, provenance, priority, scope);
+        if (!NodeMethodRegistry.TryCreateBinder<TOut>(compute, inputs, name, out var bound))
+        {
+            bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
+        }
+        return Node<TOut>(name, bound!, inputs, provenance, priority, scope);
     }
 
     /// <summary>Registers a bindable node method without an explicit name; defaults to the method name.</summary>

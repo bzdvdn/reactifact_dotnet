@@ -8,7 +8,9 @@ public sealed class Outbox
 {
     private readonly NodeContext _context;
 
-    internal Outbox(NodeContext context) => _context = context;
+    /// <summary>Creates an outbox collaborator bound to a node context.</summary>
+    /// <param name="context">Owning node context.</param>
+    public Outbox(NodeContext context) => _context = context ?? throw new ArgumentNullException(nameof(context));
 
     /// <summary>Records a typed outbox intent idempotent per key through the node effect slot.</summary>
     /// <param name="payload">Typed action payload.</param>

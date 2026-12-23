@@ -11,7 +11,9 @@ public sealed class Human<TNode>
 {
     private readonly NodeContext<TNode> _context;
 
-    internal Human(NodeContext<TNode> context) => _context = context;
+    /// <summary>Creates a HITL collaborator bound to a node context.</summary>
+    /// <param name="context">Owning node context.</param>
+    public Human(NodeContext<TNode> context) => _context = context ?? throw new ArgumentNullException(nameof(context));
 
     /// <summary>Poses a question to a human and pauses the node until an answer is bridged.</summary>
     /// <typeparam name="TAnswer">Typed answer artifact expected after resolution.</typeparam>
