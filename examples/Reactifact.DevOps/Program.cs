@@ -3,6 +3,17 @@ using Reactifact;
 using Reactifact.AI;
 using Reactifact.DevOps;
 
+if (args.Contains("web", StringComparer.OrdinalIgnoreCase))
+{
+    var url = args.FirstOrDefault(argument => argument.StartsWith("--url=", StringComparison.Ordinal))?[6..]
+              ?? "http://127.0.0.1:5081";
+    await using var web = DevOpsServer.BuildWebApplication(url);
+    Console.WriteLine($"DevOps assistant web UI: {url}");
+    Console.WriteLine("Endpoints: POST /chat, GET /chat/history/{sessionId}, GET /ui, GET /traces, GET /contracts");
+    await web.RunAsync();
+    return;
+}
+
 using var services = DevOpsFlow.BuildServices();
 var resources = new RuntimeResources(services);
 var tools = AgentTools.FromObject(

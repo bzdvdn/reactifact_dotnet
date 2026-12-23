@@ -4,10 +4,15 @@
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AI.Microsoft\Reactifact.AI.Microsoft.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="web\index.html" Link="devops-web\index.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

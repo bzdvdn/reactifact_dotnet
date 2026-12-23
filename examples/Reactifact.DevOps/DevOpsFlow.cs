@@ -67,11 +67,12 @@ public static class DevOpsFlow
     }
 
     /// <summary>Compiles the flow into an application with DI services and tracing enabled.</summary>
-    public static Application BuildApplication(IServiceProvider services) =>
+    public static Application BuildApplication(IServiceProvider services, ITraceStore? traceStore = null) =>
         BuildFlow().BuildApplication(new RunConfig
         {
             Services = services,
             Traces = true,
+            TraceStore = traceStore,
             Budget = new Budget { MaxRuns = 20 },
         });
 }

@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
 using Reactifact;
 using Reactifact.DevOps;
 
@@ -33,6 +36,37 @@ public class DevOpsExampleTests
         Assert.Contains(result.Context.Relations(sourceId: reply.Id),
             relation => relation.RelationName == Relations.DerivedFrom &&
                         result.Context.Get(relation.TargetId) is Artifact<InvestigationReport>);
+    }
+
+    [Fact]
+    public async Task DevOps_Web_Chat_Routes_Request_And_Shows_History_And_UI()
+    {
+        await using var web = DevOpsServer.BuildWebApplication(url: "http://127.0.0.1:0");
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        Assert.Contains("DevOps Assistant", await client.GetStringAsync("/"));
+        var response = await client.PostAsync(
+            "/chat",
+            new StringContent(
+                "{\"sessionId\":\"ops-1\",\"message\":\"pods are crashlooping in production\"}",
+                Encoding.UTF8,
+                "application/json"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using (var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+        {
+            Assert.False(payload.RootElement.GetProperty("waiting").GetBoolean());
+            Assert.Contains("3 pods CrashLoopBackOff in production", payload.RootElement.GetProperty("reply").GetString());
+            Assert.Equal("k8s", payload.RootElement.GetProperty("data").GetProperty("last").GetProperty("domain").GetString());
+        }
+        using (var history = JsonDocument.Parse(await client.GetStringAsync("/chat/history/ops-1")))
+        {
+            Assert.Contains(
+                history.RootElement.GetProperty("artifacts").EnumerateArray(),
+                artifact => artifact.GetProperty("type").GetString()!.EndsWith(".InvestigationReport", StringComparison.Ordinal));
+        }
+        Assert.Contains("Reactifact dashboard", await client.GetStringAsync("/ui"));
+        Assert.Contains("flowchart LR", await client.GetStringAsync("/contracts/mermaid"));
     }
 
     [Fact]
