@@ -359,6 +359,28 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   совместимый алиас `Resources.Require<T>()`. DevOps-пример переведён на
   `Resources.Require`.
 
+## Уточнения v0.13: типизированные kinds и Scope
+
+- **String-backed kinds вместо C# enum.** `RelationName`, `QuestionKind`,
+  `QuestionStatus`, `ActionStatus` — `readonly record struct` с `Value`,
+  константными static-свойствами, JSON-конвертером (строка на проводе),
+  неявными преобразованиями `string ↔ kind` и операторами сравнения со
+  строкой. Это ближе всего к Python `StrEnum`: типизированные константы
+  используются везде, где API принимает `string`, кастомные значения остаются
+  строками, JSON/снимки/`context_hash` не меняются. `Relations` дополнен
+  `ResolvedFrom`/`RefutedBy`/`ContradictedBy`, `All`, `DefaultRelations`.
+- **Модели используют типы.** `PendingQuestion.Kind`/`Status` и
+  `PendingAction.Status` стали `QuestionKind`/`QuestionStatus`/`ActionStatus`;
+  `NodeOutput.Human<T>` принимает `QuestionKind`, runtime и Context сравнивают
+  константы, а не литералы. Старые строковые сравнения продолжает работать
+  через операторы/неявные преобразования.
+- **`Scope` — порт Python `flow.annotations.Scope`.** `ByField(field, aliases)`,
+  `ByKey(selector)`, `WithOwner(type)`; неявное преобразование из строки
+  сохраняет `scope: "QueryId"`. Runtime читает значение из триггера (owner-id →
+  key → field/aliases) и фильтрует кандидатов (owner-артефакты по id, остальные
+  по key/полю); отсутствие поля у триггера — явная ошибка, как раньше.
+  `NodeWiring.Scope` показывает имя поля или `key`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

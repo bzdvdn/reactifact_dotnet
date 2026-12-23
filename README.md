@@ -5,10 +5,11 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.12` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.13` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
-> возможностями, `RuntimeResources`, `ScenarioLab`, eval, HTTP-адаптером
+> возможностями, `RuntimeResources`, типизированными `RelationName`/
+> `QuestionKind`/статусами и `Scope`, `ScenarioLab`, eval, HTTP-адаптером
 > ASP.NET Core, CLI и примером `Reactifact.DevOps`. Демо из Python-версии
 > воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
 
@@ -85,18 +86,18 @@ trace          3 spans · 4 generations · 44.1 ms
 | Артефакты | `Artifact<T>` — иммутабельный хэндл `(id, версия, content hash)`; равенство по идентичности; `ArtifactTypes` с явной регистрацией и `[ArtifactType("...")]` |
 | `Context` | `Create` (идемпотентный), `Update` с optimistic concurrency (`ArtifactConflict`), `Delete`, `Touch`, история версий, `Clone`/`Branch`, `Merge` с политиками конфликтов (`FailOnConflict`/`PreferCurrent`/`PreferOther`), коммиты, события; для узлов доступен только `IReadOnlyContext` |
 | Патчи | `Patch`/`ApplyPatch` — атомарно, no-op не создаёт коммит; `Create` с занятым id = refresh |
-| Provenance | `Relations` (`derived_from`, `supported_by`, …), `Link/Unlink`, `Related`, `Incoming`, `Why` (BFS), `Sources` (по `Locator`), автоматические рёбра из триггерных портов |
+| Provenance | `RelationName` (все 8 значений как string-backed типы) + `Relations` (константы и `All`/`DefaultRelations`), `Link/Unlink`, `Related`, `Incoming`, `Why` (BFS), `Sources` (по `Locator`), автоматические рёбра из триггерных портов |
 | Хеши | Канонический JSON (сортировка ключей, инвариантная культура, нормализация чисел), `Hashing`, `ContextHashing` |
 | `Flow` | `Input<T>`, `Node<TOut>` (sync/async), `Output`, `Describe`, `Mermaid`, `Validate`, `Compile` → `CompiledFlow`, `BuildApplication` |
 | Порты | `Created/Updated/Changed/Deleted`, `Readonly`, `Where`, `Debounce`, `Subclasses`, `Optional`, `Many`, `Case<U>`, `Unscoped` |
-| Композиция | `flow.AnyOf(...)` (одинаковый тип или смешанные типы через `GetAny`), `flow.Join(...)` (коррелированный all-of 2–3 портов по ключу), `scope: "Field"` на узле + `Unscoped()` на привязке |
+| Композиция | `flow.AnyOf(...)` (одинаковый тип или смешанные типы через `GetAny`), `flow.Join(...)` (коррелированный all-of 2–3 портов по ключу), `Scope` (`ByField`+алиасы, `ByKey`, `WithOwner`) на узле + `Unscoped()` на привязке |
 | Ввод узла | `ctx.Get/Value/GetAll/TryGet` по имени привязки **или по экземпляру `Port`** (без строкового ключа) |
 | Runtime | Генерации → матчинг событий → снимок → исполнение → коммит в порядке приоритета; реальный параллелизм (`MaxConcurrency`, включая синхронные узлы), отмена соседей при fail-loud, `IsolateErrors`, `NodeExecutionException` |
 | Стадии | `flow.Stage(name, reopen, wake)` с барьером quiescence, `wake: Turn/Context/Events` и повторным входом |
 | Бюджеты | `Budget { MaxRuns, MaxIterations, MaxDuration }`; исходы `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted` |
 | HITL | `NodeOutput.Human<T>(...)` → `PendingQuestion`; `Context.ResolveQuestion(...)`; на следующем запуске bridge создаёт типизированный ответ и будит нижестоящие узлы |
 | Ресурсы и DI | `RuntimeResources` (typed registry, `ResourceKey<T>`, строковые extras, `Register/Get/Require/Has`, `WithOverride`, `WithServices`, `IdFactory`, `DisposeAsync` LIFO, `ResourceScope`), `RunConfig.Resources`/`Services`, `Application.WithResources/WithServices/Override<T>`, `NodeContext.Resources`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
-| Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); статусы `pending`/`dispatched`/`failed`, `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
+| Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); `ActionStatus` (`Pending/Dispatched/Failed`), `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `AgentChat.WithTools/AskAsync` |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
@@ -654,6 +655,44 @@ await using var scope = RuntimeResources.OpenScope(() => BuildResources());
   `ScenarioLab.Stub/Fault` работают через `RuntimeResources`; DevOps-пример
   использует `ctx.Resources.Require<IK8sClient>()`.
 
+### Типизированные kinds и Scope
+
+```csharp
+// Provenance: типизированные имена связей + сырые строки и кастомные имена
+var link = new ProvenanceLink(RelationName.CalculatedFrom, source);
+patch.Link(source.Id, RelationName.SupportedBy, claim.Id);
+flow.Node<Answer>("answer", fn, inputs: ..., provenance: RelationName.MaterializedFrom);
+// Relations.All / Relations.DefaultRelations — все 8 значений:
+// supported_by, derived_from, extracted_from, materialized_from,
+// resolved_from, calculated_from, refuted_by, contradicted_by
+
+// HITL и outbox: вопросы, статусы и действия
+NodeOutput.Human<Answer>("Approve?", QuestionKind.Approval);
+if (pending.Data.Kind == QuestionKind.Approval && pending.Data.Status == QuestionStatus.Pending) { ... }
+if (action.Data.Status == ActionStatus.Dispatched) { ... }
+// QuestionKind: General/Approval/Approve/Clarify; QuestionStatus: Pending/Resolved/Answered;
+// ActionStatus: Pending/Dispatched/Failed; кастомные строки ("refund", ...) допустимы
+
+// Scope как в Python: поле с алиасами, свой селектор ключа, owner-aware
+scope: Scope.ByField("QueryId", aliases: ["queryId"]);
+scope: Scope.ByKey(data => data switch { Trigger t => t.Group, Entry e => e.Group, _ => null });
+scope: Scope.ByField("QueryId").WithOwner(typeof(Question));
+```
+
+- `RelationName`, `QuestionKind`, `QuestionStatus`, `ActionStatus` — string-backed
+  `readonly record struct` с JSON-конвертером: в JSON/снимках/хешах остаются
+  те же строки (`"derived_from"`, `"approval"`, `"pending"`), неявные
+  преобразования `string ↔ kind` сохраняют совместимость с сырыми строками и
+  кастомными значениями (как Python `StrEnum`). `RelationName`/`Relations`
+  дополнены `resolved_from`, `refuted_by`, `contradicted_by`.
+- `Scope.ByField(field, aliases)` ищет поле/алиас в payload триггера и
+  кандидатов; `Scope.ByKey(selector)` коррелирует произвольные типы;
+  `WithOwner(typeof(T))` повторяет Python owner-семантику (триггер типа owner
+  даёт scope-значение = его `Artifact.Id`; owner-артефакты матчатся по id,
+  остальные — по полю). Строковый `scope: "QueryId"` работает через неявное
+  преобразование; `.Unscoped()` на порту отключает фильтр; в контракте
+  `NodeWiring.Scope` — имя поля или `key`.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -729,8 +768,8 @@ src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, Ar
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
-tests/Reactifact.Tests/     146 тестов: Context, Flow, Runtime, качество, контракты,
-                            трассы, наблюдаемость, композиция, персистентность,
+tests/Reactifact.Tests/     152 теста: Context, Flow, Runtime, качество, контракты,
+                            трассы, наблюдаемость, композиция, Scope, kinds, персистентность,
                             SQLite, ресурсы/DI, outbox, AI, сценарии/golden, eval,
                             HTTP, CLI, DevOps-пример, replay,
                             PublicApi.approved.txt, демо-паритет
@@ -768,6 +807,10 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - Live-progress синхронный (`IProgress<ProgressEvent>`), без собственной
   очереди/буферизации; исключения sink-а подавляются.
 - Метрик (`Meter`) пока нет.
+- Kinds/Scope string-backed: сырая строка всё ещё компилируется (как в Python),
+  поэтому опечатка в кастомном имени не ловится компилятором — используйте
+  константы/enum-подобные значения. `Scope.ByKey` принимает `Func<object, object?>`
+  (без типизированного селектора по типу триггера).
 - `RuntimeResources` пока не создаёт ресурсы автоматически на каждый turn:
   `ResourceContext`/фабрика per-run заложены в API, но подключение появится
   вместе с чат-сессиями/daemon. Встроенные поля Python (`llm`, `embedder`,
