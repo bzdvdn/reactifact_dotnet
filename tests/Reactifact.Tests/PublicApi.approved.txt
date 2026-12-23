@@ -196,10 +196,22 @@ type Reactifact.ChatConfig : System.Object
   prop System.Func<Reactifact.RunResult, System.Object> DataFactory { get; set; }
   prop System.String FallbackReply { get; set; }
   prop System.Func<Reactifact.IReadOnlyContext, System.Object> HistoryFactory { get; set; }
+  prop Reactifact.ChatMemory Memory { get; set; }
   prop System.Func<System.String, System.String, System.Object> PendingAnswerFactory { get; set; }
   prop System.Func<Reactifact.RunResult, System.String> ReplyFactory { get; set; }
   prop System.Func<System.String, System.String, System.Object> SeedFactory { get; set; }
   prop Reactifact.ISessionStore Store { get; set; }
+type Reactifact.ChatDigest : System.Object | System.IEquatable<Reactifact.ChatDigest>
+  ctor (System.String)
+  prop System.String Text { get; set; }
+  method Reactifact.ChatDigest <Clone>$()
+  method System.Void Deconstruct(System.String&)
+  method System.Boolean Equals(Reactifact.ChatDigest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ChatDigest, Reactifact.ChatDigest)
+  method static System.Boolean op_Inequality(Reactifact.ChatDigest, Reactifact.ChatDigest)
 type Reactifact.ChatEvent : System.Object | System.IEquatable<Reactifact.ChatEvent>
   ctor ()
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Data { get; set; }
@@ -220,6 +232,42 @@ type Reactifact.ChatEventKind : System.Enum | System.IComparable, System.IConver
   enum-value Status
   enum-value Tool
   enum-value Message
+type Reactifact.ChatMemory : System.Object
+  ctor ()
+  prop System.Func<System.String, System.Object> BuildSummary { get; set; }
+  prop System.String DigestId { get; set; }
+  prop System.Nullable<System.Int32> Keep { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.Type> MessageTypes { get; set; }
+  prop System.Func<Reactifact.RuntimeResources, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.IArtifact>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.String>> Summarize { get; set; }
+type Reactifact.ChatTranscript : System.Object | System.IEquatable<Reactifact.ChatTranscript>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.ChatTranscriptMessage> Messages { get; set; }
+  prop System.String PendingQuestion { get; set; }
+  prop System.Boolean Waiting { get; set; }
+  method Reactifact.ChatTranscript <Clone>$()
+  method System.Boolean Equals(Reactifact.ChatTranscript)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.ChatTranscript FromContext(Reactifact.IReadOnlyContext, System.Type)
+  method virtual System.Int32 GetHashCode()
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToState()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ChatTranscript, Reactifact.ChatTranscript)
+  method static System.Boolean op_Inequality(Reactifact.ChatTranscript, Reactifact.ChatTranscript)
+type Reactifact.ChatTranscriptMessage : System.Object | System.IEquatable<Reactifact.ChatTranscriptMessage>
+  ctor (System.String, System.String, System.String, System.Boolean, System.String)
+  prop System.String ArtifactId { get; set; }
+  prop System.String QuestionId { get; set; }
+  prop System.String Role { get; set; }
+  prop System.String Text { get; set; }
+  prop System.Boolean Waiting { get; set; }
+  method Reactifact.ChatTranscriptMessage <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Boolean&, System.String&)
+  method System.Boolean Equals(Reactifact.ChatTranscriptMessage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ChatTranscriptMessage, Reactifact.ChatTranscriptMessage)
+  method static System.Boolean op_Inequality(Reactifact.ChatTranscriptMessage, Reactifact.ChatTranscriptMessage)
 type Reactifact.ChatTurnResult : System.Object | System.IEquatable<Reactifact.ChatTurnResult>
   ctor (System.String, System.String, System.Boolean, System.String, System.String, Reactifact.RunOutcome, System.Object)
   prop System.Object Data { get; set; }
@@ -263,7 +311,7 @@ type Reactifact.Commit : System.Object | System.IEquatable<Reactifact.Commit>
   prop System.Int32 Version { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> Writes { get; set; }
   method Reactifact.Commit <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.32.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
+  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.33.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
   method System.Boolean Equals(Reactifact.Commit)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -875,7 +923,7 @@ type Reactifact.NodeWiring : System.Object | System.IEquatable<Reactifact.NodeWi
   prop System.String Scope { get; set; }
   prop System.String Stage { get; set; }
   method Reactifact.NodeWiring <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.32.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
+  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.33.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
   method System.Boolean Equals(Reactifact.NodeWiring)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -1418,7 +1466,7 @@ type Reactifact.WiringReport : System.Object | System.IEquatable<Reactifact.Wiri
   prop System.Collections.Generic.IReadOnlyList<Reactifact.OutputWiring> Outputs { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.StageWiring> Stages { get; set; }
   method Reactifact.WiringReport <Clone>$()
-  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.32.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.32.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.32.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.32.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.32.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.33.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.33.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.33.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.33.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.33.0.0, Culture=neutral, PublicKeyToken=null]]&)
   method System.Boolean Equals(Reactifact.WiringReport)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
