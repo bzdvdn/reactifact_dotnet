@@ -273,6 +273,36 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   одинаковом датасете и приложении JSON совпадает между запусками (покрыто
   тестом).
 
+## Уточнения v0.10: HTTP-адаптер и доменный пример DevOps
+
+- **ASP.NET Core вынесен в отдельный пакет `Reactifact.AspNetCore`** с
+  `FrameworkReference Microsoft.AspNetCore.App`; ядро не зависит от ASP.NET.
+  `MapReactifact(application, options)` монтирует минимальные API:
+  `POST /run` (JSON-сид → `RunResponse`), `POST /stream` (SSE: `progress` из
+  `IProgress<ProgressEvent>`, затем `result` или `error`), `GET /contracts`,
+  `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`,
+  `/traces/{id}`. `ReactifactApiOptions` задаёт `SeedType` (иначе выводится
+  для flow с единственным типом входа), `PathPrefix`, `TraceStore`
+  (автоматически включает `WithTraceStore`), `CollectTraces`, `IncludeTrace`.
+- **Per-run progress и runtime-типизированный сид.** `Application.RunAsync`
+  получил перегрузку с `IProgress<ProgressEvent>`, не мутирующую конфиг;
+  `Runtime.RunAsync` принимает per-run progress поверх `RunConfig.Progress`.
+  `Context.Create(object)` создаёт артефакт по фактическому CLR-типу — это
+  нужно HTTP-адаптеру, десериализующему сид в runtime-тип. `CompiledFlow.InputTypes`
+  публикует типы входов для вывода `SeedType`. SSE пишет события через
+  `Channel<ProgressEvent>` без блокировки progress-callback'а.
+- **Пример `Reactifact.DevOps` демонстрирует сборку Flow из собственных
+  классов и функций.** Доменные значения (`UserRequest`, `RoutedProblem`,
+  `InvestigationReport`, `FinalReply`), интерфейсы клиентов с фейками и
+  чистые функции `DevOpsDomain` не зависят от Reactifact. `DevOpsFlow` —
+  тонкий слой: `route`-узел вызывает `DevOpsDomain.Route`, специалисты
+  выбираются через `routed.Created.Where(p => p.Domain == ...)`, клиенты
+  берутся из DI (`ctx.GetService<T>()`), `reply` собирает любой отчёт через
+  `AnyOf`. Доменные функции тестируются отдельно от рантайма.
+- **Контракты AnyOf стали точнее.** `WiringReport.Edges` и `Mermaid` для
+  AnyOf-привязки эмитят ребро на каждый порт-лист (с его `SourceNode` и
+  типом), а `AnyOfTypes` содержит уникальные типы.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

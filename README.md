@@ -5,12 +5,12 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.9` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.10` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
-> возможностями, `ScenarioLab` и детерминированным eval (метрики, датасеты,
-> отчёты). Демо из Python-версии воспроизведено полностью. См.
-> [Дорожную карту](#дорожная-карта).
+> возможностями, `ScenarioLab`, eval, HTTP-адаптером ASP.NET Core и примером
+> `Reactifact.DevOps` со своими доменными классами и функциями. Демо из
+> Python-версии воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -78,6 +78,8 @@ trace          3 spans · 4 generations · 44.1 ms
 | AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `AgentChat.WithTools/AskAsync` |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
+| ASP.NET Core адаптер | отдельный пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE progress + result/error), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`) |
+| Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
 | Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
 | Время | `Context(TimeProvider)` — тестируемые детерминированные метки времени |
@@ -430,6 +432,117 @@ report.EnsurePassed();                // бросит EvalFailedException со �
   `AllPassed`, `EnsurePassed()` → `EvalFailedException`, `ToJson()` —
   детерминированную сводку (name/counts/score/metric/detail/error/hash).
 
+### HTTP-адаптер ASP.NET Core
+
+```csharp
+using Reactifact;
+using Reactifact.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var web = builder.Build();
+
+using var services = DevOpsFlow.BuildServices();
+var reactifactApp = DevOpsFlow.BuildApplication(services);
+web.MapReactifact(reactifactApp, options =>
+{
+    options.TraceStore = new InMemoryTraceStore(); // сервер сохраняет трейсы и отдаёт /traces
+    options.PathPrefix = "/api/reactifact";        // необязательно
+    // options.SeedType = typeof(CustomSeed);       // нужен, если у flow несколько типов входов
+    // options.IncludeTrace = false;                // убрать trace из ответа /run
+});
+
+web.Run();
+```
+
+| Маршрут | Назначение |
+| --- | --- |
+| `POST /run` | JSON-сид в body → `RunResponse` (`flow`, `outcome`, `hash`, `runs`, `iterations`, `errors`, `durationMs`, `artifacts`, `relations`, `trace`) |
+| `POST /stream` | то же тело → SSE: события `progress` (`ProgressEvent`), затем `result` (`RunResponse`) или `error` |
+| `GET /contracts` | `WiringReport` в JSON |
+| `GET /contracts/describe`, `GET /contracts/mermaid` | текстовая схема и Mermaid |
+| `GET /traces`, `/traces/latest`, `/traces/{id}` | трейсы из `TraceStore` (если он настроен), иначе пустой список/404 |
+
+Ошибки: невалидный JSON/пустое тело → 400 `{ "error": ... }`; ошибка узла →
+500 `{ "error": ..., "node": ... }`. Сид создаётся через `Context.Create(object)`
+по фактическому CLR-типу; `RunConfig.Services`/`Override` продолжают работать.
+
+### Как собрать Flow со своими классами и доменными функциями (пример DevOps)
+
+Полный рабочий пример — [`examples/Reactifact.DevOps`](examples/Reactifact.DevOps);
+его схема повторяет подход Python-примера `devops`:
+
+```text
+examples/Reactifact.DevOps/
+├── Models.cs         # доменные значения: UserRequest, RoutedProblem, InvestigationReport, FinalReply
+├── Clients.cs        # IK8sClient / IGitLabClient / IAnsibleClient + Fake* реализации
+├── DevOpsDomain.cs   # ЧИСТЫЕ доменные функции: Route, Investigate*Async, FormatReply
+├── DevOpsFlow.cs     # сборка Flow: узлы-адаптеры, Where-роутинг, AnyOf-fan-in, DI
+└── Program.cs        # запуск трёх запросов и печать ответа/трейса/контракта
+```
+
+Ключевая идея: **доменные классы и функции ничего не знают о Reactifact**, а
+Flow — это тонкий слой адаптеров и связей:
+
+```csharp
+// 1. Доменная функция — обычный C#-код, тестируется без рантайма.
+public static RoutedProblem Route(UserRequest request)
+{
+    var domain = request.Text.Contains("gitlab", StringComparison.OrdinalIgnoreCase) ? "gitlab" : "k8s";
+    return new RoutedProblem(domain, request.Text, ExtractTarget(request.Text));
+}
+
+// 2. Узел-адаптер: typed-вход → доменная функция → типизированный артефакт.
+var request = flow.Input<UserRequest>();
+var routed = flow.Node<RoutedProblem>(
+    "route",
+    ctx => DevOpsDomain.Route(ctx.Value<UserRequest>(request)),
+    Inputs.Of(("request", request)));
+
+// 3. Роутинг без if-ов в графе: у каждого специалиста свой Where на RoutedProblem.
+var k8s = flow.Node<InvestigationReport>(
+    "investigate_k8s",
+    async ctx => await DevOpsDomain.InvestigateK8sAsync(
+        ctx.Value<RoutedProblem>("problem"),
+        ctx.GetService<IK8sClient>(),         // клиент приходит из DI
+        ctx.CancellationToken),
+    Inputs.Of(("problem", routed.Created.Where(p => p.Domain == "k8s"))));
+
+// 4. Остальные специалисты аналогичны (gitlab, ansible), а ответ собирается
+//    через AnyOf: любой отчёт InvestigationReport будит узел reply.
+var reply = flow.Node<FinalReply>(
+    "reply",
+    ctx => DevOpsDomain.FormatReply(ctx.Value<InvestigationReport>("report")),
+    Inputs.Of(("report", flow.AnyOf(k8s, gitlab, ansible))));
+flow.Output(reply);
+
+// 5. Приложение: сервисы (интерфейсы клиентов) + трассировка + бюджет.
+return flow.BuildApplication(new RunConfig
+{
+    Services = services, // IK8sClient/IGitLabClient/IAnsibleClient из ServiceCollection
+    Traces = true,
+    Budget = new Budget { MaxRuns = 20 },
+});
+```
+
+Правила, которые здесь работают для любого вашего домена:
+
+- **Доменные значения = артефакты.** Ваши обычные `record`/`class`
+  (`UserRequest`, `InvestigationReport` и т.д.) не наследуют ничего от
+  Reactifact. Тип артефакта — это CLR-тип; при необходимости стабильного id
+  используется `[ArtifactType("my.report")]`.
+- **Доменные функции = обычные функции/сервисы.** Их можно покрыть
+  unit-тестами без Flow (см. `Domain_Functions_Work_Without_Flow_Or_Runtime` в
+  тестах). Узел лишь читает вход через `ctx.Value<T>(...)` и возвращает
+  результат (`NodeOutput.Create`/неявная конверсия).
+- **Внешние зависимости = интерфейсы в DI.** Узел получает клиент через
+  `ctx.GetService<IK8sClient>()`; в приложении регистрируются реальные или
+  фейковые реализации, в тестах/сценариях — `Stub<T>`/`Override<T>`/`Fault<T>`.
+- **Ветвление = предикаты на портах.** `routed.Created.Where(p => p.Domain == "k8s")`
+  включает только нужного специалиста; контракт (`Wiring`) показывает эти
+  рёбра.
+- **Слияние альтернатив = `AnyOf`.** Несколько специалистов производят один
+  тип отчёта, `reply` будится любым из них без ручных `if`.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -500,11 +613,14 @@ src/Reactifact/
                     EvalCaseResult, EvalFailedException
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
 src/Reactifact.AI/          FakeChatClient, ReplayChatClient, AgentTools, AgentChat
+src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, ArtifactResponse
 examples/Reactifact.Demo/   порт reactifact/demo.py
-tests/Reactifact.Tests/     120 тестов: Context, Flow, Runtime, качество, контракты,
+examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
+tests/Reactifact.Tests/     131 тест: Context, Flow, Runtime, качество, контракты,
                             трассы, наблюдаемость, композиция, персистентность,
-                            SQLite, DI, outbox, AI, сценарии/golden, eval, replay,
-                            PublicApi.approved.txt, демо-паритет
+                            SQLite, DI, outbox, AI, сценарии/golden, eval, HTTP,
+                            DevOps-пример, replay, PublicApi.approved.txt,
+                            демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -514,8 +630,8 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
-   `/traces`), MCP, чат-сессии; knowledge — по необходимости.
+1. **Адаптеры дальше**: CLI (`run`/`contracts`/`traces`), MCP-сервер,
+   чат-сессии с историей; OpenAPI-описание для HTTP-адаптера.
 2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
 3. **Агентные возможности дальше**: streaming-ответы LLM и tool-call
@@ -538,6 +654,11 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - Live-progress синхронный (`IProgress<ProgressEvent>`), без собственной
   очереди/буферизации; исключения sink-а подавляются.
 - Метрик (`Meter`) пока нет.
+- HTTP-адаптер: `POST /run` и `/stream` засевают один артефакт (тип сида
+  выводится, если у flow один тип входа, иначе задайте `SeedType`); нет
+  аутентификации/авторизации/CORS/rate-limiting (это ответственность
+  хост-приложения), нет OpenAPI-метаданных и возобновления SSE; тело запроса
+  обязано быть JSON.
 - Eval детерминированный: метрики без LLM-судей, `Text` не делает
   семантическое/нечёткое сравнение, `CitationScore` работает по множествам
   (дубликаты игнорируются), `JsonDiff` использует точечные пути без
@@ -597,7 +718,9 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 идемпотентностью/ошибками/retry, `FakeChatClient`/`ReplayChatClient` и
 инструменты `Microsoft.Extensions.AI`, сценарии со стабами, инъекцией сбоев,
 агрегацией ожиданий и golden-снимками, детерминированные метрики/JSON-дифф/
-citations, датасеты и отчёты `EvalRunner`, снимок публичного API и паритет демо.
+citations, датасеты и отчёты `EvalRunner`, ASP.NET Core endpoint'ы `/run`,
+`/stream` (SSE), `/contracts`, `/traces`, DevOps-пример с собственными
+доменными классами/функциями и DI, снимок публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта
