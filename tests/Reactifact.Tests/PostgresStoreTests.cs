@@ -1,0 +1,93 @@
+using Npgsql;
+using Reactifact;
+using Reactifact.Postgres;
+
+namespace Reactifact.Tests;
+
+public class PostgresStoreTests
+{
+    private sealed record Seed(string Text);
+    private sealed record Answer(string Text);
+
+    [Fact]
+    public void Postgres_Stores_Validate_Schema_Identifiers()
+    {
+        Assert.Throws<ArgumentException>(() => new PostgresSessionStore("Host=localhost", "bad-schema"));
+        Assert.Throws<ArgumentException>(() => new PostgresTraceStore("Host=localhost", "1bad"));
+        Assert.Throws<ArgumentException>(() => new PostgresSessionStore("Host=localhost", "public;drop"));
+        var store = new PostgresTraceStore("Host=localhost", schema: null);
+        Assert.Null(store.Schema);
+    }
+
+    [Fact]
+    public async Task Postgres_Session_And_Trace_Stores_Roundtrip_When_Dsn_Configured()
+    {
+        var dsn = Environment.GetEnvironmentVariable("REACTIFACT_TEST_POSTGRES");
+        if (string.IsNullOrWhiteSpace(dsn))
+        {
+            return;
+        }
+        var schema = "reactifact_test_" + Guid.NewGuid().ToString("N")[..12];
+        try
+        {
+            var context = new Context();
+            context.Create(new Seed("pg"), "seed");
+            context.ApplyPatch(new Patch().Create(new Answer("ok"), "answer:1"));
+            var sessions = new PostgresSessionStore(dsn, schema);
+            sessions.Save("user/42: сессия", context);
+            sessions.Save("second", context);
+
+            var reopenedSessions = new PostgresSessionStore(dsn, schema);
+            Assert.Equal(["second", "user/42: сессия"], reopenedSessions.List().ToArray());
+            var loaded = reopenedSessions.Load("user/42: сессия");
+            Assert.NotNull(loaded);
+            Assert.Equal(ContextHashing.ContextHash(context), ContextHashing.ContextHash(loaded!));
+            Assert.Equal("ok", loaded.Require<Answer>("answer:1").Data.Text);
+            Assert.Null(reopenedSessions.Load("missing"));
+            var changed = new Context();
+            changed.Create(new Seed("changed"), "seed");
+            reopenedSessions.Save("second", changed);
+            Assert.Equal("changed", reopenedSessions.Load("second")!.Require<Seed>("seed").Data.Text);
+            Assert.True(reopenedSessions.Delete("second"));
+            Assert.False(reopenedSessions.Delete("second"));
+            Assert.Equal(["user/42: сессия"], reopenedSessions.List().ToArray());
+
+            var flow = new Flow("pg-trace");
+            var seed = flow.Input<Seed>();
+            var answer = flow.Node<Answer>(
+                "answer",
+                ctx => new Answer(ctx.Value<Seed>(seed).Text),
+                Inputs.Of(("seed", seed)));
+            flow.Output(answer);
+            var traces = new PostgresTraceStore(dsn, schema);
+            var app = flow.BuildApplication(new RunConfig { Traces = true, TraceStore = traces });
+            var first = await app.RunAsync(new Seed("one"));
+            var second = await app.RunAsync(new Seed("two"));
+
+            var reopenedTraces = new PostgresTraceStore(dsn, schema);
+            Assert.Equal(second.Trace!.Id, reopenedTraces.Latest()!.Id);
+            Assert.Equal(first.Trace!.Id, reopenedTraces.Get(first.Trace.Id)!.Id);
+            Assert.Equal([first.Trace.Id, second.Trace.Id],
+                reopenedTraces.List().Select(trace => trace.Id).ToArray());
+            Assert.Equal("answer", Assert.Single(reopenedTraces.Latest()!.Spans).Node);
+            Assert.Equal(second.Hash, reopenedTraces.Latest()!.Hash);
+            reopenedTraces.Clear();
+            Assert.Null(reopenedTraces.Latest());
+            Assert.Empty(reopenedTraces.List());
+        }
+        finally
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(dsn);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE;", connection);
+                await command.ExecuteNonQueryAsync();
+            }
+            catch (Exception)
+            {
+                // Cleanup is best-effort for local integration tests.
+            }
+        }
+    }
+}

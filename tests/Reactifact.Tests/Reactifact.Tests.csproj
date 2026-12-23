@@ -36,6 +36,7 @@
     <ProjectReference Include="..\..\src\Reactifact.Cli\Reactifact.Cli.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Mcp\Reactifact.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Masking\Reactifact.Masking.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Postgres\Reactifact.Postgres.csproj" />
   </ItemGroup>
 
 </Project>
