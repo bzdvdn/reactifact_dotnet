@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

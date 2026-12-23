@@ -1,7 +1,15 @@
+using Microsoft.Extensions.DependencyInjection;
 using Reactifact;
+using Reactifact.AI;
 using Reactifact.DevOps;
 
 using var services = DevOpsFlow.BuildServices();
+var resources = new RuntimeResources(services);
+var tools = AgentTools.FromObject(
+    new K8sTools(services.GetRequiredService<IK8sClient>()),
+    resources);
+Console.WriteLine($"tools: {string.Join(", ", tools.Select(tool => $"{tool.Name}(group={tool.Group}, approval={tool.RequiresApproval})"))}");
+Console.WriteLine();
 var app = DevOpsFlow.BuildApplication(services);
 
 var requests = new[]

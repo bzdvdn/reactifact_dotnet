@@ -104,6 +104,72 @@ public class AiTests
         Assert.IsType<FunctionInvokingChatClient>(client.WithTools());
     }
 
+    private sealed class MathTools
+    {
+        [Tool(
+            Name = "add",
+            Description = "Adds two integers.",
+            Group = "math",
+            Tags = ["pure"])]
+        public int Add(
+            [System.ComponentModel.Description("First operand.")] int a,
+            [System.ComponentModel.Description("Second operand.")] int b) => a + b;
+    }
+
+    private sealed class InjectedTools
+    {
+        [Tool(Name = "describe_counter", Description = "Describes a counter.")]
+        public string Describe(
+            [System.ComponentModel.Description("Label.")] string label,
+            [Injected] Counter counter) => label + ":" + counter.Value;
+    }
+
+    private sealed class Counter(int value)
+    {
+        public int Value { get; } = value;
+    }
+
+    [Fact]
+    public async Task ToolAttribute_Discovers_Methods_With_Metadata_And_Schema()
+    {
+        var tools = AgentTools.FromObject(new MathTools());
+
+        var tool = Assert.Single(tools);
+        Assert.Equal("add", tool.Name);
+        Assert.Equal("Adds two integers.", tool.Description);
+        Assert.Equal("math", tool.Group);
+        Assert.Equal(["pure"], tool.Tags.ToArray());
+        Assert.False(tool.Destructive);
+        Assert.False(tool.RequiresApproval);
+        Assert.Contains("a", tool.Function.JsonSchema.ToString());
+        Assert.Contains("b", tool.Function.JsonSchema.ToString());
+
+        var result = await tool.Function.InvokeAsync(new AIFunctionArguments(
+            new Dictionary<string, object?> { ["a"] = 2, ["b"] = 3 }));
+        Assert.Equal("5", result?.ToString());
+    }
+
+    [Fact]
+    public async Task Tool_Injected_Parameter_Is_Resolved_From_RuntimeResources_And_Hidden_From_Schema()
+    {
+        var resources = new RuntimeResources();
+        resources.Register(new Counter(7));
+        var tools = AgentTools.FromObject(new InjectedTools(), resources);
+
+        var tool = Assert.Single(tools);
+        Assert.DoesNotContain("counter", tool.Function.JsonSchema.ToString());
+        Assert.Contains("label", tool.Function.JsonSchema.ToString());
+
+        var result = await tool.Function.InvokeAsync(new AIFunctionArguments(
+            new Dictionary<string, object?> { ["label"] = "hits" }));
+        Assert.Equal("hits:7", result?.ToString());
+
+        var missing = AgentTools.FromObject(new InjectedTools(), new RuntimeResources());
+        await Assert.ThrowsAsync<MissingResourceException>(() =>
+            missing.Single().Function.InvokeAsync(new AIFunctionArguments(
+                new Dictionary<string, object?> { ["label"] = "hits" })).AsTask());
+    }
+
     [Fact]
     public async Task ChatClient_Is_Injected_Into_A_Flow_Node_Through_Services()
     {
