@@ -869,6 +869,38 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `map_reduce`/`reflection`/`plan_execute`/`swarm` и `search`/`materialize_doc`;
   schema для `StructuredLLM` базовая (как у tools, без `oneOf`/`anyOf`).
 
+## Уточнения v0.35: Python-паритет dashboard и расширенный трейсинг
+
+- **Шаблоны — файлы, а не C#-строки.** `Reactifact.AspNetCore/templates/`
+  содержит скопированные Python-шаблоны `ui.html` (`traces.html`),
+  `ui_run.html` (`trace_run.html`), `sessions.html`, `session.html`,
+  `hitl.html`, `contracts.html`, `app.css` и `favicon.svg`. `HtmlTemplates`
+  читает embedded resources и подставляет как `{{key}}`, так и legacy
+  `__KEY__`; при заданном `TemplateDirectory` файлы из каталога имеют
+  приоритет, остальное падает на встроенные копии.
+- **UI API повторяет Python-контракт.** Шаблоны работают через `/api/ui/*`:
+  список/детали трейсов с фильтрами, сортировкой и пагинацией, теги/заметки,
+  экспорт JSON/JSONL, сессии и timeline, HITL inbox, artifact history,
+  compare, diagram и delete. Компактные C#-эндпоинты `/api/traces*` остались
+  для обратной совместимости; `/traces`, `/sessions`, `/hitl` отдают shell и
+  страницы шаблонов, `/traces/assets/*` — статику.
+- **Трейсинг стал богаче.** `NodeSpan` получил `EventArtifactType/Id`,
+  `Contract`, `WriteRefs` и `Relations`; `ArtifactRef` — `Version`, `OpType`
+  и preview `Data`; `LlmCallSpan` — `Messages`, `AvailableTools`, `ToolCalls`,
+  `Reasoning`; `ToolCallSpan` — `Arguments` и `Output`. Runtime записывает
+  reads/writes с версиями/содержимым (preview до 4000 символов), provenance-
+  рёбра, HITL question ids. Телеметрия и AI-провайдеры передают реальные
+  сообщения/ответы/аргументы tools; Chat проставляет `SessionId` через
+  `ResourceContext`.
+- **Контракты.** HTML-страница `contracts.html` рендерится из `WiringReport`
+  (overview, wiring-таблицы, дерево стадий/узлов, Mermaid flow/artifacts);
+  JSON/Markdown/describe/mermaid сохранены. C#-модель wiring пока не содержит
+  Python-полей вроде JSON-схем портов и описаний tool-контрактов.
+- **Границы.** Теги/заметки и удаления трейсов в этом milestone живут в
+  памяти router-а; SQLite persistence для annotations и полноценный
+  `ContractReport` — следующие шаги. Шаблоны подключают Mermaid с CDN (при
+  offline страница показывает исходник).
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.34` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.35` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -16,7 +16,9 @@
 > `PendingQuestion` и resume в чате), `ScenarioLab`, eval, CLI, примерами
 > `Reactifact.DevOps` (CLI + web-чат + LLM-агент с tools/HITL) и
 > `Reactifact.Support` (CLI + web-чат), `LLMSpec`/`EmbeddingSpec`/`.env`/
-> appsettings-конфигурацией. Демо из Python-версии воспроизведено полностью.
+> appsettings-конфигурацией, Python-паритетными HTML-страницами трейсов
+> (`/traces`, `/sessions`, `/hitl`), контрактов и расширенным трейсингом.
+> Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
@@ -111,7 +113,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | Chat engine | `Chat` (`Reactifact`): `StreamAsync` (transport-neutral `session` → `status`/`tool`… → `message`), `InvokeAsync`, `HistoryAsync`, `DeleteSessionAsync`; per-session `SemaphoreSlim` lock; fallback reply on turn failure; `ChatConfig` (`Store`, `SeedFactory`, `PendingAnswerFactory`, `ReplyFactory`, `DataFactory`, `HistoryFactory`, `Memory`, `FallbackReply`); `ChatTranscript`; `ChatMemory` (`Keep`/`Summarize`/`BuildSummary`/`DigestId`, rolling `ChatDigest` pruning) |
-| ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts`, `/contracts/describe`, `/contracts/mermaid`, `/traces`, `/traces/latest`, `/traces/{id}`, `GET /ui` (встроенный тёмный дашборд: список/поиск трейсов, timeline спанов, tool-call/LLM-панели, contracts + mermaid, auto-refresh, copy hash); `MapReactifactChat(...)` → legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` + canonical **`POST /api/chat/stream`** (SSE `session`/`status`/`tool`/`message`/`error`), `POST /api/chat`, `GET/DELETE /api/runs/{sessionId}` (алиасы `/runs/{sessionId}`), всё через общий `Chat` engine; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`) |
+| ASP.NET Core адаптер | пакет `Reactifact.AspNetCore`: `MapReactifact(...)` → `POST /run`, `POST /stream` (SSE), `GET /contracts` (HTML-шаблон Python-паритета), `GET /api/contracts`, `/contracts/describe`, `/contracts/mermaid`, `/contracts.md`, `GET /traces` (HTML dashboard), `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl`, JSON `/api/traces*`, `/api/ui/*` (фильтры/теги/сессии/HITL/diagram/compare/export); `/traces/assets/app.css` и `favicon.svg`; `GET /ui` (встроенный тёмный дашборд); `MapReactifactChat(...)` → legacy `POST /chat`, `POST /chat/stream`, `GET /chat/history/{sessionId}` + canonical **`POST /api/chat/stream`** (SSE `session`/`status`/`tool`/`message`/`error`), `POST /api/chat`, `GET/DELETE /api/runs/{sessionId}` (алиасы `/runs/{sessionId}`), всё через общий `Chat` engine; `ReactifactApiOptions` (`SeedType`, `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `EnableUi`, `TemplateDirectory`) |
 | Пример `Reactifact.DevOps` | свои доменные record'ы, интерфейсы клиентов + фейки, чистые доменные функции `DevOpsDomain`, тонкие узлы-адаптеры, роутинг через `Port.Where`, `AnyOf`-fan-in, DI через `ctx.GetService<T>()`; CLI-демо и web-чат (`DevOpsServer`, `MapReactifactChat`, `/ui`, `/contracts/mermaid`); при настроенном `.env`/`appsettings.json`/env — LLM-агент (`BuildAgentApplication`) с `kubectl_get`/`gitlab_pipeline`/`ansible_last_failure`/`kubectl_restart` и approval-паузой |
 | Пример `Reactifact.Support` | порт Python support: `Question → lookup-order (@tool fetch_order) + retrieve-policy → Join → decide → reply / approval → finalize`, менеджерский approval через `PendingQuestion`, опциональный LLM только перефразирует проверенные факты, CLI-демо и веб-чат UI + traces UI |
 | CLI (`Reactifact.Cli`) | dotnet-tool `reactifact`: `run` (загрузка `Application`/`CompiledFlow`/`Flow` из сборки по `--assembly`/`--type`/`--member`, сид из `--seed`/`--seed-file`/stdin/`--context`, бюджет, `--json`, `--trace`), `contracts` (wiring JSON/`--mermaid`/`--describe`), `traces` (SQLite store: список/`--latest`/`--id`), `version`, `help` |
@@ -487,7 +489,8 @@ using var services = DevOpsFlow.BuildServices();
 var reactifactApp = DevOpsFlow.BuildApplication(services);
 web.MapReactifact(reactifactApp, options =>
 {
-    options.TraceStore = new InMemoryTraceStore(); // сервер сохраняет трейсы и отдаёт /traces
+    options.TraceStore = new InMemoryTraceStore(); // сервер сохраняет трейсы и отдаёт /traces + /api/ui/*
+    // options.TemplateDirectory = "templates"; // необязательные override-файлы HTML/CSS без перекомпиляции
     options.PathPrefix = "/api/reactifact";        // необязательно
     // options.SeedType = typeof(CustomSeed);       // нужен, если у flow несколько типов входов
     // options.IncludeTrace = false;                // убрать trace из ответа /run
@@ -500,9 +503,11 @@ web.Run();
 | --- | --- |
 | `POST /run` | JSON-сид в body → `RunResponse` (`flow`, `outcome`, `hash`, `runs`, `iterations`, `errors`, `durationMs`, `artifacts`, `relations`, `trace`) |
 | `POST /stream` | то же тело → SSE: события `progress` (`ProgressEvent`), затем `result` (`RunResponse`) или `error` |
-| `GET /contracts` | `WiringReport` в JSON |
-| `GET /contracts/describe`, `GET /contracts/mermaid` | текстовая схема и Mermaid |
-| `GET /traces`, `/traces/latest`, `/traces/{id}` | трейсы из `TraceStore` (если он настроен), иначе пустой список/404 |
+| `GET /contracts` | HTML-страница контрактов (редактируемый `contracts.html`), `GET /api/contracts` — `WiringReport` JSON |
+| `GET /contracts/describe`, `GET /contracts/mermaid`, `GET /contracts.md` | текстовая схема, Mermaid и Markdown |
+| `GET /traces`, `/sessions`, `/sessions/{id}`, `/hitl` | HTML-страницы Python-паритета из `templates/` (переопределяются через `TemplateDirectory`) |
+| `GET /api/traces`, `/api/traces/latest`, `/api/traces/{id}` | JSON-трейсы из `TraceStore` (совместимый компактный контракт) |
+| `GET /api/ui/*` | dashboard API: фильтры/поиск, теги/заметки, экспорт, сессии/timeline, HITL inbox, diagram/compare, artifact history |
 
 Ошибки: невалидный JSON/пустое тело → 400 `{ "error": ... }`; ошибка узла →
 500 `{ "error": ..., "node": ... }`. Сид создаётся через `Context.Create(object)`
@@ -1328,12 +1333,12 @@ src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциона
 src/Reactifact.Generators/  Roslyn source generator [Node]-биндеров
 src/Reactifact.AI/          собственный AI-слой: ILLMProvider, ToolLoop, AddToolAgent, свои провайдеры
 src/Reactifact.AI.Microsoft/ опциональный legacy-мост к Microsoft.Extensions.AI
-src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, RunResponse, ArtifactResponse
+src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, Dashboard/Python templates + UI projection
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     250 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     256 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1397,8 +1402,9 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   константы/enum-подобные значения. `Scope.ByKey` принимает `Func<object, object?>`
   (без типизированного селектора по типу триггера).
 - `ResourcesFactory` создаёт ресурсы на `RunAsync`; `ResourceContext`
-  заполняется приложением/адаптером (`WithResourceContext`), автоматическое
-  заполнение `SessionId`/`Request`/`Tick` появится с чат-сессиями/daemon.
+  заполняется приложением/адаптером (`WithResourceContext`), `Chat` теперь
+  автоматически проставляет `SessionId` в сохраняемые трассы; `Request`/`Tick`
+  заполняются вызывающим кодом.
   Встроенные поля Python (`llm`, `embedder`, `guardrails`, `quota` и т.д.) не
   выделены отдельными свойствами — любые такие зависимости регистрируются как
   typed-ресурсы (например, `Register<IChatClient>(...)`).
@@ -1418,6 +1424,12 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   но пока нет полноценных `ChatMemory`/transcript/hooks, `POST /api/chat/clear`,
   heartbeat `: ping`; default history — эвристика по типам артефактов, для
   доменных приложений задаётся `HistoryFactory`.
+- HTML-дашборд `/traces`/`/sessions`/`/hitl`/`/contracts` повторяет Python-шаблоны
+  визуально; теги/заметки трейсов и tombstone-удаления в этом milestone
+  хранятся в памяти router-а (не персистятся в `SqliteTraceStore`), а
+  `ContractReport` C#-ядра беднее Python (нет JSON-схем портов и описаний tools).
+  Расширенные `NodeSpan`/`LlmCallSpan`/`ToolCallSpan` сохраняют данные
+  best-effort с ограничением preview-данных артефактов до 4000 символов.
 - HTTP-адаптер: `POST /run` и `/stream` засевают один артефакт (тип сида
   выводится, если у flow один тип входа, иначе задайте `SeedType`); нет
   аутентификации/авторизации/CORS/rate-limiting (это ответственность
