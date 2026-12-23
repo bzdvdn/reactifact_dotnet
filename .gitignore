@@ -22,6 +22,7 @@ coverage.*
 
 # Runtime-local state
 .reactifact/
+.knowledge/
 *.db
 *.db-shm
 *.db-wal
