@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.40` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.41` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -22,8 +22,9 @@
 > reasoning/structured output, trace-to-test `TraceScenario`,
 > deferred `ToolCatalog`, MCP-клиентом (`Reactifact.Mcp`), prompt masking
 > (`Reactifact.Masking`), trace columns, trace redaction hook,
-> PostgreSQL session/trace stores (`Reactifact.Postgres`), MCP-сервер,
-> masking SQLite-словарь и CLI `scenario --from-trace`.
+> PostgreSQL checkpoint/session/trace stores (`Reactifact.Postgres`),
+> durable trace tags, MCP-сервер, masking SQLite-словарь и CLI
+> `scenario --from-trace`.
 > Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
 
@@ -1347,12 +1348,12 @@ src/Reactifact.AI.Microsoft/ опциональный legacy-мост к Microso
 src/Reactifact.AspNetCore/  MapReactifact, ReactifactApiOptions, Dashboard/Python templates + UI projection
 src/Reactifact.Mcp/         MCP client (HTTP/SSE + stdio), tools/resources/prompts helpers
 src/Reactifact.Masking/     prompt masking: detectors, codec/vault, MaskingLLM
-src/Reactifact.Postgres/    PostgreSQL session and trace stores
+src/Reactifact.Postgres/    PostgreSQL checkpoint, session and trace stores + durable tags
 src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/traces
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     289 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     291 тест: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1440,10 +1441,11 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   доменных приложений задаётся `HistoryFactory`.
 - Python-версия ушла вперёд до 0.46: MCP-клиент и сервер, deferred tool groups/
   ToolCatalog search/invoke built-ins, retries/fallback/redaction, trace columns,
-  prompt masking со SQLite-словарём, Postgres session/trace stores и CLI
-  `scenario --from-trace` уже портированы; Postgres HITL ledger/annotations/
-  append-log, OAuth token storage и budget по tokens/cost в `ToolLoop` пока
-  нет. В C#
+  prompt masking со SQLite-словарём, Postgres checkpoints/sessions/traces с
+  durable tags, `maxTraces` retention и CLI `scenario --from-trace` уже
+  портированы; Postgres append-log compaction, нормализованные spans/HITL
+  ledger, OAuth token storage и budget по tokens/cost в `ToolLoop` пока нет.
+  В C#
   `ToolLoop` остаётся статическим API (вместо Python class-first) с typed
   событиями и теми же возможностями через `ToolLoopOptions`.
 - HTML-дашборд `/traces`/`/sessions`/`/hitl`/`/contracts` повторяет Python-шаблоны

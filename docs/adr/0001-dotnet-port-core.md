@@ -1044,6 +1044,31 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   остаются snapshot/JSONB без отдельных spans/tags/HITL/append-log и
   retention; token/cost бюджеты `ToolLoop` не добавлены.
 
+## Уточнения v0.41: checkpoints и Postgres для сессий/трейсов
+
+- **Checkpoints в ядре.** `ContextCheckpoint` проецирует `Commit` в
+  read-only `id/version/parent_id/created_at/author/writes`;
+  `Context.Checkpoints()`, `Context.Checkpoint(id|version)`,
+  `Context.At(string commitId|ContextCheckpoint)` дают time-travel без
+  изменения живого контекста. `SessionStoreExtensions` добавляет ко всем
+  `ISessionStore` (InMemory/File/Sqlite/Postgres) `Checkpoints`, `LoadAt` и
+  `Fork` (включая `atVersion`/`atCheckpoint` и `overwrite`), не меняя
+  интерфейс хранилища. `ICheckpointStore` + `PostgresCheckpointStore`
+  сохраняют единичный blob `Context` в `reactifact_checkpoints`.
+- **Postgres sessions/traces.** `PostgresSessionStore` по-прежнему хранит
+  полный JSONB-снимок, но теперь снимок содержит commits/versions и поэтому
+  поддерживает checkpoints/fork через расширения. `PostgresTraceStore`
+  получил `ITraceReviewStore`: durable теги (`reactifact_tags`),
+  назначения/заметки (`reactifact_run_tags`), rename/color/delete и
+  `Annotations`; UI `UiTraceService` автоматически использует этот store
+  вместо in-memory состояния. Добавлен `maxTraces` retention при `Save`.
+  Интеграционные тесты покрывают checkpoint store, теги и retention на
+  живом PostgreSQL.
+- **Границы.** Postgres session всё ещё пишет полный снимок на каждый `Save`
+  (без append-log compaction), а trace store хранит трассу одним JSONB
+  документом (без нормализованных `spans`/HITL ledger); `BranchStore` и
+  `CheckpointBackend` для SQLite не выделены.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
