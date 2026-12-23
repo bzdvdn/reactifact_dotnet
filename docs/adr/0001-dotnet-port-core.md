@@ -418,6 +418,26 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `RunTrace` по-прежнему содержит только спаны узлов; маппинг tool-активностей
   в `RunTrace` и пауза Flow через `PendingQuestion` — следующие шаги.
 
+## Уточнения v0.16: per-run ResourcesFactory
+
+- **Ресурсы на запуск.** `RunConfig.ResourcesFactory` (`Func<ResourceContext,
+  RuntimeResources>`) вызывается на каждый `RunAsync`; `ResourceContext`
+  (`SessionId`, `Request`, `Tick`) передаётся из `Application.WithResourceContext`.
+  Созданные ресурсы используются эффективным провайдером запуска и
+  закрываются `DisposeAsync` в `finally` (включая fail-loud ошибки). Без
+  фабрики сохраняется прежняя логика: `context.Resources ?? application resources`.
+- **Override поверх фабрики.** `Application.Override<T>` больше не подменяет
+  только базовые ресурсы: приложение хранит список overrides, которые
+  применяются к эффективным ресурсам каждого запуска (и к результату
+  `ResourcesFactory`). Исходный `perRun`-реестр владеет owned-ресурсами и
+  закрывается после запуска; override-копия владение не забирает.
+  `WithResourceContext`/`WithResources`/`WithServices` возвращают копии
+  приложения.
+- **Runtime использует эффективные ресурсы.** `Runtime` берёт переданный
+  `Application` реестр (уже с учётом `context.Resources`/override/фабрики), а не
+  перечитывает `context.Resources`, поэтому overrides и per-run ресурсы видны
+  в `NodeContext.Resources`/`ctx.GetService<T>()`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
