@@ -1069,6 +1069,23 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   документом (без нормализованных `spans`/HITL ledger); `BranchStore` и
   `CheckpointBackend` для SQLite не выделены.
 
+## Уточнения v0.42: append-log compaction Postgres-сессий
+
+- **Snapshot + append-only log.** `PostgresSessionStore` теперь хранит
+  base-снимок в `reactifact_sessions` и дельты в `reactifact_session_log`
+  (`session_id`, `seq`, JSONB `entry`). После первого `Save` записываются
+  только новые/изменённые артефакты, deleted snapshots, версии, коммиты,
+  relations и текущая очередь events; `Load` детерминированно склеивает
+  base + entries через `ContextSnapshot` и `ContextSerializer.FromSnapshot`.
+- **Атомарная компакция и rollback.** При `context.Version < base.Version`
+  (rollback) или достижении `compactEvery` (по умолчанию 100, `null`
+  отключает) base-снимок перезаписывается и лог очищается в одной транзакции;
+  `Delete` удаляет и лог, и сессию. `Checkpoints`/`Fork` работают поверх
+  восстановленного контекста.
+- **Границы.** Postgres traces всё ещё хранят трассу JSONB-документом и
+  `reactifact_traces` (без нормализованных `spans`/HITL ledger и серверных
+  фильтров); append-log есть только у Postgres session store, не у SQLite.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

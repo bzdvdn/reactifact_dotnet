@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.41` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.42` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -22,9 +22,9 @@
 > reasoning/structured output, trace-to-test `TraceScenario`,
 > deferred `ToolCatalog`, MCP-клиентом (`Reactifact.Mcp`), prompt masking
 > (`Reactifact.Masking`), trace columns, trace redaction hook,
-> PostgreSQL checkpoint/session/trace stores (`Reactifact.Postgres`),
-> durable trace tags, MCP-сервер, masking SQLite-словарь и CLI
-> `scenario --from-trace`.
+> PostgreSQL checkpoint/session/trace stores (`Reactifact.Postgres`) с
+> append-log compaction сессий, durable trace tags, MCP-сервер, masking
+> SQLite-словарь и CLI `scenario --from-trace`.
 > Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
 
@@ -1441,9 +1441,9 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   доменных приложений задаётся `HistoryFactory`.
 - Python-версия ушла вперёд до 0.46: MCP-клиент и сервер, deferred tool groups/
   ToolCatalog search/invoke built-ins, retries/fallback/redaction, trace columns,
-  prompt masking со SQLite-словарём, Postgres checkpoints/sessions/traces с
-  durable tags, `maxTraces` retention и CLI `scenario --from-trace` уже
-  портированы; Postgres append-log compaction, нормализованные spans/HITL
+  prompt masking со SQLite-словарём, Postgres checkpoints/sessions (append-log
+  compaction)/traces с durable tags, `maxTraces` retention и CLI
+  `scenario --from-trace` уже портированы; нормализованные Postgres spans/HITL
   ledger, OAuth token storage и budget по tokens/cost в `ToolLoop` пока нет.
   В C#
   `ToolLoop` остаётся статическим API (вместо Python class-first) с typed
