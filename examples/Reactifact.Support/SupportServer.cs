@@ -44,6 +44,7 @@ public static class SupportServer
         {
             options.TraceStore = trace;
             options.IncludeTrace = true;
+            options.TraceColumns = TraceColumns.Chat();
         });
         web.MapReactifactChat(app, new ReactifactChatOptions
         {

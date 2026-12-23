@@ -133,6 +133,23 @@ public static class DevOpsServer
         {
             options.TraceStore = trace;
             options.IncludeTrace = true;
+            options.TraceColumns =
+            [
+                new TraceColumn
+                {
+                    Label = "Domain",
+                    Field = "domain",
+                    Direction = TraceColumnDirection.Write,
+                    Type = ArtifactTypes.IdOf(typeof(InvestigationReport)),
+                },
+                new TraceColumn
+                {
+                    Label = "Summary",
+                    Field = "summary",
+                    Direction = TraceColumnDirection.Write,
+                    Type = ArtifactTypes.IdOf(typeof(InvestigationReport)),
+                },
+            ];
         });
         web.MapReactifactChat(app, new ReactifactChatOptions
         {

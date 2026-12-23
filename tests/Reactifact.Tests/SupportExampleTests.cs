@@ -214,7 +214,15 @@ public class SupportExampleTests
         }
         var ui = await client.GetAsync("/ui");
         Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
-        Assert.Contains("Reactifact dashboard", await ui.Content.ReadAsStringAsync());
+        Assert.Contains("/traces/assets/app.css", await ui.Content.ReadAsStringAsync());
+        var tracesPage = await client.GetStringAsync("/traces");
+        Assert.Contains("/traces/assets/app.css", tracesPage);
+        Assert.Contains("/api/ui/traces", tracesPage);
+        using (var columns = JsonDocument.Parse(await client.GetStringAsync("/api/ui/columns")))
+        {
+            Assert.Equal(4, columns.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal("User message", columns.RootElement.GetProperty("items")[0].GetProperty("label").GetString());
+        }
         var health = await client.GetStringAsync("/health");
         Assert.Contains("\"ok\":true", health);
     }

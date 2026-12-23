@@ -66,8 +66,23 @@ public class DevOpsExampleTests
                 history.RootElement.GetProperty("artifacts").EnumerateArray(),
                 artifact => artifact.GetProperty("type").GetString()!.EndsWith(".InvestigationReport", StringComparison.Ordinal));
         }
-        Assert.Contains("Reactifact dashboard", await client.GetStringAsync("/ui"));
+        Assert.Contains("/traces/assets/app.css", await client.GetStringAsync("/ui"));
         Assert.Contains("flowchart LR", await client.GetStringAsync("/contracts/mermaid"));
+        var tracesPage = await client.GetStringAsync("/traces");
+        Assert.Contains("/traces/assets/app.css", tracesPage);
+        Assert.Contains("/api/ui/traces", tracesPage);
+        using (var columns = JsonDocument.Parse(await client.GetStringAsync("/api/ui/columns")))
+        {
+            Assert.Equal(2, columns.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal("Domain", columns.RootElement.GetProperty("items")[0].GetProperty("label").GetString());
+        }
+        using (var traces = JsonDocument.Parse(await client.GetStringAsync("/api/ui/traces")))
+        {
+            Assert.Equal(1, traces.RootElement.GetProperty("total").GetInt32());
+            var fields = traces.RootElement.GetProperty("items")[0].GetProperty("fields");
+            Assert.Equal("k8s", fields.GetProperty("Domain").GetString());
+            Assert.Contains("CrashLoopBackOff", fields.GetProperty("Summary").GetString());
+        }
     }
 
     [Fact]

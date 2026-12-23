@@ -12,7 +12,7 @@ if (args.Contains("web", StringComparer.OrdinalIgnoreCase) ||
               ?? "http://127.0.0.1:5081";
     await using var web = DevOpsServer.BuildWebApplication(url);
     Console.WriteLine($"DevOps assistant web UI: {url}");
-    Console.WriteLine("Endpoints: POST /chat, GET /chat/history/{sessionId}, GET /ui, GET /traces, GET /contracts");
+    Console.WriteLine("Endpoints: POST /chat, GET /chat/history/{sessionId}, GET /traces, /sessions, /hitl, /contracts");
     await web.RunAsync();
     return;
 }

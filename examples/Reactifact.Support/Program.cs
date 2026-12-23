@@ -11,7 +11,7 @@ if (string.Equals(mode, "web", StringComparison.OrdinalIgnoreCase) ||
               ?? "http://127.0.0.1:5080";
     await using var web = SupportServer.BuildWebApplication(url: url);
     Console.WriteLine($"Northstar Support web UI: {url}");
-    Console.WriteLine("Endpoints: POST /chat, GET /chat/history/{sessionId}, GET /ui, GET /traces, GET /contracts");
+    Console.WriteLine("Endpoints: POST /chat, GET /chat/history/{sessionId}, GET /traces, /sessions, /hitl, /contracts");
     await web.RunAsync();
     return;
 }

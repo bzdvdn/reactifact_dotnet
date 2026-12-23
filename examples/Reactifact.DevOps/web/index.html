@@ -33,7 +33,9 @@
 <header>
   <div class="brand">DevOps Assistant<small>k8s · gitlab · ansible · reactifact .NET</small></div>
   <nav class="nav">
-    <a class="btn" href="/ui">Traces UI</a>
+    <a class="btn" href="/traces">Traces UI</a>
+    <a class="btn" href="/sessions">Sessions</a>
+    <a class="btn" href="/hitl">HITL</a>
     <a class="btn" href="/contracts/mermaid">Wiring</a>
     <button class="btn" id="new-session">New session</button>
   </nav>
@@ -61,7 +63,7 @@
     <section class="card"><div class="head">Investigation</div><div class="panel" id="context"><div class="empty">No report yet. Try a sample request.</div></div></section>
     <section class="card"><div class="head">How it routes</div><div class="panel" style="color:var(--muted);font-size:12.5px">
       <b>route</b> → specialist <b>k8s</b>/<b>gitlab</b>/<b>ansible</b> → <b>AnyOf</b> fan-in → <b>reply</b>.
-      Trace, provenance and wiring are inspectable in <a href="/ui">Traces UI</a>.
+      Trace, provenance and wiring are inspectable in <a href="/traces">Traces UI</a>, <a href="/sessions">Sessions</a> and <a href="/hitl">HITL inbox</a>.
     </div></section>
   </aside>
 </main>
@@ -97,7 +99,7 @@ function renderContext(report) {
     <div class="row"><span class="k">domain</span><span class="pill">${esc(report.domain)}</span></div>
     <div class="row"><span class="k">summary</span><span class="v" style="text-align:right">${esc(report.summary)}</span></div>
     <div style="margin-top:12px"><div class="k">evidence</div>${(report.evidence || []).map(e => `<span class="cite">${esc(e)}</span>`).join("")}</div>
-    <div style="margin-top:12px"><a href="/ui" target="_blank" rel="noreferrer">Open traces UI →</a></div>`;
+    <div style="margin-top:12px"><a href="/traces" target="_blank" rel="noreferrer">Open traces UI →</a></div>`;
 }
 function applyMessage(payload) {
   clearStatus();

@@ -91,7 +91,7 @@
 <header class="top">
   <div class="brand"><span class="mark">N</span><span>Northstar Support<small>typed refund agent · reactifact .NET</small></span></div>
   <nav class="nav">
-    <a class="btn ghost" href="/ui">Traces UI</a>
+    <a class="btn ghost" href="/traces">Traces UI</a>
     <a class="btn ghost" href="/contracts/mermaid">Wiring</a>
     <button class="btn" id="new-session">New conversation</button>
   </nav>
@@ -138,7 +138,7 @@
       <div class="panel" style="color:var(--muted);font-size:12.5px">
         The refund amount comes from <code>Decision</code>, not the model. Every reply links
         <code>supported_by</code> to its decision and policy; the trace keeps the nested
-        embedding/index calls and the approval. Open <a href="/ui">Traces UI</a> to inspect the run.
+        embedding/index calls and the approval. Open <a href="/traces">Traces UI</a> to inspect the run.
       </div>
     </section>
   </aside>
@@ -197,7 +197,7 @@ function renderContext(last) {
     <div class="row"><span class="k">refund</span><span class="v">${escapeHtml(amount)}</span></div>
     <div class="row"><span class="k">state</span><span class="pill ${cls}">${state}</span></div>
     <div style="margin-top:12px"><div class="k">policy evidence</div>${cites}</div>
-    <div class="trace-row"><a href="/ui" target="_blank" rel="noreferrer">Open traces UI →</a></div>`;
+    <div class="trace-row"><a href="/traces" target="_blank" rel="noreferrer">Open traces UI →</a></div>`;
 }
 function applyMessage(payload) {
   clearStatus();
