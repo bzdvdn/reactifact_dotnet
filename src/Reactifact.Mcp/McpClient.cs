@@ -10,7 +10,6 @@ namespace Reactifact.Mcp;
 public sealed class McpClient : IAsyncDisposable
 {
     private const string ClientName = "reactifact-dotnet";
-    private const string ClientVersion = "0.37.0";
     private const string ProtocolVersion = "2025-03-26";
     private IMcpTransport _transport;
     private IReadOnlyList<LLMTool> _tools = [];
@@ -262,7 +261,7 @@ public sealed class McpClient : IAsyncDisposable
             ["clientInfo"] = new Dictionary<string, object?>
             {
                 ["name"] = ClientName,
-                ["version"] = ClientVersion,
+                ["version"] = typeof(McpClient).Assembly.GetName().Version?.ToString(3) ?? "0.0.0",
             },
         }, Reactifact.JsonDefaults.Options);
         await _transport.SendRequestAsync("initialize", parameters, cancellationToken).ConfigureAwait(false);
