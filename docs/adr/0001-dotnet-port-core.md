@@ -139,6 +139,27 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   зафиксированным после этого коммита. События и «некоммитируемые» связи
   версионированием не покрываются.
 
+## Уточнения v0.5: наблюдаемость
+
+- **OpenTelemetry через стандартный `ActivitySource`.** Ядро не тянет
+  OpenTelemetry SDK: оно публикует активности `reactifact.run` →
+  `reactifact.generation` → `reactifact.node` в источнике `Reactifact` с
+  тегами (flow, outcome, runs, iterations, errors, hash; generation:
+  events/scheduled/committed; node: стадия, приоритет, триггер, output kind,
+  succeeded/isolated, error) и выставляет `ActivityStatusCode.Error` для
+  ошибок и незавершённых исходов. Экспорт (OTLP, консоль, коллектор)
+  подключается слушателем на стороне приложения.
+- **Live-progress через `IProgress<ProgressEvent>`.** `RunConfig.Progress`
+  получает `RunStarted/GenerationStarted/NodeStarted/NodeCompleted/
+  GenerationCompleted/RunCompleted`; события синхронные, best-effort:
+  исключение sink-а подавляется и не влияет на бизнес-результат. Тесты
+  используют `Collection(DisableParallelization = true)` и фильтр по
+  `reactifact.flow`, чтобы глобальный `ActivityListener` не пересекался с
+  другими тестами.
+- **Наблюдаемость не меняет состояние.** Активности и progress-события не
+  входят в `context_hash`; `RunTrace`, как и раньше, включается отдельным
+  флагом `Traces`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

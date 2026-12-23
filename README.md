@@ -5,11 +5,11 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.4` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.5` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста (JSON, файлы, SQLite),
-> сессиями и replay-верификацией. Демо из Python-версии воспроизведено
-> полностью: три узла, вычисления в коде, цитаты, provenance и одинаковый
-> `context_hash` при повторном запуске. См. [Дорожную карту](#дорожная-карта).
+> сессиями, replay-верификацией и live-наблюдаемостью (OpenTelemetry
+> `ActivitySource` + `IProgress<ProgressEvent>`). Демо из Python-версии
+> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -79,6 +79,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Персистентность | `ContextSerializer` (`ToSnapshot`/`FromSnapshot`, `ToJson`/`FromJson`, `SaveFile`/`LoadFile`) — активные и удалённые артефакты, история версий, provenance, события, коммиты; валидация типов и content hash |
 | Сессии | `ISessionStore`: `InMemorySessionStore`, `FileSessionStore` (атомарная запись, безопасные имена), `SqliteSessionStore` (пакет `Reactifact.Sqlite`) |
 | Replay и история | `Replay.Verify/VerifyAsync` (прогон → восстановление из снимка → повторный прогон → сравнение хешей/исходов); `Context.At(version)` — состояние после указанного коммита |
+| Наблюдаемость | `ReactifactTelemetry.Source` (`ActivitySource` «Reactifact»): активности `reactifact.run` / `reactifact.generation` / `reactifact.node` с тегами и error-статусами; `RunConfig.Progress` (`IProgress<ProgressEvent>`) — live-события запуска, генераций и узлов |
 
 ## Модель в двух словах
 
@@ -188,6 +189,37 @@ var at2 = context.At(2);
 `SqliteSessionStore`/`SqliteTraceStore` живут в отдельном пакете
 `Reactifact.Sqlite`, чтобы ядро оставалось без внешних зависимостей.
 
+### Наблюдаемость
+
+```csharp
+// OpenTelemetry: подключается стандартный ActivityListener или OpenTelemetry SDK
+using var listener = new ActivityListener
+{
+    ShouldListenTo = source => source.Name == ReactifactTelemetry.SourceName,
+    Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+};
+
+var progress = new Progress<ProgressEvent>(evt =>
+    Console.WriteLine($"{evt.Kind} gen={evt.Generation} node={evt.Node} {evt.Message}"));
+
+var app = flow.BuildApplication(new RunConfig
+{
+    Traces = true,
+    Progress = progress,
+});
+var result = await app.RunAsync(seedContext);
+```
+
+Активности образуют иерархию `run → generation → node`: на `run` пишутся
+`flow`, `outcome`, `runs`, `iterations`, `errors`, `hash`; на `generation` —
+`events`, `scheduled`, `committed`; на `node` — имя, стадия, приоритет,
+триггер, `output.kind`, `succeeded`/`isolated`, а ошибки выставляют
+`ActivityStatusCode.Error`. Без зарегистрированного слушателя стоимость —
+null-check. `IProgress<ProgressEvent>` синхронно получает события
+`RunStarted`, `GenerationStarted`, `NodeStarted`, `NodeCompleted`,
+`GenerationCompleted`, `RunCompleted`; исключения в sink-е подавляются и не
+ломают запуск.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -245,14 +277,15 @@ src/Reactifact/
   Flow/             Flow, FlowStage, Port, NodeHandle, Inputs, Compiled/*
   Flow/Contracts/   WiringReport, NodeWiring, BindingWiring, EdgeWiring, ...
   Tracing/          RunTrace, GenerationTrace, NodeSpan, ITraceStore, InMemoryTraceStore
+  Observability/    ReactifactTelemetry (ActivitySource), ProgressEvent, ProgressKind
   Runtime/          NodeContext, NodeOutput, Effects, Runtime, Application, RunConfig
   Persistence/      ContextSerializer, ContextSnapshot, ISessionStore,
                     InMemory/FileSessionStore, Replay, ReplayReport
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
 examples/Reactifact.Demo/   порт reactifact/demo.py
-tests/Reactifact.Tests/     81 тест: Context, Flow, Runtime, качество, контракты,
-                            трассы, персистентность, SQLite, replay,
-                            PublicApi.approved.txt, демо-паритет
+tests/Reactifact.Tests/     86 тестов: Context, Flow, Runtime, качество, контракты,
+                            трассы, наблюдаемость, персистентность, SQLite,
+                            replay, PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
@@ -262,8 +295,8 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Наблюдаемость дальше**: экспорт OpenTelemetry, live-progress события,
-   retention/compaction трасс.
+1. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
+   пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
 2. **Продвинутая композиция**: `AnyOf`, коррелированный `Join`, `Branch`/merge
    контекстов, `Scope`/`Unscoped`, подграфы.
 3. **Агентные возможности**: `Outbox` + диспетчер, DI-ресурсы/`Injected<T>`,
@@ -284,7 +317,11 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 - `Context.At(version)` не восстанавливает очередь событий и provenance-рёбра,
   добавленные напрямую через `Context.Link` в обход патчей.
 - Трассы живут в памяти и в `ITraceStore` (`InMemoryTraceStore`, `SqliteTraceStore`);
-  экспорта OTel и retention-политик пока нет.
+  встроенного OTLP-экспортёра и retention-политик нет — активности отдаются
+  через стандартный `ActivitySource`, экспорт подключает потребитель.
+- Live-progress синхронный (`IProgress<ProgressEvent>`), без собственной
+  очереди/буферизации; исключения sink-а подавляются.
+- Метрик (`Meter`) пока нет.
 - `FileSessionStore`/`SqliteSessionStore` синхронные и рассчитаны на локальное
   использование; распределённой блокировки и exactly-once нет.
 - Нет `Join`, `AnyOf`, ветвления по union-веткам (`Case<U>` есть на порту, но
@@ -317,8 +354,8 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 с `reopen` и wake-режимами, типизированный доступ по `Port`,
 `TimeProvider`, явная регистрация типов, канонический JSON, статические
 контракты, трассы/`ITraceStore`, JSON- и файловая персистентность, сессии
-(InMemory/File/SQLite), `Context.At`, replay-верификация, снимок публичного
-API и паритет демо.
+(InMemory/File/SQLite), `Context.At`, replay-верификация, live-progress,
+иерархия `ActivitySource`-активностей, снимок публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта
