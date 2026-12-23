@@ -664,6 +664,33 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   `appsettings.json` маппится в примерах (без отдельного пакета конфигурации
   в AI-ядре).
 
+## Уточнения v0.26: Progress, SSE-статусы и богатый trace-дашборд
+
+- **`Progress`.** В `NodeContext` добавлен `Progress(message, kind?, data?)` —
+  эфемерный канал статусов, не попадающий в `Context`. `ProgressKind`
+  расширен значениями `Status`/`Agent`/`Tool` (в JSON/Sse мапятся в
+  `status`/`agent`/`tool`, существующие lifecycle-события — в snake_case),
+  `ProgressEvent` получил `Data`. `SupportFlow` и `DevOpsFlow` объявляют
+  человекочитаемые статусы («Looking up the order…», «Searching the refund
+  policy…», «Waiting for manager approval…», «Investigating Kubernetes…» и
+  т.д.), а `ToolLoop`/`AddToolAgent` публикуют `Thinking…`, `Running tool
+  '<name>'…`, `Waiting for approval: <name>`, `Resuming tool '<name>'…`.
+- **`POST /chat/stream`.** Новый SSE-эндпоинт поверх `MapReactifactChat`:
+  передаёт `ProgressEvent` как `event: status` с `{kind,message,node,generation,data}`,
+  затем финальный `event: message` с `ChatReply` (или `event: error`).
+  Сессия сохраняется так же, как в `POST /chat`.
+- **Интерактивные UI.** `Reactifact.Support` и `Reactifact.DevOps` переведены
+  на `/chat/stream`: показывают spinner-статусы работы агента/инструментов,
+  approval-карточку Approve/Deny; DevOps UI рендерит ожидание approval.
+- **Trace UI.** `DashboardHtml` переписан: список трейсов с поиском и
+  бейджами outcome, карточки метрик (duration/runs/errors/tools/llm/tokens),
+  timeline спанов по генерациям, таблицы/панели spans, tool calls, LLM calls,
+  raw JSON, auto-refresh, copy hash, Contracts-вкладка с wiring JSON и
+  Mermaid. Без внешних CDN/ассетов.
+- **Границы.** Это не Python `TraceColumn`-конфигурация и не `/api/runs/{sid}`
+  + `/api/chat/stream`; пока фиксированный набор метрик/панелей и путь
+  `/chat/stream`.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
