@@ -5,12 +5,12 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.7` — ядро с усиленными инвариантами, статическими
-> контрактами, трассами, персистентностью контекста (JSON, файлы, SQLite),
-> сессиями, replay-верификацией, live-наблюдаемостью, композицией графа и
-> агентными возможностями (DI-сервисы, Outbox-диспетчер, пакет
-> `Reactifact.AI` для `Microsoft.Extensions.AI`). Демо из Python-версии
-> воспроизведено полностью. См. [Дорожную карту](#дорожная-карта).
+> **Статус:** `v0.8` — ядро с усиленными инвариантами, статическими
+> контрактами, трассами, персистентностью контекста, сессиями,
+> replay-верификацией, наблюдаемостью, композицией графа, агентными
+> возможностями и `ScenarioLab` (стабы, инъекция сбоев, golden-снимки).
+> Демо из Python-версии воспроизведено полностью. См.
+> [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
 
@@ -76,6 +76,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | DI-сервисы | `RunConfig.Services` (`IServiceProvider`), `Application.WithServices/Override<T>`, `ctx.GetService<T>/TryGetService<T>`, `MissingResourceException` |
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); статусы `pending`/`dispatched`/`failed`, `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `AgentChat.WithTools/AskAsync` |
+| Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
 | Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
 | Время | `Context(TimeProvider)` — тестируемые детерминированные метки времени |
@@ -331,6 +332,58 @@ var replay = new ReplayChatClient(new FakeChatClient("r1"), "chat.jsonl"); // з
   при следующем запуске воспроизводит ответы без вызова inner-клиента,
   проверяя совпадение запросов.
 
+### ScenarioLab: сценарии, стабы, фолты и golden
+
+```csharp
+var lab = new ScenarioLab(app);
+
+var result = await lab.Scenario("happy path")
+    .Seed(new Seed("world"), "seed:1")
+    .Stub<IGreeter>(new ShoutGreeter())               // подмена сервиса
+    .WithDispatcher(dispatcher)                       // outbox-диспетчер сценария
+    .WithBudget(new Budget { MaxRuns = 5 })
+    .Expect<Answer>(a => a.Data.Text == "HEY:WORLD", "stub overrides DI")
+    .ExpectRelation<Answer, Seed>(Relations.DerivedFrom)
+    .ExpectOutcome(RunOutcome.Completed)
+    .ExpectRuns(1)
+    .ExpectErrors(0)
+    .ExpectGolden("tests/golden/happy.json")
+    .RunAsync();
+
+// Сценарий с ожидаемой ошибкой и инъекцией сбоя
+var failure = await lab.Scenario("model down")
+    .Seed(new Prompt("hi"))
+    .Fault<IChatClient>(new InvalidOperationException("model down"))
+    .ExpectException<InvalidOperationException>(ex => ex.Message == "model down")
+    .ExpectAbsent<Draft>()
+    .RunAsync();
+
+var result2 = lab.Run("one-liner", s => s
+    .Seed(new Seed("world"))
+    .Stub<IGreeter>(new ShoutGreeter())
+    .Expect<Answer>(a => a.Data.Text == "HEY:WORLD"));
+```
+
+- `ScenarioLab` строит каждый сценарий от базового `Application`: включает
+  трассировку (`WithTraces(true)`), применяет стабы/фолты через
+  `Application.Override<T>`, диспетчер и бюджет; каждый запуск получает свежий
+  `Context` с зёрнами.
+- `Stub<T>(instance)` подменяет сервис целиком. `Fault<T>(exception)` создаёт
+  `DispatchProxy` для интерфейса `T`, бросающий исключение при любом вызове
+  (ошибка узла приходит как `NodeExecutionException` с исходным исключением
+  внутри).
+- Ожидания не останавливаются на первой ошибке: все провалы собираются в
+  `ScenarioAssertionException` (`Failures`, `Result`). `ExpectException<T>`
+  ищет исключение по всей цепочке `InnerException`.
+- `ExpectGolden(path, createIfMissing)` сравнивает детерминированный
+  `ScenarioResult.GoldenJson`: `name`, `outcome`, `hash`, `runs`, `iterations`,
+  `errors`, `error`, отсортированные артефакты (с `data`), `relations`,
+  `actions`, `questions`, `spans` — **без** меток времени и длительностей.
+  `createIfMissing: true` создаёт файл, `REACTIFACT_UPDATE_GOLDENS=1`
+  перезаписывает существующий.
+- `ScenarioResult` даёт `Context`, `Run`, `Trace`, `Error`, `Outcome`, `Runs`,
+  `Iterations`, `Errors`, `Hash` и `GoldenJson`.
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -394,12 +447,14 @@ src/Reactifact/
   Runtime/          NodeContext, NodeOutput, Effects, Runtime, Application, RunConfig
   Persistence/      ContextSerializer, ContextSnapshot, ISessionStore,
                     InMemory/FileSessionStore, Replay, ReplayReport
+  Testing/          ScenarioLab, Scenario, ScenarioResult,
+                    ScenarioAssertionException, FaultingDispatchProxy
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
 src/Reactifact.AI/          FakeChatClient, ReplayChatClient, AgentTools, AgentChat
 examples/Reactifact.Demo/   порт reactifact/demo.py
-tests/Reactifact.Tests/     108 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     114 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы, наблюдаемость, композиция, персистентность,
-                            SQLite, DI, outbox, AI, replay,
+                            SQLite, DI, outbox, AI, сценарии/golden, replay,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
@@ -410,8 +465,8 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Тестирование и eval**: `ScenarioLab` (stubs/faults/golden), детерминированные
-   метрики, датасеты.
+1. **Eval**: детерминированные метрики (точное совпадение, JSON-дифф,
+   precision/recall по citations) и датасеты поверх `ScenarioLab`.
 2. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
    `/traces`), MCP, чат-сессии; knowledge/eval — по необходимости.
 3. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
@@ -433,7 +488,12 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   через стандартный `ActivitySource`, экспорт подключает потребитель.
 - Live-progress синхронный (`IProgress<ProgressEvent>`), без собственной
   очереди/буферизации; исключения sink-а подавляются.
-- Метрик (`Meter`) пока нет.
+- Метрик (`Meter`) и eval-модуля (метрики/датасеты) пока нет.
+- `ScenarioLab`: `Fault<T>` работает только для интерфейсов (через
+  `DispatchProxy`) и бросает исключение при каждом вызове; нет сценариев
+  «сбой на N-м вызове» и параллельного запуска сценариев с общим окружением.
+  Golden-снимок включает payload артефактов, поэтому изменения модели данных
+  требуют обновления golden-файлов.
 - `FileSessionStore`/`SqliteSessionStore` синхронные и рассчитаны на локальное
   использование; распределённой блокировки и exactly-once нет.
 - Нет `flow.branch(...)` по union-веткам (`Case<U>` есть на порту, но
@@ -481,7 +541,8 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 иерархия `ActivitySource`-активностей, `AnyOf`, `Join`, `Scope`/`Unscoped`,
 `Branch`/`Merge`, DI-сервисы и `Application.Override`, outbox-доставка с
 идемпотентностью/ошибками/retry, `FakeChatClient`/`ReplayChatClient` и
-инструменты `Microsoft.Extensions.AI`, снимок публичного API и паритет демо.
+инструменты `Microsoft.Extensions.AI`, сценарии со стабами, инъекцией сбоев,
+агрегацией ожиданий и golden-снимками, снимок публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта

@@ -221,6 +221,34 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   детерминированно проверять узлы с LLM и replay-сценарии; в `RunTrace`
   спанов LLM/tool-вызовов пока нет — это следующий шаг.
 
+## Уточнения v0.8: ScenarioLab
+
+- **Сценарий как изолированный прогон поверх `Application`.** `ScenarioLab`
+  не строит новую фабрику приложения: он берёт базовый `Application`,
+  принудительно включает трассировку и добавляет переопределения через
+  `Application.Override<T>` (стабы) и `WithDispatcher`/`WithTraces`/копии
+  `RunConfig`. Каждый сценарий получает свежий `Context`, заполненный
+  `Seed<T>`; базовый `Application` и его сервисы не мутируются.
+- **Стабы и фолты.** `Stub<T>(instance)` — простая подмена сервиса.
+  `Fault<T>(exception)` создаёт `DispatchProxy` для интерфейса, бросающий
+  заданное исключение при любом вызове; ошибка узла проходит обычный путь
+  `NodeExecutionException`. Классы (не интерфейсы) не проксируются — это
+  ограничение `DispatchProxy`, зафиксированное в README.
+- **Ожидания накапливаются.** Все проверки выполняются после прогона и
+  собирают список `Failures`; `ScenarioAssertionException` несёт имя
+  сценария, список ошибок и `ScenarioResult` для отладки. `ExpectException<T>`
+  ищет исключение по цепочке `InnerException`, чтобы сценарий мог ожидать как
+  доменную ошибку, так и `NodeExecutionException`.
+- **Golden-снимок детерминирован по построению.** `ScenarioResult.GoldenJson`
+  сериализует `name/outcome/hash/runs/iterations/errors/error`, артефакты с
+  `data` (отсортированы по id), `relations`, `actions`, `questions` и `spans`
+  без `StartedAt`/`DurationMs`/`Timestamp`. `ExpectGolden` сравнивает файл
+  строково, умеет создавать отсутствующий файл (`createIfMissing`) и
+  обновляться через `REACTIFACT_UPDATE_GOLDENS=1`; в тестах проверена
+  воспроизводимость между двумя прогонами.
+- **Eval вынесен в следующий шаг.** ScenarioLab даёт исполнение и проверки;
+  детерминированные метрики и датасеты остаются отдельным модулем.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
