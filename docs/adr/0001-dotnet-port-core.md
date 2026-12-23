@@ -776,6 +776,28 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   значение» компилятор C# не может, поэтому для строгой типизации остаётся
   `Task<NodeOutput<T>>`.
 
+## Уточнения v0.31: source generator для `[Node]`
+
+- **Проект `Reactifact.Generators`.** Roslyn incremental source generator на
+  `[Node]`-методах генерирует типизированный delegate и binder-фабрику,
+  регистрирует `MethodInfo -> NodeBinderFactory` через module initializer в
+  `NodeMethodRegistry`. `Flow.Node`/`FlowStage.Node` сначала ищут
+  сгенерированный binder, иначе используют reflection-биндер.
+- **Что генерируется.** Входы (`Artifact<T>`, payload, `IReadOnlyList<...>`),
+  `[FromInput]` (отсутствующий binding валидируется при регистрации через
+  `RequireInputKey`), `[FromService]`/сервисы, `Progress`, `Outbox`,
+  `Human<TOut>`, `NodeContext<TOut>`/`NodeContext`, `IReadOnlyContext`,
+  `RuntimeResources`, `ArtifactEvent`, `IProgress<string>`, `CancellationToken`;
+  возврат `T`/`T?`/`NodeOutput<T>` в sync/`Task`/`ValueTask`, включая
+  nullable value-типы. Сгенерированный код использует `MethodInfo.CreateDelegate`
+  один раз и прямой typed-вызов (без reflection invocation на каждый запуск).
+- **Fallback и границы.** Недоступные типы сигнатуры (private nested types,
+  generic methods/containing types), `void`/`Task` без payload, base
+  `NodeOutput`, non-null default values и прочие не поддержанные формы
+  пропускаются генератором и обрабатываются reflection-биндером. Диагностик
+  компилятора для таких пропусков пока нет; analyzer для `[Tool]` — следующий
+  шаг.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и
