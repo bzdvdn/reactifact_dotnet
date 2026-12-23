@@ -13,6 +13,7 @@ internal sealed class TurnState
     public required bool Isolating { get; init; }
     public required int MaxConcurrency { get; init; }
     public TraceCollector? Trace { get; init; }
+    public IProgress<ProgressEvent>? Progress { get; init; }
 
     public int Runs { get; set; }
     public int Iterations { get; set; }

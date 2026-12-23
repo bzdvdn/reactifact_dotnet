@@ -1,0 +1,78 @@
+using System.Diagnostics;
+using System.Reflection;
+
+namespace Reactifact;
+
+/// <summary>
+/// OpenTelemetry-compatible <see cref="ActivitySource"/> instrumentation.
+/// Activities are emitted for runs, generations and node executions; without
+/// a registered listener the runtime pays only a null check.
+/// </summary>
+public static class ReactifactTelemetry
+{
+    /// <summary>The activity source name: <c>Reactifact</c>.</summary>
+    public const string SourceName = "Reactifact";
+
+    /// <summary>The shared activity source for runtime and adapter instrumentation.</summary>
+    public static readonly ActivitySource Source = new(
+        SourceName,
+        typeof(ReactifactTelemetry).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion ?? "0.0.0");
+
+    /// <summary>Tag with the flow name.</summary>
+    public const string FlowTag = "reactifact.flow";
+
+    /// <summary>Tag with the node name.</summary>
+    public const string NodeTag = "reactifact.node";
+
+    /// <summary>Tag with the stage name.</summary>
+    public const string StageTag = "reactifact.stage";
+
+    /// <summary>Tag with the generation number.</summary>
+    public const string GenerationTag = "reactifact.generation";
+
+    /// <summary>Tag with the node priority.</summary>
+    public const string PriorityTag = "reactifact.priority";
+
+    /// <summary>Tag with the run outcome.</summary>
+    public const string OutcomeTag = "reactifact.outcome";
+
+    /// <summary>Tag with the number of node executions in the run.</summary>
+    public const string RunsTag = "reactifact.runs";
+
+    /// <summary>Tag with the number of generations in the run.</summary>
+    public const string IterationsTag = "reactifact.iterations";
+
+    /// <summary>Tag with the number of isolated errors in the run.</summary>
+    public const string ErrorsTag = "reactifact.errors";
+
+    /// <summary>Tag with the final context hash.</summary>
+    public const string HashTag = "reactifact.hash";
+
+    /// <summary>Tag with the number of events in a generation.</summary>
+    public const string EventsTag = "reactifact.events";
+
+    /// <summary>Tag with the number of scheduled work items in a generation.</summary>
+    public const string ScheduledTag = "reactifact.scheduled";
+
+    /// <summary>Tag with the number of committed patches in a generation.</summary>
+    public const string CommittedTag = "reactifact.committed";
+
+    /// <summary>Tag with the node trigger event type.</summary>
+    public const string TriggerTag = "reactifact.trigger.type";
+
+    /// <summary>Tag with the node trigger artifact id.</summary>
+    public const string TriggerArtifactTag = "reactifact.trigger.artifact_id";
+
+    /// <summary>Tag with the node output kind.</summary>
+    public const string OutputKindTag = "reactifact.output.kind";
+
+    /// <summary>Tag indicating whether a node execution succeeded.</summary>
+    public const string SucceededTag = "reactifact.succeeded";
+
+    /// <summary>Tag indicating whether a failed node was isolated.</summary>
+    public const string IsolatedTag = "reactifact.isolated";
+
+    /// <summary>Tag with an error message, when a node or run failed.</summary>
+    public const string ErrorTag = "reactifact.error";
+}

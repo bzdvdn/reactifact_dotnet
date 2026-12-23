@@ -20,4 +20,7 @@ public sealed class RunConfig
 
     /// <summary>Optional store that receives finished traces; failures are ignored.</summary>
     public ITraceStore? TraceStore { get; init; }
+
+    /// <summary>Optional live progress sink; callbacks are best-effort and never fail the run.</summary>
+    public IProgress<ProgressEvent>? Progress { get; init; }
 }

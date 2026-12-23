@@ -42,6 +42,8 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
         {
             timeout.CancelAfter(duration!.Value);
         }
+        using var runActivity = ReactifactTelemetry.Source.StartActivity("reactifact.run");
+        runActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
         var collector = config.Traces ? new TraceCollector(pipeline.Name, DateTimeOffset.UtcNow) : null;
         var state = new TurnState
         {
@@ -53,42 +55,107 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
             Isolating = config.IsolateErrors,
             MaxConcurrency = Math.Max(1, config.MaxConcurrency),
             Trace = collector,
+            Progress = config.Progress,
         };
+        Report(state, new ProgressEvent
+        {
+            Kind = ProgressKind.RunStarted,
+            Flow = pipeline.Name,
+            Timestamp = DateTimeOffset.UtcNow,
+        });
         try
         {
-            BridgeResolvedQuestions(context);
-            if (pipeline.HasStages)
+            try
             {
-                await RunStagedAsync(state).ConfigureAwait(false);
-            }
-            else
-            {
-                await RunFlatAsync(state).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (timeout is not null && timeout.IsCancellationRequested &&
-                                                   !cancellationToken.IsCancellationRequested)
-        {
-            state.Outcome = RunOutcome.BudgetTimeExceeded;
-        }
-        var stats = state.ToStats();
-        if (collector is not null)
-        {
-            var trace = collector.Build(stats, ContextHashing.ContextHash(context));
-            stats.Trace = trace;
-            if (config.TraceStore is { } store)
-            {
-                try
+                BridgeResolvedQuestions(context);
+                if (pipeline.HasStages)
                 {
-                    store.Save(trace);
+                    await RunStagedAsync(state).ConfigureAwait(false);
                 }
-                catch (Exception)
+                else
                 {
-                    // Observability is best-effort and must never break the run.
+                    await RunFlatAsync(state).ConfigureAwait(false);
                 }
             }
+            catch (OperationCanceledException) when (timeout is not null && timeout.IsCancellationRequested &&
+                                                       !cancellationToken.IsCancellationRequested)
+            {
+                state.Outcome = RunOutcome.BudgetTimeExceeded;
+            }
+            var stats = state.ToStats();
+            if (collector is not null)
+            {
+                var trace = collector.Build(stats, ContextHashing.ContextHash(context));
+                stats.Trace = trace;
+                if (config.TraceStore is { } store)
+                {
+                    TrySaveTrace(store, trace);
+                }
+            }
+            var hash = stats.Trace?.Hash ?? ContextHashing.ContextHash(context);
+            runActivity?.SetTag(ReactifactTelemetry.OutcomeTag, stats.Outcome.ToString());
+            runActivity?.SetTag(ReactifactTelemetry.RunsTag, stats.Runs);
+            runActivity?.SetTag(ReactifactTelemetry.IterationsTag, stats.Iterations);
+            runActivity?.SetTag(ReactifactTelemetry.ErrorsTag, stats.Errors);
+            runActivity?.SetTag(ReactifactTelemetry.HashTag, hash);
+            if (stats.Outcome != RunOutcome.Completed)
+            {
+                runActivity?.SetStatus(ActivityStatusCode.Error, stats.Outcome.ToString());
+            }
+            Report(state, new ProgressEvent
+            {
+                Kind = ProgressKind.RunCompleted,
+                Flow = pipeline.Name,
+                Succeeded = stats.Outcome == RunOutcome.Completed,
+                Hash = hash,
+                Message = stats.Outcome.ToString(),
+                Timestamp = DateTimeOffset.UtcNow,
+            });
+            return stats;
         }
-        return stats;
+        catch (Exception ex)
+        {
+            runActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            runActivity?.SetTag(ReactifactTelemetry.ErrorTag, ex.Message);
+            Report(state, new ProgressEvent
+            {
+                Kind = ProgressKind.RunCompleted,
+                Flow = pipeline.Name,
+                Succeeded = false,
+                Error = ex.Message,
+                Timestamp = DateTimeOffset.UtcNow,
+            });
+            throw;
+        }
+    }
+
+    private static void TrySaveTrace(ITraceStore store, RunTrace trace)
+    {
+        try
+        {
+            store.Save(trace);
+        }
+        catch (Exception)
+        {
+            // Observability is best-effort and must never break the run.
+        }
+    }
+
+    private static void Report(TurnState state, ProgressEvent progressEvent)
+    {
+        var progress = state.Progress;
+        if (progress is null)
+        {
+            return;
+        }
+        try
+        {
+            progress.Report(progressEvent);
+        }
+        catch (Exception)
+        {
+            // Observability is best-effort and must never break the run.
+        }
     }
 
     // ------------------------------------------------------------ flat mode
@@ -322,11 +389,21 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
     private async Task<int> RunGenerationAsync(TurnState state, Context context,
         IReadOnlyList<CompiledNode> nodes, IReadOnlyList<ArtifactEvent> events)
     {
+        using var generationActivity = ReactifactTelemetry.Source.StartActivity("reactifact.generation");
+        generationActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
+        generationActivity?.SetTag(ReactifactTelemetry.GenerationTag, state.Iterations);
+        Report(state, new ProgressEvent
+        {
+            Kind = ProgressKind.GenerationStarted,
+            Flow = pipeline.Name,
+            Generation = state.Iterations,
+            Timestamp = DateTimeOffset.UtcNow,
+        });
         var generationClock = Stopwatch.StartNew();
         var work = MatchEvents(context, events, nodes);
         if (work.Count == 0)
         {
-            RecordGeneration(state, events, 0, 0, generationClock);
+            FinishGeneration(0, 0);
             return 0;
         }
         if (state.Budget.MaxRuns is { } maxRuns)
@@ -335,7 +412,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
             if (remaining <= 0)
             {
                 state.Outcome = RunOutcome.BudgetRunsExceeded;
-                RecordGeneration(state, events, 0, 0, generationClock);
+                FinishGeneration(0, 0);
                 return 0;
             }
             if (work.Count > remaining)
@@ -371,37 +448,67 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
             }
         }
         state.Runs += executions.Count;
-        if (state.Trace is not null)
+        var spans = state.Trace is null ? null : new List<NodeSpan>(executions.Count);
+        for (var i = 0; i < executions.Count; i++)
         {
-            var spans = new List<NodeSpan>(executions.Count);
-            for (var i = 0; i < executions.Count; i++)
+            var execution = executions[i];
+            var node = execution.Item.Node;
+            var nodeWrites = writes[i];
+            var wasCommitted = nodeWrites is { Count: > 0 };
+            spans?.Add(new NodeSpan
             {
-                var execution = executions[i];
-                var node = execution.Item.Node;
-                var nodeWrites = writes[i];
-                spans.Add(new NodeSpan
-                {
-                    Generation = state.Iterations,
-                    Index = i,
-                    Node = node.Name,
-                    Stage = node.Stage?.Name,
-                    Priority = node.Priority,
-                    Trigger = ToTraceEvent(execution.Item.Trigger),
-                    Reads = ToReads(execution.Item.Inputs),
-                    Writes = nodeWrites ?? Array.Empty<string>(),
-                    Committed = nodeWrites is { Count: > 0 },
-                    Succeeded = execution.Succeeded,
-                    Isolated = !execution.Succeeded && state.Isolating,
-                    Error = execution.Error?.Message,
-                    OutputKind = execution.Output?.Kind.ToString(),
-                    StartedAt = execution.StartedAt,
-                    DurationMs = execution.Duration.TotalMilliseconds,
-                });
-            }
-            state.Trace.AddSpans(spans);
+                Generation = state.Iterations,
+                Index = i,
+                Node = node.Name,
+                Stage = node.Stage?.Name,
+                Priority = node.Priority,
+                Trigger = ToTraceEvent(execution.Item.Trigger),
+                Reads = ToReads(execution.Item.Inputs),
+                Writes = nodeWrites ?? Array.Empty<string>(),
+                Committed = wasCommitted,
+                Succeeded = execution.Succeeded,
+                Isolated = !execution.Succeeded && state.Isolating,
+                Error = execution.Error?.Message,
+                OutputKind = execution.Output?.Kind.ToString(),
+                StartedAt = execution.StartedAt,
+                DurationMs = execution.Duration.TotalMilliseconds,
+            });
+            Report(state, new ProgressEvent
+            {
+                Kind = ProgressKind.NodeCompleted,
+                Flow = pipeline.Name,
+                Generation = state.Iterations,
+                Node = node.Name,
+                Stage = node.Stage?.Name,
+                Succeeded = execution.Succeeded,
+                Committed = wasCommitted,
+                Error = execution.Error?.Message,
+                Message = execution.Succeeded ? (wasCommitted ? "committed" : "no-op") : "failed",
+                Timestamp = DateTimeOffset.UtcNow,
+            });
         }
-        RecordGeneration(state, events, work.Count, committed, generationClock);
+        if (spans is not null)
+        {
+            state.Trace!.AddSpans(spans);
+        }
+        FinishGeneration(work.Count, committed);
         return executions.Count;
+
+        void FinishGeneration(int scheduled, int committedCount)
+        {
+            RecordGeneration(state, events, scheduled, committedCount, generationClock);
+            generationActivity?.SetTag(ReactifactTelemetry.EventsTag, events.Count);
+            generationActivity?.SetTag(ReactifactTelemetry.ScheduledTag, scheduled);
+            generationActivity?.SetTag(ReactifactTelemetry.CommittedTag, committedCount);
+            Report(state, new ProgressEvent
+            {
+                Kind = ProgressKind.GenerationCompleted,
+                Flow = pipeline.Name,
+                Generation = state.Iterations,
+                Message = $"scheduled={scheduled}, committed={committedCount}",
+                Timestamp = DateTimeOffset.UtcNow,
+            });
+        }
     }
 
     private static void RecordGeneration(TurnState state, IReadOnlyList<ArtifactEvent> events,
@@ -561,12 +668,32 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
         return executions;
     }
 
-    private static async Task<NodeExecution> ExecuteNodeAsync(
+    private async Task<NodeExecution> ExecuteNodeAsync(
         TurnState state, WorkItem item, CancellationToken token)
     {
         var node = item.Node;
         var startedAt = DateTimeOffset.UtcNow;
         var watch = Stopwatch.StartNew();
+        using var nodeActivity = ReactifactTelemetry.Source.StartActivity("reactifact.node");
+        nodeActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
+        nodeActivity?.SetTag(ReactifactTelemetry.NodeTag, node.Name);
+        nodeActivity?.SetTag(ReactifactTelemetry.PriorityTag, node.Priority);
+        nodeActivity?.SetTag(ReactifactTelemetry.GenerationTag, state.Iterations);
+        if (node.Stage is not null)
+        {
+            nodeActivity?.SetTag(ReactifactTelemetry.StageTag, node.Stage.Name);
+        }
+        nodeActivity?.SetTag(ReactifactTelemetry.TriggerTag, item.Trigger.Type.ToString());
+        nodeActivity?.SetTag(ReactifactTelemetry.TriggerArtifactTag, item.Trigger.ArtifactId);
+        Report(state, new ProgressEvent
+        {
+            Kind = ProgressKind.NodeStarted,
+            Flow = pipeline.Name,
+            Generation = state.Iterations,
+            Node = node.Name,
+            Stage = node.Stage?.Name,
+            Timestamp = DateTimeOffset.UtcNow,
+        });
         var effects = new Effects(state.Context, data => ReturnId(item.Trigger, data));
         var nodeContext = new NodeContext(state.Context, node, item.Trigger, item.Inputs, effects, token);
         try
@@ -574,6 +701,8 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
                          ?? throw new InvalidOperationException(
                              $"node '{node.Name}' returned null NodeOutput");
+            nodeActivity?.SetTag(ReactifactTelemetry.OutputKindTag, output.Kind.ToString());
+            nodeActivity?.SetTag(ReactifactTelemetry.SucceededTag, true);
             return new NodeExecution
             {
                 Item = item,
@@ -590,6 +719,10 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config)
         }
         catch (Exception ex)
         {
+            nodeActivity?.SetTag(ReactifactTelemetry.SucceededTag, false);
+            nodeActivity?.SetTag(ReactifactTelemetry.IsolatedTag, state.Isolating);
+            nodeActivity?.SetTag(ReactifactTelemetry.ErrorTag, ex.Message);
+            nodeActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             if (state.Isolating)
             {
                 Interlocked.Increment(ref state.Errors);
