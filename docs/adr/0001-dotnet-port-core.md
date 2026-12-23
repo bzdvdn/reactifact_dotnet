@@ -1118,6 +1118,33 @@ Python). Ядро — это `Context`/`Artifact`/`Patch`/`Commit`, provenance �
   форматы, облачные коннекторы, Postgres/pgvector и Qdrant/Chroma вынесены в
   следующие optional-пакеты, чтобы core оставался без тяжёлых зависимостей.
 
+## Уточнения v0.45: Sources, Changes и порт knowledge-примеров
+
+- **`Source`/`SourceRef` в core + `IndexSource` в Knowledge.** Поиск и
+  материализация вынесены в `ISource`; `RuntimeResources.RegisterSource`
+  хранит источники, `SourceSearch` делает fan-out/скоуп по owner_id.
+  `FileSystemSource`/`CsvSource` сохраняют структуру CSV, `IndexSource`
+  отдаёт chunk/section/document expansion и ACL/фильтры через pipeline.
+  Retrieval-метрики (recall/precision/MRR/nDCG/hit-rate) и
+  `KnowledgeEval.EvaluatePipelineAsync` добавлены в core/Knowledge.
+- **`Changes` вместо `Effects` в примерах.** `[Node]`-методы получают
+  инъектируемый `Changes` (аналог `Progress`) для нескольких артефактов и
+  provenance-связей; `Changes` помечает операции как не ограниченные
+  declared output типом узла, поэтому узел может вернуть типизированный
+  payload напрямую (`Task<SearchDone>`), а side-артефакты создать через
+  `changes.Create(...)`. Низкоуровневый `Effects` остаётся escape hatch с
+  прежней проверкой типов. Для явного id/provenance и обновлений добавлены
+  `Linked<T>`/`Updated<T>` (source generator и binder конвертируют их в
+  `NodeOutput`), так что `NodeOutput` в прикладных `[Node]`-методах почти не
+  нужен. Source generator и reflection binder поддерживают `Changes` как
+  special parameter.
+- **Порт примеров.** `examples/Reactifact.Knowledge` повторяет Python
+  `examples/knowledge`: planner → fan-out по knowledge+CSV → evidence/claims
+  → детерминированный расчёт 3580 → answer с provenance/skills; CLI chat/demo/eval.
+  `examples/Reactifact.KnowledgeBase` повторяет `knowledge_base/build.py`
+  (SQLite/JSON docstore, Hash/Provider embedder, кэш, hybrid query).
+  Web-часть knowledge-примера пока не портирована.
+
 ## Альтернативы
 
 - **Полный механический порт 1:1** (включая pydantic-подобную валидацию и

@@ -5,7 +5,7 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.44` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.45` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
 > возможностями, `RuntimeResources`, типизированными `RelationName`/
@@ -27,7 +27,10 @@
 > SQLite-словарь, CLI `scenario --from-trace`, guardrails/authz/MemoryStore,
 > clarify-HITL в `AddToolAgent`, structured logging (`Reactifact.Logging`),
 > ядро Knowledge-пайплайна и SQLite-бэкенды (`Reactifact.Knowledge`,
-> `Reactifact.Knowledge.Sqlite`); старый `/ui`-дашборд удалён,
+> `Reactifact.Knowledge.Sqlite`), `Source`/`SourceRef`/`CsvSource`/`FileSystemSource`,
+> `IndexSource`-bridge, retrieval-метрики/`evaluate_pipeline`, рецепты skills,
+> примеры `Reactifact.Knowledge` и `Reactifact.KnowledgeBase`, инъектируемый
+> `Changes` для нескольких артефактов; старый `/ui`-дашборд удалён,
 > `/ui` редиректит на Python-паритетный `/traces`.
 > Демо из Python-версии воспроизведено полностью.
 > См. [Дорожную карту](#дорожная-карта).
@@ -1093,6 +1096,19 @@ private static async Task<Answer?> Reply(
 `null` в `T?`/`Task<T?>`/`ValueTask<T?>` трактуется биндером как `NodeOutput<T>.None`; `Human<T>.Ask` можно вызывать как effect, не возвращая его результат.
 
 - **Два способа:** тот же `flow.Node` принимает либо `NodeContext<TOut>`-метод/лямбду, либо bindable-метод; `[Node]` — необязательный маркер без аргументов.
+- **Каноничный путь в примерах — `[Node]` + инъекция параметров.** Обычный узел
+  возвращает сам payload (`Task<Answer>`, `Answer`, nullable `Answer?` → `None`),
+  без `NodeOutput<T>`. Для создания с явным id/связями есть `Linked<T>`
+  (`new Linked<Doc>(doc, id, new ProvenanceLink(...))`), для обновления —
+  `Updated<T>` (`new Updated<Turn>(id, turn with { ... })`); обновление можно
+  делать и через `changes.Update(...)`. `NodeOutput<T>` остаётся для
+  `Deleted`/`Human`/`Outbox` и низкоуровневых случаев. Для нескольких
+  артефактов/связей используйте инъектируемый `Changes` (`changes.Create(...)`,
+  `changes.Link(...)`, `changes.Update(...)`) — это высокоуровневый аналог
+  `Progress` для слота эффектов; низкоуровневый `ctx.Effects` в примерах не
+  используется. `Changes`, `Linked<T>` и `Updated<T>` поддерживаются и
+  reflection-binder'ом, и source generator'ом.
+
 - **Source generator `Reactifact.Generators`:** для `[Node]`-методов с доступными типами сигнатуры генерирует типизированный delegate и binder (без reflection-вызова на каждом запуске), регистрирует через module initializer в `NodeMethodRegistry`, проверяет `[FromInput]` на наличие binding при регистрации. Недержимые/недоступные сигнатуры (private nested types, generic methods, void-only и т.п.) автоматически падают обратно на reflection-биндер; `[Tool]`-генератор — следующий шаг.
 - **Пример:** `DevOpsFlow` route-узел уже использует `[Node]`-метод `RouteStep(UserRequest request, Progress progress)`.
 
@@ -1415,7 +1431,9 @@ src/Reactifact.Cli/         CliApp, FlowLoader, команды run/contracts/tra
 examples/Reactifact.Demo/   порт reactifact/demo.py
 examples/Reactifact.DevOps/ доменные классы/функции + сборка Flow + DI (devops-стиль)
 examples/Reactifact.Support/ порт support: refund-агент, approval, CLI и веб-чат UI
-tests/Reactifact.Tests/     315 тестов: Context, Flow, Runtime, качество, контракты,
+examples/Reactifact.Knowledge/ порт examples/knowledge: multi-source flow, evidence/claims, calculator, eval, CLI
+examples/Reactifact.KnowledgeBase/ порт examples/knowledge_base: индексация и запросы к KB
+tests/Reactifact.Tests/     324 теста: Context, Flow, Runtime, качество, контракты,
                             трассы/tool-calls/LLM, наблюдаемость, композиция, Scope,
                             kinds, персистентность, SQLite, ресурсы/DI, outbox,
                             AI/[Tool]/каталог/approval/legacy-мост, собственный AI-слой/
@@ -1432,7 +1450,9 @@ tests/Reactifact.Tests/     315 тестов: Context, Flow, Runtime, качес
                             outbox retry/typed payload, сценарии/golden,
                             eval, HTTP/UI/chat, CLI, DevOps-пример, replay,
                             guardrails/authz/memory, clarify-HITL, logging,
-                            knowledge pipeline/SQLite, PublicApi.approved.txt, демо-паритет
+                            knowledge pipeline/SQLite, Sources/IndexSource/retrieval eval,
+                            Changes/Linked/Updated/[Node] generator, Knowledge examples,
+                            PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
 
