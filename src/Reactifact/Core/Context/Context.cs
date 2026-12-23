@@ -722,6 +722,43 @@ public sealed class Context : IReadOnlyContext
     /// <inheritdoc />
     public IReadOnlyList<Commit> History() => Commits;
 
+    /// <summary>Returns the commit history as lightweight checkpoints (oldest to head).</summary>
+    public IReadOnlyList<ContextCheckpoint> Checkpoints() =>
+        _commits.Select(ToCheckpoint).ToArray();
+
+    /// <summary>Resolves a checkpoint by commit id or context version, or null when not found.</summary>
+    public ContextCheckpoint? Checkpoint(string commitId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(commitId);
+        var commit = _commits.LastOrDefault(item => item.Id == commitId);
+        return commit is null ? null : ToCheckpoint(commit);
+    }
+
+    /// <summary>Resolves a checkpoint by context version, or null when not found.</summary>
+    public ContextCheckpoint? Checkpoint(int version)
+    {
+        var commit = _commits.LastOrDefault(item => item.Version == version);
+        return commit is null ? null : ToCheckpoint(commit);
+    }
+
+    /// <summary>Reconstructs committed state at a commit checkpoint.</summary>
+    public Context At(ContextCheckpoint checkpoint)
+    {
+        ArgumentNullException.ThrowIfNull(checkpoint);
+        return At(checkpoint.Version);
+    }
+
+    /// <summary>Reconstructs committed state at a commit id.</summary>
+    public Context At(string commitId)
+    {
+        var checkpoint = Checkpoint(commitId)
+                         ?? throw new KeyNotFoundException($"checkpoint '{commitId}' not found");
+        return At(checkpoint.Version);
+    }
+
+    private static ContextCheckpoint ToCheckpoint(Commit commit) =>
+        new(commit.Id, commit.Version, commit.ParentId, commit.Timestamp, commit.Author, commit.Writes);
+
     /// <inheritdoc />
     public IReadOnlyList<ArtifactVersion> VersionHistory(string artifactId) =>
         _versions.TryGetValue(artifactId, out var list) ? list.ToArray() : [];
