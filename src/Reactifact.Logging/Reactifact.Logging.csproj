@@ -7,7 +7,7 @@
     <Description>Correlated, configurable structured logging for Reactifact: human/JSON console formatters, rolling file sink and configuration binding.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;logging;observability;structured-logging</PackageTags>
   </PropertyGroup>
   <ItemGroup>

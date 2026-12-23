@@ -8,7 +8,7 @@
     <Description>SQLite stores for Reactifact sessions and run traces.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;flow;sqlite;persistence;tracing</PackageTags>
   </PropertyGroup>
 

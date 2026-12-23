@@ -9,7 +9,7 @@
     <Description>PostgreSQL session and run-trace stores for Reactifact.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;flow;postgres;persistence;tracing</PackageTags>
   </PropertyGroup>
 

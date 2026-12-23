@@ -7,7 +7,7 @@
     <Description>SQLite index, document store, archive and job ledger for Reactifact.Knowledge.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;knowledge;sqlite;vector-store</PackageTags>
   </PropertyGroup>
   <ItemGroup>

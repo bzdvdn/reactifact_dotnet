@@ -11,7 +11,7 @@
     <Description>Command-line adapter for Reactifact: run flows from an assembly, print contracts and inspect SQLite traces.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;flow;cli;tool</PackageTags>
   </PropertyGroup>
 

@@ -9,7 +9,7 @@
     <Description>Prompt masking provider wrapper for Reactifact: deterministic placeholders, detector policies and streaming restore.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact</RepositoryUrl>
+    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;pii;masking;privacy;ai</PackageTags>
   </PropertyGroup>
 
