@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Reactifact;
+using Reactifact.AI;
 using Reactifact.AspNetCore;
 
 namespace Reactifact.Support;
@@ -15,13 +17,24 @@ public static class SupportServer
         Reactifact.AI.ILLMProvider? provider = null,
         ISessionStore? store = null,
         ITraceStore? traceStore = null,
-        string? url = null)
+        string? url = null,
+        bool detectEnvironment = true)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
+        AddLocalAppSettings(builder);
         if (url is not null)
         {
             builder.WebHost.UseUrls(url);
+        }
+        if (provider is null && detectEnvironment)
+        {
+            DotEnv.Load();
+            var configured = ReadLLMSpec(builder.Configuration);
+            var spec = configured is null ? null : LLMSpec.DetectEnvironment() ?? configured;
+            spec ??= LLMSpec.DetectEnvironment();
+            provider = spec?.Build(onError: error =>
+                Console.Error.WriteLine($"LLM unavailable ({error.Reason}); using deterministic prose."));
         }
         var web = builder.Build();
         var trace = traceStore ?? new InMemoryTraceStore();
@@ -49,5 +62,37 @@ public static class SupportServer
             web.UseStaticFiles(new StaticFileOptions { FileProvider = files });
         }
         return web;
+    }
+
+    private static void AddLocalAppSettings(WebApplicationBuilder builder)
+    {
+        foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            var directory = new DirectoryInfo(Path.GetFullPath(start));
+            while (directory is not null)
+            {
+                var candidate = Path.Combine(directory.FullName, "appsettings.json");
+                if (File.Exists(candidate))
+                {
+                    builder.Configuration.AddJsonFile(candidate, optional: true, reloadOnChange: false);
+                    return;
+                }
+                directory = directory.Parent;
+            }
+        }
+    }
+
+    private static LLMSpec? ReadLLMSpec(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("Reactifact:AI");
+        var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var child in section.GetChildren())
+        {
+            if (child.Value is not null)
+            {
+                values[child.Key] = child.Value;
+            }
+        }
+        return values.Count == 0 ? null : LLMSpec.FromMapping(values);
     }
 }

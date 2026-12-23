@@ -138,7 +138,7 @@ public class SupportExampleTests
     [Fact]
     public async Task Support_Web_Chat_And_Trace_Ui_Work_End_To_End()
     {
-        await using var web = SupportServer.BuildWebApplication(url: "http://127.0.0.1:0");
+        await using var web = SupportServer.BuildWebApplication(url: "http://127.0.0.1:0", detectEnvironment: false);
         await web.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
 

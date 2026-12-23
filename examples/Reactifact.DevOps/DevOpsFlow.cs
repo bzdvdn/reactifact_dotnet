@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Reactifact.AI;
 
 namespace Reactifact.DevOps;
 
@@ -75,4 +76,52 @@ public static class DevOpsFlow
             TraceStore = traceStore,
             Budget = new Budget { MaxRuns = 20 },
         });
+
+    /// <summary>
+    /// Builds the LLM-driven DevOps agent: the model chooses tools for k8s,
+    /// GitLab and Ansible, and destructive tools pause for human approval via
+    /// <c>ToolAgent</c>/<c>PendingQuestion</c>.
+    /// </summary>
+    public static Application BuildAgentApplication(
+        IServiceProvider services,
+        ILLMProvider provider,
+        ITraceStore? traceStore = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(provider);
+        var tools = new List<LLMTool>();
+        tools.AddRange(LLMTools.FromObject(new K8sTools(services.GetRequiredService<IK8sClient>())));
+        tools.AddRange(LLMTools.FromObject(new GitLabTools(services.GetRequiredService<IGitLabClient>())));
+        tools.AddRange(LLMTools.FromObject(new AnsibleTools(services.GetRequiredService<IAnsibleClient>())));
+        var flow = new Flow("devops-agent");
+        var request = flow.Input<UserRequest>();
+        var agent = flow.AddToolAgent(
+            "devops",
+            request,
+            tools,
+            goal: value => value.Text,
+            options: new ToolAgentOptions
+            {
+                Provider = provider,
+                SystemPrompt =
+                    "You are a DevOps SRE assistant. Use kubectl_get, gitlab_pipeline and " +
+                    "ansible_last_failure to inspect incidents before answering. " +
+                    "Destructive tools such as kubectl_restart need human approval.",
+                MaxIterations = 12,
+                MaxToolCalls = 12,
+                Hitl = true,
+            });
+        var reply = flow.Node<FinalReply>(
+            "reply",
+            ctx => new FinalReply(ctx.Value<ToolAgentReply>("reply").Text),
+            Inputs.Of(("reply", agent)));
+        flow.Output(reply);
+        return flow.BuildApplication(new RunConfig
+        {
+            Services = services,
+            Traces = true,
+            TraceStore = traceStore,
+            Budget = new Budget { MaxRuns = 50, MaxIterations = 20 },
+        });
+    }
 }

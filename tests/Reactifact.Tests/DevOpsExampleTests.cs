@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Reactifact;
+using Reactifact.AI;
 using Reactifact.DevOps;
 
 namespace Reactifact.Tests;
@@ -41,7 +42,7 @@ public class DevOpsExampleTests
     [Fact]
     public async Task DevOps_Web_Chat_Routes_Request_And_Shows_History_And_UI()
     {
-        await using var web = DevOpsServer.BuildWebApplication(url: "http://127.0.0.1:0");
+        await using var web = DevOpsServer.BuildWebApplication(url: "http://127.0.0.1:0", detectEnvironment: false);
         await web.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
 
@@ -67,6 +68,63 @@ public class DevOpsExampleTests
         }
         Assert.Contains("Reactifact dashboard", await client.GetStringAsync("/ui"));
         Assert.Contains("flowchart LR", await client.GetStringAsync("/contracts/mermaid"));
+    }
+
+    [Fact]
+    public async Task DevOps_Agent_Flow_Uses_Tools_And_Pauses_For_Restart_Approval()
+    {
+        using var services = DevOpsFlow.BuildServices();
+        var provider = new FakeLLMProvider();
+        provider.Enqueue(LLMResponse.WithToolCalls(
+            [new LLMToolCall("c1", "kubectl_get", "{\"resource\":\"pods\",\"namespaceName\":\"production\"}")],
+            model: "fake"));
+        provider.Enqueue(LLMResponse.WithToolCalls(
+            [new LLMToolCall("c2", "kubectl_restart", "{\"deployment\":\"api\",\"namespaceName\":\"production\"}")],
+            model: "fake"));
+        provider.Enqueue(LLMResponse.Text("Cluster is healthy in production.", "fake", new LLMUsage(20, 5)));
+        var app = DevOpsFlow.BuildAgentApplication(services, provider);
+
+        var first = await app.RunAsync(new UserRequest("restart api in production if pods are failing"));
+
+        Assert.Null(first.Latest<FinalReply>());
+        var pending = Assert.Single(first.Context.PendingQuestions());
+        Assert.Equal(QuestionKind.Approval, pending.Data.Kind);
+        Assert.Contains("kubectl_restart", pending.Data.Question);
+        Assert.Equal("kubectl_restart", pending.Data.Notes!["tool"]);
+        var firstTool = Assert.Single(first.Trace!.ToolCalls);
+        Assert.Equal("kubectl_get", firstTool.Name);
+        Assert.True(firstTool.Succeeded);
+        Assert.Equal(2, first.Trace.LlmCalls.Count);
+        Assert.Equal(2, provider.Requests.Count);
+
+        first.Context.ResolveQuestion(pending.Id, new ToolApprovalAnswer(true, "approved"));
+        var second = await app.RunAsync(first.Context);
+
+        Assert.Equal("Cluster is healthy in production.", second.Require<FinalReply>().Data.Text);
+        var restart = Assert.Single(second.Trace!.ToolCalls);
+        Assert.Equal("kubectl_restart", restart.Name);
+        Assert.True(restart.Succeeded);
+        Assert.True(restart.RequiresApproval);
+        Assert.Equal(3, provider.Requests.Count);
+        Assert.Equal(20, Assert.Single(second.Trace.LlmCalls).PromptTokens);
+        Assert.Equal("restart api in production", second.Context.Latest<ToolAgentReply>()!.Data.Messages
+            .Last(message => message.Role == LLMRole.Tool).Content);
+    }
+
+    [Fact]
+    public void DevOps_Agent_Tools_Exclude_CancellationToken_From_Schema()
+    {
+        var tools = LLMTools.FromObject(new K8sTools(new FakeK8sClient()));
+
+        var get = Assert.Single(tools, tool => tool.Name == "kubectl_get");
+        using var schema = JsonDocument.Parse(get.ParametersSchema);
+        Assert.False(schema.RootElement.GetProperty("properties").TryGetProperty("cancellationToken", out _));
+        Assert.True(schema.RootElement.GetProperty("properties").TryGetProperty("resource", out _));
+        Assert.True(schema.RootElement.GetProperty("properties").TryGetProperty("namespaceName", out _));
+        var restart = Assert.Single(tools, tool => tool.Name == "kubectl_restart");
+        using var restartSchema = JsonDocument.Parse(restart.ParametersSchema);
+        Assert.False(restartSchema.RootElement.GetProperty("properties").TryGetProperty("cancellationToken", out _));
+        Assert.False(restartSchema.RootElement.GetProperty("properties").TryGetProperty("client", out _));
     }
 
     [Fact]

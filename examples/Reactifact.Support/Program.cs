@@ -2,6 +2,7 @@ using Reactifact;
 using Reactifact.AI;
 using Reactifact.Support;
 
+DotEnv.Load();
 var mode = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal)) ?? "demo";
 if (string.Equals(mode, "web", StringComparison.OrdinalIgnoreCase))
 {
@@ -17,19 +18,15 @@ if (string.Equals(mode, "web", StringComparison.OrdinalIgnoreCase))
 ILLMProvider? provider = null;
 if (args.Contains("--llm"))
 {
-    var baseUrl = Environment.GetEnvironmentVariable("AI_BASE_URL") ?? "https://api.openai.com/v1";
-    var model = Environment.GetEnvironmentVariable("AI_MODEL");
-    if (!string.IsNullOrWhiteSpace(model))
+    var spec = LLMSpec.DetectEnvironment();
+    if (spec is null)
     {
-        provider = new OpenAICompatibleLLMProvider(
-            new HttpClient(),
-            model,
-            baseUrl,
-            Environment.GetEnvironmentVariable("AI_API_KEY"));
+        Console.WriteLine("No LLM configured (set AI_* / OPENAI_* / OPENROUTER_*); using deterministic prose.\n");
     }
     else
     {
-        Console.WriteLine("No AI_MODEL configured; using deterministic prose.\n");
+        provider = spec.Build(onError: error =>
+            Console.WriteLine($"LLM unavailable ({error.Reason}); using deterministic prose.\n"));
     }
 }
 

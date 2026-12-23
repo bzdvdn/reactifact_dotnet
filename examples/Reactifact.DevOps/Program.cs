@@ -3,6 +3,8 @@ using Reactifact;
 using Reactifact.AI;
 using Reactifact.DevOps;
 
+DotEnv.Load();
+
 if (args.Contains("web", StringComparer.OrdinalIgnoreCase))
 {
     var url = args.FirstOrDefault(argument => argument.StartsWith("--url=", StringComparison.Ordinal))?[6..]
@@ -21,7 +23,16 @@ var tools = AgentTools.FromObject(
     resources);
 Console.WriteLine($"tools: {string.Join(", ", tools.Select(tool => $"{tool.Name}(group={tool.Group}, approval={tool.RequiresApproval})"))}");
 Console.WriteLine();
-var app = DevOpsFlow.BuildApplication(services);
+var llmSpec = LLMSpec.DetectEnvironment();
+var provider = llmSpec?.Build(onError: error =>
+    Console.WriteLine($"LLM unavailable ({error.Reason}); using deterministic routing."));
+if (provider is not null)
+{
+    Console.WriteLine($"LLM: {llmSpec!.Describe().Provider}/{llmSpec.Model ?? "(default model)"}");
+}
+var app = provider is null
+    ? DevOpsFlow.BuildApplication(services)
+    : DevOpsFlow.BuildAgentApplication(services, provider);
 
 var requests = new[]
 {
