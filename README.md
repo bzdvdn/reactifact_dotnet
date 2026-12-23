@@ -5,11 +5,11 @@
 атомарные патчи, provenance и воспроизводимые хеши. Это порт ядра
 [Python-фреймворка Reactifact](../CTXSPACE) на C# / .NET 10.
 
-> **Статус:** `v0.8` — ядро с усиленными инвариантами, статическими
+> **Статус:** `v0.9` — ядро с усиленными инвариантами, статическими
 > контрактами, трассами, персистентностью контекста, сессиями,
 > replay-верификацией, наблюдаемостью, композицией графа, агентными
-> возможностями и `ScenarioLab` (стабы, инъекция сбоев, golden-снимки).
-> Демо из Python-версии воспроизведено полностью. См.
+> возможностями, `ScenarioLab` и детерминированным eval (метрики, датасеты,
+> отчёты). Демо из Python-версии воспроизведено полностью. См.
 > [Дорожную карту](#дорожная-карта).
 
 ## Быстрый старт
@@ -77,6 +77,7 @@ trace          3 spans · 4 generations · 44.1 ms
 | Outbox | `NodeOutput.Outbox<T>(payload, idempotencyKey, kind?, id?)` → `PendingAction` `action:{key}`; `RunConfig.Dispatcher` (`IOutboxDispatcher`); статусы `pending`/`dispatched`/`failed`, `Attempts`, `Error`; `Context.PendingActions()`, `Context.RetryAction(id)` |
 | AI-интеграция | опциональный пакет `Reactifact.AI` (`Microsoft.Extensions.AI`): `FakeChatClient`, `ReplayChatClient` (record/replay текстовых ответов), `AgentTools.Function(...)`, `AgentChat.WithTools/AskAsync` |
 | Сценарии (`ScenarioLab`) | `ScenarioLab`/`Scenario`: seed, `Stub<T>`, `Fault<T>(exception)`, `WithDispatcher`, `WithBudget`, ожидания (`Expect<T>`, `ExpectAbsent`, `ExpectOutcome/Runs/Errors`, `ExpectRelation`, `ExpectException`), `ExpectGolden`; агрегация ошибок в `ScenarioAssertionException` |
+| Eval | `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`, `CitationScore`/`Citations`), `EvalDataset`/`EvalCase`, `EvalRunner` поверх `ScenarioLab`, `EvalReport` (`PassRate`, `MeanScore`, `ToJson()`, `EnsurePassed()`), `EvalFailedException` |
 | Effects | `ctx.Effects.Create/CreateOnce/Upsert/Update/Delete/Link/Unlink` + `NodeOutput<T>.None` |
 | Результаты узлов | `NodeOutput.Create` (create/refresh), `Updated`, `Deleted`, `Human`, `NodeOutput<T>.None`, `ProvenanceLink` |
 | Время | `Context(TimeProvider)` — тестируемые детерминированные метки времени |
@@ -384,6 +385,51 @@ var result2 = lab.Run("one-liner", s => s
 - `ScenarioResult` даёт `Context`, `Run`, `Trace`, `Error`, `Outcome`, `Runs`,
   `Iterations`, `Errors`, `Hash` и `GoldenJson`.
 
+### Eval: метрики, датасеты и отчёты
+
+```csharp
+var runner = new EvalRunner(new ScenarioLab(app));
+var dataset = new EvalDataset<string, string>("uppercase",
+[
+    new EvalCase<string, string>("ok1", "hi", "HI"),
+    new EvalCase<string, string>("bad", "bye", "WRONG"),
+]);
+
+var report = await runner.RunAsync(
+    dataset,
+    (scenario, input) => scenario.Seed(new Prompt(input)),   // конфигурация сценария на кейс
+    result => result.Context.Latest<Draft>()!.Data.Text,     // извлечение факта
+    (actual, expected) => Metrics.Text(actual, expected));   // метрика
+
+report.Total;        // 2
+report.Passed;       // 1
+report.Failed;       // 1
+report.PassRate;     // 0.5
+report.MeanScore;    // 0.5
+report.AllPassed;    // false
+Console.WriteLine(report.ToJson());   // детерминированная сводка
+report.EnsurePassed();                // бросит EvalFailedException со ссылкой на report
+```
+
+- **Метрики (`Metrics`)**: `Exact`, `Text` (нормализация пробелов по
+  умолчанию), `Numeric` (допуск), `Contains`, `Json`/`JsonDiff`
+  (структурное сравнение: порядок ключей и пробелы игнорируются, числа
+  сравниваются по значению — `1` равно `1.0`, массивы по индексу; отличия
+  `changed`/`missing`/`unexpected` с JSON-путём), `CitationScore`/`Citations`
+  (precision/recall/F1 по множествам, `Missing`/`Extra`, `ignoreCase`).
+  Метрика возвращает `MetricResult(Name, Score 0..1, Passed, Detail)`.
+- **Датасеты**: `EvalDataset<TInput, TExpected>` с `EvalCase<TInput, TExpected>`
+  (`Id`, `Input`, `Expected`); дубли id отклоняются. `EvalRunner.RunAsync`
+  прогоняет кейсы последовательно как сценарии `{dataset}/{caseId}` через
+  `ScenarioLab` (значит доступны стабы/фолты/сиды), извлекает фактическое
+  значение, применяет метрику и агрегирует `EvalReport`. Ошибки сценария или
+  извлечения значения не прерывают датасет: кейс получает `Error` и
+  `Passed=false`.
+- **Отчёт**: `EvalReport` содержит `Cases` в порядке датасета, `Total`,
+  `Passed`, `Failed`, `PassRate`, `MeanScore` (кейсы без метрики = 0),
+  `AllPassed`, `EnsurePassed()` → `EvalFailedException`, `ToJson()` —
+  детерминированную сводку (name/counts/score/metric/detail/error/hash).
+
 ## Соответствие Python-версии
 
 | Python | .NET |
@@ -449,12 +495,15 @@ src/Reactifact/
                     InMemory/FileSessionStore, Replay, ReplayReport
   Testing/          ScenarioLab, Scenario, ScenarioResult,
                     ScenarioAssertionException, FaultingDispatchProxy
+  Eval/             Metrics, MetricResult, JsonDifference, CitationScore,
+                    EvalCase, EvalDataset, EvalRunner, EvalReport,
+                    EvalCaseResult, EvalFailedException
 src/Reactifact.Sqlite/      SqliteSessionStore, SqliteTraceStore (опциональный пакет)
 src/Reactifact.AI/          FakeChatClient, ReplayChatClient, AgentTools, AgentChat
 examples/Reactifact.Demo/   порт reactifact/demo.py
-tests/Reactifact.Tests/     114 тестов: Context, Flow, Runtime, качество, контракты,
+tests/Reactifact.Tests/     120 тестов: Context, Flow, Runtime, качество, контракты,
                             трассы, наблюдаемость, композиция, персистентность,
-                            SQLite, DI, outbox, AI, сценарии/golden, replay,
+                            SQLite, DI, outbox, AI, сценарии/golden, eval, replay,
                             PublicApi.approved.txt, демо-паритет
 docs/adr/0001-dotnet-port-core.md   архитектурное решение о порте
 ```
@@ -465,14 +514,14 @@ API), встроенные анализаторы .NET и `.editorconfig`.
 
 ## Дорожная карта
 
-1. **Eval**: детерминированные метрики (точное совпадение, JSON-дифф,
-   precision/recall по citations) и датасеты поверх `ScenarioLab`.
-2. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
-   `/traces`), MCP, чат-сессии; knowledge/eval — по необходимости.
-3. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
+1. **Адаптеры**: CLI, ASP.NET Core (`/run`, SSE `/stream`, `/contracts`,
+   `/traces`), MCP, чат-сессии; knowledge — по необходимости.
+2. **Наблюдаемость дальше**: метрики через `System.Diagnostics.Metrics.Meter`,
    пример подключения OpenTelemetry SDK/OTLP, retention/compaction трасс.
-4. **Агентные возможности дальше**: streaming-ответы LLM и tool-call
+3. **Агентные возможности дальше**: streaming-ответы LLM и tool-call
    трассировка в `RunTrace`, ретраи/бэкофф outbox, scoped-сервисы на запуск.
+4. **Eval дальше**: загрузка/сохранение датасетов из JSON, параллельный
+   прогон кейсов, опциональные LLM-судьи поверх детерминированных метрик.
 5. **Подграфы и source generator**: вложенные `Flow` как узлы, compile-time
    проверка графа без рефлексии, `IsAotCompatible`.
 
@@ -488,7 +537,12 @@ API), встроенные анализаторы .NET и `.editorconfig`.
   через стандартный `ActivitySource`, экспорт подключает потребитель.
 - Live-progress синхронный (`IProgress<ProgressEvent>`), без собственной
   очереди/буферизации; исключения sink-а подавляются.
-- Метрик (`Meter`) и eval-модуля (метрики/датасеты) пока нет.
+- Метрик (`Meter`) пока нет.
+- Eval детерминированный: метрики без LLM-судей, `Text` не делает
+  семантическое/нечёткое сравнение, `CitationScore` работает по множествам
+  (дубликаты игнорируются), `JsonDiff` использует точечные пути без
+  экранирования ключей с точками/скобками. `EvalRunner` прогоняет кейсы
+  последовательно; загрузка датасетов из JSON — на стороне пользователя.
 - `ScenarioLab`: `Fault<T>` работает только для интерфейсов (через
   `DispatchProxy`) и бросает исключение при каждом вызове; нет сценариев
   «сбой на N-м вызове» и параллельного запуска сценариев с общим окружением.
@@ -542,7 +596,8 @@ concurrency, provenance/`Why`/`Sources`, детерминизм хешей и к
 `Branch`/`Merge`, DI-сервисы и `Application.Override`, outbox-доставка с
 идемпотентностью/ошибками/retry, `FakeChatClient`/`ReplayChatClient` и
 инструменты `Microsoft.Extensions.AI`, сценарии со стабами, инъекцией сбоев,
-агрегацией ожиданий и golden-снимками, снимок публичного API и паритет демо.
+агрегацией ожиданий и golden-снимками, детерминированные метрики/JSON-дифф/
+citations, датасеты и отчёты `EvalRunner`, снимок публичного API и паритет демо.
 
 Публичный API зафиксирован тестом `PublicApiTests` и файлом
 `tests/Reactifact.Tests/PublicApi.approved.txt`. Осознанное изменение контракта
