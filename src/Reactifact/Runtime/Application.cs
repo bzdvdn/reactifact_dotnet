@@ -6,12 +6,21 @@ public sealed class Application
     private readonly CompiledFlow _pipeline;
     private readonly RunConfig _config;
     private readonly RuntimeResources _resources;
+    private readonly IReadOnlyList<KeyValuePair<Type, object>> _overrides;
+    private readonly ResourceContext _resourceContext;
 
-    internal Application(CompiledFlow pipeline, RunConfig? config, RuntimeResources? resources = null)
+    internal Application(
+        CompiledFlow pipeline,
+        RunConfig? config,
+        RuntimeResources? resources = null,
+        IReadOnlyList<KeyValuePair<Type, object>>? overrides = null,
+        ResourceContext? resourceContext = null)
     {
         _pipeline = pipeline;
         _config = config ?? new RunConfig();
         _resources = resources ?? _config.Resources ?? new RuntimeResources(_config.Services);
+        _overrides = overrides?.ToArray() ?? [];
+        _resourceContext = resourceContext ?? new ResourceContext();
     }
 
     /// <summary>The compiled flow definition snapshot.</summary>
@@ -30,32 +39,39 @@ public sealed class Application
     public Application WithResources(RuntimeResources resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
-        return new Application(_pipeline, _config, resources);
+        return new Application(_pipeline, _config, resources, _overrides, _resourceContext);
     }
 
     /// <summary>Returns a copy of this application that resolves services from the supplied provider.</summary>
     public Application WithServices(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        return new Application(_pipeline, _config, _resources.WithServices(services));
+        return new Application(_pipeline, _config, _resources.WithServices(services), _overrides, _resourceContext);
+    }
+
+    /// <summary>Returns a copy of this application that passes the supplied context to <see cref="RunConfig.ResourcesFactory"/>.</summary>
+    public Application WithResourceContext(ResourceContext resourceContext)
+    {
+        ArgumentNullException.ThrowIfNull(resourceContext);
+        return new Application(_pipeline, _config, _resources, _overrides, resourceContext);
     }
 
     /// <summary>Returns a copy of this application with outbox dispatch enabled through the supplied dispatcher.</summary>
     public Application WithDispatcher(IOutboxDispatcher dispatcher)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
-        return new Application(_pipeline, CopyConfig(_config, dispatcher: dispatcher), _resources);
+        return new Application(_pipeline, CopyConfig(_config, dispatcher: dispatcher), _resources, _overrides, _resourceContext);
     }
 
     /// <summary>Returns a copy of this application with in-memory run tracing enabled or disabled.</summary>
     public Application WithTraces(bool enabled = true) =>
-        new(_pipeline, CopyConfig(_config, traces: enabled), _resources);
+        new(_pipeline, CopyConfig(_config, traces: enabled), _resources, _overrides, _resourceContext);
 
     /// <summary>Returns a copy of this application that saves traces to the supplied store (enabling traces).</summary>
     public Application WithTraceStore(ITraceStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
-        return new Application(_pipeline, CopyConfig(_config, traceStore: store, traces: true), _resources);
+        return new Application(_pipeline, CopyConfig(_config, traceStore: store, traces: true), _resources, _overrides, _resourceContext);
     }
 
     private static RunConfig CopyConfig(
@@ -73,6 +89,7 @@ public sealed class Application
             Progress = source.Progress,
             Services = source.Services,
             Resources = source.Resources,
+            ResourcesFactory = source.ResourcesFactory,
             Dispatcher = dispatcher ?? source.Dispatcher,
         };
 
@@ -83,7 +100,11 @@ public sealed class Application
     public Application Override<T>(T instance) where T : class
     {
         ArgumentNullException.ThrowIfNull(instance);
-        return new Application(_pipeline, _config, _resources.WithOverride(instance));
+        var overrides = new List<KeyValuePair<Type, object>>(_overrides)
+        {
+            new(typeof(T), instance),
+        };
+        return new Application(_pipeline, _config, _resources, overrides, _resourceContext);
     }
 
     /// <summary>Seeds one artifact in a fresh context and runs to quiescence.</summary>
@@ -113,10 +134,36 @@ public sealed class Application
     public async Task<RunResult> RunAsync(Context context, Budget? budget, IProgress<ProgressEvent>? progress,
         CancellationToken cancellationToken = default)
     {
-        var runtime = new Runtime(_pipeline, _config, context.Resources ?? _resources);
-        var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken, progress: progress)
-            .ConfigureAwait(false);
-        return new RunResult(context, stats);
+        RuntimeResources? perRun = null;
+        RuntimeResources effective;
+        if (_config.ResourcesFactory is { } factory)
+        {
+            perRun = factory(_resourceContext)
+                    ?? throw new InvalidOperationException("resources factory returned null");
+            effective = perRun;
+        }
+        else
+        {
+            effective = context.Resources ?? _resources;
+        }
+        if (_overrides.Count > 0)
+        {
+            effective = effective.WithOverrides(_overrides.ToDictionary(pair => pair.Key, pair => pair.Value));
+        }
+        try
+        {
+            var runtime = new Runtime(_pipeline, _config, effective);
+            var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken, progress: progress)
+                .ConfigureAwait(false);
+            return new RunResult(context, stats);
+        }
+        finally
+        {
+            if (perRun is not null)
+            {
+                await perRun.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>Synchronously seeds one artifact and runs to quiescence.</summary>

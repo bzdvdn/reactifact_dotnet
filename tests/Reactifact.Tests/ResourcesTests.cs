@@ -185,6 +185,113 @@ public class ResourcesTests
         Assert.Equal("hello:go", result.Require<Answer>().Data.Text);
     }
 
+    private interface INameService
+    {
+        string Value { get; }
+    }
+
+    private sealed class NameService(string value) : INameService
+    {
+        public string Value { get; } = value;
+    }
+
+    private sealed class TrackedAsyncDisposable(List<string> log, string name) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            log.Add("closed:" + name);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private static Flow BuildNameFlow()
+    {
+        var flow = new Flow("names");
+        var seed = flow.Input<Seed>();
+        var answer = flow.Node<Answer>(
+            "answer",
+            ctx => new Answer(ctx.Resources.Require<INameService>().Value + ":" + ctx.Value<Seed>(seed).Text),
+            Inputs.Of(("seed", seed)));
+        flow.Output(answer);
+        return flow;
+    }
+
+    [Fact]
+    public async Task ResourcesFactory_Creates_Fresh_Resources_Per_Run_With_Context_And_Disposes_Them()
+    {
+        var closed = new List<string>();
+        var seenContexts = new List<ResourceContext>();
+        var services = new List<INameService>();
+        var factory = new Func<ResourceContext, RuntimeResources>(resourceContext =>
+        {
+            seenContexts.Add(resourceContext);
+            var resources = new RuntimeResources();
+            var service = resources.Register<INameService>(new NameService(
+                resourceContext.SessionId + ":" +
+                (resourceContext.Request.TryGetValue("user", out var user) ? user : "anonymous")));
+            services.Add(service);
+            resources.Register(new TrackedAsyncDisposable(closed, resourceContext.SessionId), owned: true);
+            return resources;
+        });
+        var app = BuildNameFlow()
+            .BuildApplication(new RunConfig { ResourcesFactory = factory })
+            .WithResourceContext(new ResourceContext
+            {
+                SessionId = "s1",
+                Request = new Dictionary<string, object?> { ["user"] = "alice" },
+                Tick = 3,
+            });
+
+        var first = await app.RunAsync(new Seed("one"));
+        var second = await app.RunAsync(new Seed("two"));
+
+        Assert.Equal("s1:alice:one", first.Require<Answer>().Data.Text);
+        Assert.Equal("s1:alice:two", second.Require<Answer>().Data.Text);
+        Assert.Equal(2, seenContexts.Count);
+        Assert.All(seenContexts, context =>
+        {
+            Assert.Equal("s1", context.SessionId);
+            Assert.Equal("alice", context.Request["user"]);
+            Assert.Equal(3, context.Tick);
+        });
+        Assert.Equal(2, services.Count);
+        Assert.NotSame(services[0], services[1]);
+        Assert.Equal(["closed:s1", "closed:s1"], closed.ToArray());
+    }
+
+    [Fact]
+    public async Task ResourcesFactory_Resources_Are_Overridden_And_Disposed_On_Failure()
+    {
+        var closed = new List<string>();
+        var factory = new Func<ResourceContext, RuntimeResources>(_ =>
+        {
+            var resources = new RuntimeResources();
+            resources.Register<INameService>(new NameService("factory"));
+            resources.Register(new TrackedAsyncDisposable(closed, "run"), owned: true);
+            return resources;
+        });
+        var app = BuildNameFlow().BuildApplication(new RunConfig { ResourcesFactory = factory });
+        var overridden = app.Override<INameService>(new NameService("override"));
+
+        var result = await overridden.RunAsync(new Seed("x"));
+        Assert.Equal("override:x", result.Require<Answer>().Data.Text);
+        Assert.Equal(["closed:run"], closed.ToArray());
+
+        closed.Clear();
+        var failingFlow = new Flow("failing-factory");
+        var prompt = failingFlow.Input<Seed>();
+        var failing = failingFlow.Node<Answer>(
+            "boom",
+            (Func<NodeContext, NodeOutput<Answer>>)(ctx =>
+                throw new InvalidOperationException("boom")),
+            Inputs.Of(("seed", prompt)));
+        failingFlow.Output(failing);
+        var failingApp = failingFlow.BuildApplication(new RunConfig { ResourcesFactory = factory });
+
+        await Assert.ThrowsAsync<NodeExecutionException>(() => failingApp.RunAsync(new Seed("x")));
+        Assert.Equal(["closed:run"], closed.ToArray());
+    }
+
     [Fact]
     public async Task Owned_Resources_Dispose_Lifo_And_Aggregate_Closer_Errors()
     {

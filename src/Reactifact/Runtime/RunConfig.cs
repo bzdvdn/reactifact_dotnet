@@ -30,6 +30,13 @@ public sealed class RunConfig
     /// <summary>Optional typed resources registry for the run (takes precedence over <see cref="Services"/>).</summary>
     public RuntimeResources? Resources { get; init; }
 
+    /// <summary>
+    /// Optional per-run resources factory. When set, each <see cref="Application.RunAsync(Context, Budget?, IProgress{ProgressEvent}?, CancellationToken)"/>
+    /// builds fresh resources from <see cref="ResourceContext"/>, applies application overrides,
+    /// and disposes the created resources when the run finishes.
+    /// </summary>
+    public Func<ResourceContext, RuntimeResources>? ResourcesFactory { get; init; }
+
     /// <summary>Optional outbox dispatcher; without it committed actions stay pending.</summary>
     public IOutboxDispatcher? Dispatcher { get; init; }
 }

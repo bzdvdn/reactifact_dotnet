@@ -56,7 +56,7 @@ internal sealed class Runtime(CompiledFlow pipeline, RunConfig config, RuntimeRe
             MaxConcurrency = Math.Max(1, config.MaxConcurrency),
             Trace = collector,
             Progress = progress ?? config.Progress,
-            Resources = context.Resources ?? resources ?? config.Resources ?? new RuntimeResources(config.Services),
+            Resources = resources ?? config.Resources ?? new RuntimeResources(config.Services),
             Dispatcher = config.Dispatcher,
         };
         Report(state, new ProgressEvent
