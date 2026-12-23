@@ -214,6 +214,42 @@ public class MaskingTests
     }
 
     [Fact]
+    public void Dictionary_Detector_Sqlite_Storage_Persists_And_Reopens()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-mask-tests", Guid.NewGuid().ToString("N"));
+        var database = Path.Combine(directory, "terms.db");
+        try
+        {
+            using (var detector = new DictionaryDetector(
+                       new Dictionary<string, string> { ["Acme Corp"] = "acme" },
+                       storage: MaskStorage.Sqlite,
+                       path: database))
+            {
+                Assert.Equal(MaskStorage.Sqlite, detector.Storage);
+                Assert.Equal(1, detector.Count);
+                var spans = detector.Find("invoice for ACME, Corp").ToArray();
+                var span = Assert.Single(spans);
+                Assert.Equal("Acme Corp", span.Value);
+                Assert.Equal("acme", span.Label);
+            }
+            using (var reopened = new DictionaryDetector(storage: MaskStorage.Sqlite, path: database))
+            {
+                Assert.Equal(1, reopened.Count);
+                reopened.Extend(["Beta LLC"]);
+                Assert.Equal(2, reopened.Count);
+                Assert.Equal(2, reopened.Find("Acme Corp and Beta LLC").Count());
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void Codec_Is_Deterministic_And_Slugifies_Labels()
     {
         var codec = Codec("scope");
