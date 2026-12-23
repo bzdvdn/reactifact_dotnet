@@ -1,3 +1,8 @@
+type Reactifact.Access : System.Object
+  ctor (Reactifact.IAuthorizer, Reactifact.Principal)
+  prop Reactifact.Principal Principal { get; }
+  method System.Boolean Can(System.String, System.String)
+  method System.Void Require(System.String, System.String)
 type Reactifact.ActionStatus : System.ValueType | System.IEquatable<Reactifact.ActionStatus>
   ctor (System.String)
   prop static Reactifact.ActionStatus Dispatched { get; }
@@ -147,6 +152,11 @@ type Reactifact.Artifact<T> : System.Object | Reactifact.IArtifact, System.IEqua
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
   method virtual System.String ToString()
+type Reactifact.AuthorizationError : System.UnauthorizedAccessException | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, Reactifact.Principal)
+  prop System.String Action { get; }
+  prop Reactifact.Principal Principal { get; }
+  prop System.String Resource { get; }
 type Reactifact.AutoIds : System.Object
   method static System.String For(System.Object)
 type Reactifact.BindingWiring : System.Object | System.IEquatable<Reactifact.BindingWiring>
@@ -489,6 +499,8 @@ type Reactifact.Deletion : System.Object | System.IEquatable<Reactifact.Deletion
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.Deletion, Reactifact.Deletion)
   method static System.Boolean op_Inequality(Reactifact.Deletion, Reactifact.Deletion)
+type Reactifact.DenyListGuardrail : Reactifact.PatternGuardrail | Reactifact.IGuardrail
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IReadOnlyList<System.String>, Reactifact.GuardrailAction, System.String)
 type Reactifact.EdgeWiring : System.Object | System.IEquatable<Reactifact.EdgeWiring>
   ctor (System.String, System.String, System.String, System.String, Reactifact.PortEvent)
   prop System.String Binding { get; set; }
@@ -590,6 +602,13 @@ type Reactifact.EventType : System.Enum | System.IComparable, System.IConvertibl
   enum-value ArtifactUpdated
   enum-value ArtifactDeleted
   enum-value ArtifactStale
+type Reactifact.FileKeyValueStore : System.Object | Reactifact.IKeyValueStore
+  ctor (System.String)
+  prop System.String Path { get; }
+  method System.Boolean Delete(System.String)
+  method System.String Get(System.String)
+  method System.Collections.Generic.IReadOnlyList<System.String> Keys()
+  method System.Void Set(System.String, System.String)
 type Reactifact.FileSessionStore : System.Object | Reactifact.ISessionStore
   ctor (System.String)
   prop System.String DirectoryPath { get; }
@@ -652,6 +671,35 @@ type Reactifact.GenerationTrace : System.Object | System.IEquatable<Reactifact.G
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.GenerationTrace, Reactifact.GenerationTrace)
   method static System.Boolean op_Inequality(Reactifact.GenerationTrace, Reactifact.GenerationTrace)
+type Reactifact.GuardrailAction : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Allow
+  enum-value Violation
+  enum-value Redact
+  enum-value Block
+  enum-value Flag
+type Reactifact.GuardrailDecision : System.Object | System.IEquatable<Reactifact.GuardrailDecision>
+  ctor ()
+  prop Reactifact.GuardrailAction Action { get; set; }
+  prop System.Object Data { get; set; }
+  prop System.String Guardrail { get; set; }
+  prop System.String Reason { get; set; }
+  method Reactifact.GuardrailDecision <Clone>$()
+  method System.Boolean Equals(Reactifact.GuardrailDecision)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.GuardrailDecision, Reactifact.GuardrailDecision)
+  method static System.Boolean op_Inequality(Reactifact.GuardrailDecision, Reactifact.GuardrailDecision)
+type Reactifact.GuardrailPolicy : System.Object
+  ctor (System.Collections.Generic.IEnumerable<Reactifact.IGuardrail>, Reactifact.GuardrailAction)
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.IGuardrail> Guardrails { get; }
+  prop Reactifact.GuardrailAction OnViolation { get; }
+  method Reactifact.GuardrailDecision Evaluate(System.Object, Reactifact.IReadOnlyContext)
+type Reactifact.GuardrailViolation : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, System.String)
+  prop System.String ArtifactType { get; }
+  prop System.String Guardrail { get; }
+  prop System.String Reason { get; }
 type Reactifact.Hashing : System.Object
   method static System.String ContentHash(System.Object)
   method static System.String Sha256Hex(System.String)
@@ -668,10 +716,20 @@ type Reactifact.IArtifact : void
   prop System.String ProducedBy { get; }
   prop System.String TypeId { get; }
   prop System.Int32 Version { get; }
+type Reactifact.IAuthorizer : void
+  method abstract System.Boolean Authorize(Reactifact.Principal, System.String, System.String)
 type Reactifact.ICheckpointStore : void
   method abstract System.Boolean Delete()
   method abstract Reactifact.Context Load()
   method abstract System.Void Save(Reactifact.Context)
+type Reactifact.IGuardrail : void
+  prop System.String Name { get; }
+  method abstract Reactifact.GuardrailDecision Check(System.Object, Reactifact.IReadOnlyContext)
+type Reactifact.IKeyValueStore : void
+  method abstract System.Boolean Delete(System.String)
+  method abstract System.String Get(System.String)
+  method abstract System.Collections.Generic.IReadOnlyList<System.String> Keys()
+  method abstract System.Void Set(System.String, System.String)
 type Reactifact.IOutboxDispatcher : void
   method abstract System.Threading.Tasks.ValueTask DispatchAsync(Reactifact.Artifact<Reactifact.PendingAction>, System.Threading.CancellationToken)
 type Reactifact.IReadOnlyContext : void
@@ -723,6 +781,12 @@ type Reactifact.ITraceStore : void
   method abstract Reactifact.RunTrace Latest()
   method abstract System.Collections.Generic.IReadOnlyList<Reactifact.RunTrace> List()
   method abstract System.Void Save(Reactifact.RunTrace)
+type Reactifact.InMemoryKeyValueStore : System.Object | Reactifact.IKeyValueStore
+  ctor ()
+  method System.Boolean Delete(System.String)
+  method System.String Get(System.String)
+  method System.Collections.Generic.IReadOnlyList<System.String> Keys()
+  method System.Void Set(System.String, System.String)
 type Reactifact.InMemorySessionStore : System.Object | Reactifact.ISessionStore
   ctor ()
   method System.Boolean Delete(System.String)
@@ -736,6 +800,9 @@ type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceStore
   method Reactifact.RunTrace Latest()
   method System.Collections.Generic.IReadOnlyList<Reactifact.RunTrace> List()
   method System.Void Save(Reactifact.RunTrace)
+type Reactifact.InjectionGuardrail : Reactifact.PatternGuardrail | Reactifact.IGuardrail
+  field static System.Collections.Generic.IReadOnlyList<System.String> DefaultPatterns
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IReadOnlyList<System.String>, Reactifact.GuardrailAction, System.String)
 type Reactifact.InputWiring : System.Object | System.IEquatable<Reactifact.InputWiring>
   ctor (System.String, System.String)
   prop System.String Name { get; set; }
@@ -832,6 +899,75 @@ type Reactifact.LlmToolCallTrace : System.Object | System.IEquatable<Reactifact.
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.LlmToolCallTrace, Reactifact.LlmToolCallTrace)
   method static System.Boolean op_Inequality(Reactifact.LlmToolCallTrace, Reactifact.LlmToolCallTrace)
+type Reactifact.MemoryHit : System.Object | System.IEquatable<Reactifact.MemoryHit>
+  ctor (Reactifact.MemoryRecord, System.Double)
+  prop Reactifact.MemoryRecord Record { get; set; }
+  prop System.Double Score { get; set; }
+  method Reactifact.MemoryHit <Clone>$()
+  method System.Void Deconstruct(Reactifact.MemoryRecord&, System.Double&)
+  method System.Boolean Equals(Reactifact.MemoryHit)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.MemoryHit, Reactifact.MemoryHit)
+  method static System.Boolean op_Inequality(Reactifact.MemoryHit, Reactifact.MemoryHit)
+type Reactifact.MemoryRecord : System.Object | System.IEquatable<Reactifact.MemoryRecord>
+  ctor ()
+  prop System.DateTimeOffset CreatedAt { get; set; }
+  prop System.Nullable<System.DateTimeOffset> ExpiresAt { get; set; }
+  prop System.String Key { get; set; }
+  prop System.String Kind { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.String Namespace { get; set; }
+  prop System.String SourceArtifact { get; set; }
+  prop System.String SourceSession { get; set; }
+  prop System.Nullable<System.Int32> SourceVersion { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.String> Tags { get; set; }
+  prop System.String Text { get; set; }
+  prop System.DateTimeOffset UpdatedAt { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Value { get; set; }
+  method Reactifact.MemoryRecord <Clone>$()
+  method System.Boolean Equals(Reactifact.MemoryRecord)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.MemoryRecord, Reactifact.MemoryRecord)
+  method static System.Boolean op_Inequality(Reactifact.MemoryRecord, Reactifact.MemoryRecord)
+type Reactifact.MemoryStore : System.Object | Reactifact.IOutboxDispatcher
+  field static System.String MemoryAction
+  ctor (Reactifact.IKeyValueStore, System.String, System.String, System.Func<System.DateTimeOffset>, System.Func<Reactifact.MemoryRecord, System.String, System.Double>)
+  prop Reactifact.IKeyValueStore Backend { get; }
+  prop System.String Namespace { get; }
+  method Reactifact.MemoryWritePayload CreateWritePayload<T>(Reactifact.Artifact<T>, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Nullable<System.Double>, System.String)
+  method System.Boolean Delete(System.String, System.String)
+  method System.Threading.Tasks.ValueTask DispatchAsync(Reactifact.Artifact<Reactifact.PendingAction>, System.Threading.CancellationToken)
+  method System.Int32 Forget(System.String)
+  method System.Threading.Tasks.ValueTask<System.Int32> ForgetSourceAsync(System.String, System.String)
+  method System.Threading.Tasks.ValueTask<Reactifact.MemoryRecord> GetAsync(System.String, System.String)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.MemoryRecord>> ListAsync(System.String, System.String)
+  method System.Threading.Tasks.ValueTask<Reactifact.MemoryRecord> PutAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Nullable<System.Double>, System.String, System.String, System.String, System.Nullable<System.Int32>)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.MemoryHit>> RecallAsync(System.String, System.String, System.Int32, System.Double, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
+  method System.Threading.Tasks.ValueTask<Reactifact.MemoryRecord> RememberArtifactAsync<T>(Reactifact.Artifact<T>, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Nullable<System.Double>, System.String, System.String)
+  method System.Threading.Tasks.ValueTask<Reactifact.MemoryRecord> RememberAsync(System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Nullable<System.Double>, System.String, System.String, System.String, System.Nullable<System.Int32>)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.MemoryHit>> SearchAsync(System.String, System.String, System.Int32, System.Double, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
+type Reactifact.MemoryWritePayload : System.Object | System.IEquatable<Reactifact.MemoryWritePayload>
+  ctor ()
+  prop System.String DataType { get; set; }
+  prop System.String Key { get; set; }
+  prop System.String Kind { get; set; }
+  prop System.String SourceArtifact { get; set; }
+  prop System.String SourceSession { get; set; }
+  prop System.Nullable<System.Int32> SourceVersion { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.String> Tags { get; set; }
+  prop System.String Text { get; set; }
+  prop System.Nullable<System.Double> TtlSeconds { get; set; }
+  method Reactifact.MemoryWritePayload <Clone>$()
+  method System.Boolean Equals(Reactifact.MemoryWritePayload)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.MemoryWritePayload, Reactifact.MemoryWritePayload)
+  method static System.Boolean op_Inequality(Reactifact.MemoryWritePayload, Reactifact.MemoryWritePayload)
 type Reactifact.MergeConflict : System.Object | System.IEquatable<Reactifact.MergeConflict>
   ctor (System.String, System.String, System.String)
   prop System.String ArtifactId { get; set; }
@@ -1056,6 +1192,10 @@ type Reactifact.OutputWiring : System.Object | System.IEquatable<Reactifact.Outp
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.OutputWiring, Reactifact.OutputWiring)
   method static System.Boolean op_Inequality(Reactifact.OutputWiring, Reactifact.OutputWiring)
+type Reactifact.PIIGuardrail : System.Object | Reactifact.IGuardrail
+  ctor (Reactifact.IRedactor, System.String, System.Collections.Generic.IReadOnlyList<System.String>)
+  prop System.String Name { get; }
+  method Reactifact.GuardrailDecision Check(System.Object, Reactifact.IReadOnlyContext)
 type Reactifact.Patch : System.Object
   ctor ()
   prop System.String Author { get; set; }
@@ -1075,6 +1215,11 @@ type Reactifact.PatchOperation : System.Object | System.IEquatable<Reactifact.Pa
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.PatchOperation, Reactifact.PatchOperation)
   method static System.Boolean op_Inequality(Reactifact.PatchOperation, Reactifact.PatchOperation)
+type Reactifact.PatternGuardrail : System.Object | Reactifact.IGuardrail
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.Collections.Generic.IReadOnlyList<System.String>, Reactifact.GuardrailAction)
+  prop Reactifact.GuardrailAction Action { get; }
+  prop System.String Name { get; }
+  method Reactifact.GuardrailDecision Check(System.Object, Reactifact.IReadOnlyContext)
 type Reactifact.PendingAction : System.Object | System.IEquatable<Reactifact.PendingAction>
   ctor ()
   prop System.Int32 Attempts { get; set; }
@@ -1106,6 +1251,12 @@ type Reactifact.PendingQuestion : System.Object | System.IEquatable<Reactifact.P
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.PendingQuestion, Reactifact.PendingQuestion)
   method static System.Boolean op_Inequality(Reactifact.PendingQuestion, Reactifact.PendingQuestion)
+type Reactifact.PermissionPolicy : System.Object | Reactifact.IAuthorizer
+  ctor (System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IEnumerable<System.String>>, System.Boolean)
+  prop System.Boolean DefaultAllow { get; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyList<System.String>> Grants { get; }
+  method System.Boolean Authorize(Reactifact.Principal, System.String, System.String)
+  method System.Void Require(Reactifact.Principal, System.String, System.String)
 type Reactifact.Port : System.Object
   prop System.Type ArtifactType { get; }
   prop Reactifact.PortEvent Event { get; }
@@ -1131,6 +1282,19 @@ type Reactifact.Port<T> : Reactifact.Port
   method Reactifact.Port<T> Unscoped()
   method Reactifact.Port<T> Updated()
   method Reactifact.Port<T> Where(System.Func<T, System.Boolean>)
+type Reactifact.Principal : System.Object | System.IEquatable<Reactifact.Principal>
+  ctor (System.String, System.Collections.Generic.IReadOnlyList<System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
+  prop System.Collections.Generic.IReadOnlyList<System.String> Capabilities { get; set; }
+  prop System.String Id { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Metadata { get; set; }
+  method Reactifact.Principal <Clone>$()
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyDictionary`2[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Object, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.Principal)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Principal, Reactifact.Principal)
+  method static System.Boolean op_Inequality(Reactifact.Principal, Reactifact.Principal)
 type Reactifact.Progress : System.Object
   ctor (Reactifact.NodeContext)
   method System.Void Report(System.String, Reactifact.ProgressKind, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
@@ -1414,12 +1578,17 @@ type Reactifact.RunTrace : System.Object | System.IEquatable<Reactifact.RunTrace
   method static System.Boolean op_Inequality(Reactifact.RunTrace, Reactifact.RunTrace)
 type Reactifact.RuntimeResources : System.Object | System.IAsyncDisposable, System.IServiceProvider
   ctor (System.IServiceProvider, System.Func<System.String, System.String>)
+  prop Reactifact.IAuthorizer Authorizer { get; set; }
+  prop Reactifact.GuardrailPolicy Guardrails { get; set; }
   prop System.Func<System.String, System.String> IdFactory { get; }
+  prop Reactifact.Principal Principal { get; set; }
   prop Reactifact.IRedactor Redactor { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.Object> Registered { get; }
   prop System.Collections.Generic.IReadOnlyList<System.Type> RegisteredTypes { get; }
   prop System.IServiceProvider Services { get; }
+  method System.Boolean Can(System.String, System.String)
   method static System.Func<System.String, System.String> CounterIdFactory(System.String)
+  method Reactifact.Access CreateAccess()
   method System.Void Dispose()
   method System.Threading.Tasks.ValueTask DisposeAsync()
   method T Get<T>()
@@ -1434,6 +1603,7 @@ type Reactifact.RuntimeResources : System.Object | System.IAsyncDisposable, Syst
   method T Register<T>(T, System.Boolean)
   method T Require<T>()
   method T Require<T>(Reactifact.ResourceKey<T>)
+  method System.Void RequireAuthorized(System.String, System.String)
   method T Resolve<T>()
   method System.Void Set(System.String, System.Object)
   method T TryGet<T>()
@@ -1501,6 +1671,13 @@ type Reactifact.SessionStoreExtensions : System.Object
   method static Reactifact.Context Fork(Reactifact.ISessionStore, System.String, System.String, System.Nullable<System.Int32>, Reactifact.ContextCheckpoint, System.Boolean)
   method static Reactifact.Context LoadAt(Reactifact.ISessionStore, System.String, Reactifact.ContextCheckpoint)
   method static Reactifact.Context LoadAt(Reactifact.ISessionStore, System.String, System.Int32)
+type Reactifact.SizeGuardrail : System.Object | Reactifact.IGuardrail
+  ctor (System.Int32, System.String, Reactifact.GuardrailAction, System.String)
+  prop Reactifact.GuardrailAction Action { get; }
+  prop System.String Field { get; }
+  prop System.Int32 MaxChars { get; }
+  prop System.String Name { get; }
+  method Reactifact.GuardrailDecision Check(System.Object, Reactifact.IReadOnlyContext)
 type Reactifact.StageWake : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   enum-value Turn
   enum-value Context
