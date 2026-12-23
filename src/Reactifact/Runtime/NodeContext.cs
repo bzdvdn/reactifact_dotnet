@@ -11,6 +11,9 @@ public sealed class NodeContext
     private readonly ArtifactEvent? _trigger;
     private readonly Dictionary<Port, string> _bindingNames;
     private readonly RuntimeResources _resources;
+    private readonly Action<ProgressEvent>? _reportProgress;
+    private readonly string _flowName;
+    private readonly int _generation;
 
     internal NodeContext(
         Context context,
@@ -19,8 +22,14 @@ public sealed class NodeContext
         ResolvedInputs inputs,
         Effects effects,
         CancellationToken cancellationToken,
-        RuntimeResources? resources = null)
+        RuntimeResources? resources = null,
+        Action<ProgressEvent>? reportProgress = null,
+        string? flowName = null,
+        int generation = 0)
     {
+        _reportProgress = reportProgress;
+        _flowName = flowName ?? "";
+        _generation = generation;
         Context = context;
         _node = node;
         _trigger = trigger;
@@ -52,6 +61,33 @@ public sealed class NodeContext
 
     /// <summary>Typed resources registry and fallback services available to this node.</summary>
     public RuntimeResources Resources => _resources;
+
+    /// <summary>
+    /// Publishes an ephemeral progress status for live UIs (never committed to
+    /// the context). The C# counterpart of Python's injected <c>Progress</c>
+    /// collaborator.
+    /// </summary>
+    /// <param name="message">Human-readable status text.</param>
+    /// <param name="kind">Event kind; <see cref="ProgressKind.Status"/> by default.</param>
+    /// <param name="data">Optional structured details (tool, group, model, ...).</param>
+    public void Progress(
+        string message,
+        ProgressKind kind = ProgressKind.Status,
+        IReadOnlyDictionary<string, object?>? data = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        _reportProgress?.Invoke(new ProgressEvent
+        {
+            Kind = kind,
+            Flow = _flowName,
+            Generation = _generation,
+            Node = NodeName,
+            Stage = _node.Stage?.Name,
+            Message = message,
+            Data = data,
+            Timestamp = DateTimeOffset.UtcNow,
+        });
+    }
 
     /// <summary>Resolves a registered collaborator service, or null when it is not registered.</summary>
     public T? TryGetService<T>() where T : class => _resources.Resolve<T>();

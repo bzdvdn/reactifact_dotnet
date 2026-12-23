@@ -33,6 +33,9 @@ public sealed record ProgressEvent
     /// <summary>Optional human-readable summary of the event.</summary>
     public string? Message { get; init; }
 
+    /// <summary>Optional structured details (tool name, group, model, counts, ...).</summary>
+    public IReadOnlyDictionary<string, object?>? Data { get; init; }
+
     /// <summary>Wall-clock time when the event was created.</summary>
     public DateTimeOffset Timestamp { get; init; }
 }

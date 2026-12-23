@@ -143,6 +143,38 @@ public class ObservabilityTests
     }
 
     [Fact]
+    public async Task Node_Progress_Publishes_Ephemeral_Status_Events_With_Data()
+    {
+        var flow = new Flow("progress-events");
+        var seed = flow.Input<Seed>();
+        var answer = flow.Node<Answer>(
+            "work",
+            ctx =>
+            {
+                ctx.Progress("Looking up the order…");
+                ctx.Progress("Running tool get_order…", ProgressKind.Tool, new Dictionary<string, object?>
+                {
+                    ["tool"] = "get_order",
+                    ["group"] = "orders",
+                });
+                return new Answer(ctx.Value<Seed>(seed).Text);
+            },
+            Inputs.Of(("seed", seed)));
+        flow.Output(answer);
+        var progress = new SyncProgress();
+
+        var result = await flow.BuildApplication().RunAsync(new Seed("go"), budget: null, progress: progress);
+
+        Assert.Equal("go", result.Require<Answer>().Data.Text);
+        var status = Assert.Single(progress.Events, e => e.Kind == ProgressKind.Status && e.Message == "Looking up the order…");
+        Assert.Equal("work", status.Node);
+        Assert.Equal("progress-events", status.Flow);
+        var tool = Assert.Single(progress.Events, e => e.Kind == ProgressKind.Tool && e.Message == "Running tool get_order…");
+        Assert.Equal("get_order", tool.Data!["tool"]);
+        Assert.Equal("orders", tool.Data["group"]);
+    }
+
+    [Fact]
     public async Task Activities_Form_Run_Generation_Node_Hierarchy_With_Tags()
     {
         var collected = new List<Activity>();

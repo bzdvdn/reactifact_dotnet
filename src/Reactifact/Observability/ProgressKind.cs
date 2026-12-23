@@ -12,6 +12,15 @@ public enum ProgressKind
     /// <summary>A node execution has started.</summary>
     NodeStarted,
 
+    /// <summary>Human-readable status announced by a node (Python <c>ProgressKind.STATUS</c>).</summary>
+    Status,
+
+    /// <summary>Status announced while an agent/model loop is working.</summary>
+    Agent,
+
+    /// <summary>Status announced around a tool invocation.</summary>
+    Tool,
+
     /// <summary>A node execution has finished and its patch has been committed or skipped.</summary>
     NodeCompleted,
 

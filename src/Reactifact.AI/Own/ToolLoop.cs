@@ -19,7 +19,8 @@ public static class ToolLoop
         ToolLoopOptions? options = null,
         IToolApprovalGate? approvalGate = null,
         RuntimeResources? resources = null,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress = null) =>
         DriveAsync(
             provider,
             tools,
@@ -28,7 +29,8 @@ public static class ToolLoop
             options ?? new ToolLoopOptions(),
             approvalGate,
             resources ?? new RuntimeResources(),
-            cancellationToken);
+            cancellationToken,
+            progress);
 
     /// <summary>Resumes a loop paused in <see cref="ToolLoopStatus.WaitingForApproval"/> with an approval decision.</summary>
     public static Task<ToolLoopResult> ResumeAsync(
@@ -39,7 +41,8 @@ public static class ToolLoop
         ToolLoopOptions? options = null,
         IToolApprovalGate? approvalGate = null,
         RuntimeResources? resources = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.PendingCall is null)
@@ -58,7 +61,8 @@ public static class ToolLoop
             options ?? new ToolLoopOptions(),
             approvalGate,
             resources ?? new RuntimeResources(),
-            cancellationToken);
+            cancellationToken,
+            progress);
     }
 
     private static async Task<ToolLoopResult> DriveAsync(
@@ -69,7 +73,8 @@ public static class ToolLoop
         ToolLoopOptions options,
         IToolApprovalGate? gate,
         RuntimeResources resources,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(tools);
@@ -83,11 +88,13 @@ public static class ToolLoop
 
         if (pendingDecision is not null && state.PendingCall is { } pending)
         {
+            progress?.Invoke($"Resuming tool '{pending.Name}'…", ProgressKind.Tool,
+                new Dictionary<string, object?> { ["tool"] = pending.Name, ["resuming"] = true });
             var calls = new List<LLMToolCall> { pending };
             calls.AddRange(state.PendingRemaining);
             var resumed = await ProcessCallsAsync(
                 calls, pendingDecision, tools, messages, executed, options.MaxToolCalls,
-                gate, resources, cancellationToken).ConfigureAwait(false);
+                gate, resources, cancellationToken, progress).ConfigureAwait(false);
             executed = resumed.Executed;
             if (resumed.Waiting is { } waiting)
             {
@@ -110,6 +117,8 @@ public static class ToolLoop
                 Temperature = options.Temperature,
                 MaxOutputTokens = options.MaxOutputTokens,
             };
+            progress?.Invoke("Thinking…", ProgressKind.Agent,
+                new Dictionary<string, object?> { ["model"] = request.Model ?? options.Model ?? "default" });
             var response = await CompleteAsync(provider, request, cancellationToken).ConfigureAwait(false);
             iterations++;
             messages.Add(response.Message);
@@ -119,7 +128,7 @@ public static class ToolLoop
             }
             var processed = await ProcessCallsAsync(
                 response.ToolCalls, null, tools, messages, executed, options.MaxToolCalls,
-                gate, resources, cancellationToken).ConfigureAwait(false);
+                gate, resources, cancellationToken, progress).ConfigureAwait(false);
             executed = processed.Executed;
             if (processed.Waiting is { } waiting)
             {
@@ -152,7 +161,8 @@ public static class ToolLoop
             int maxToolCalls,
             IToolApprovalGate? gate,
             RuntimeResources resources,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            Action<string, ProgressKind, IReadOnlyDictionary<string, object?>?>? progress)
     {
         for (var index = 0; index < calls.Count; index++)
         {
@@ -173,6 +183,15 @@ public static class ToolLoop
                         : await gate.DecideAsync(tool, call, cancellationToken).ConfigureAwait(false);
                 if (decision == ToolApprovalOutcome.Pending)
                 {
+                    progress?.Invoke($"Waiting for approval: {call.Name}",
+                        ProgressKind.Status,
+                        new Dictionary<string, object?>
+                        {
+                            ["tool"] = call.Name,
+                            ["group"] = tool.Group,
+                            ["destructive"] = tool.Destructive,
+                            ["requiresApproval"] = tool.RequiresApproval,
+                        });
                     return (executed, (call, calls.Skip(index + 1).ToArray()), false);
                 }
                 if (decision == ToolApprovalOutcome.Denied)
@@ -185,6 +204,14 @@ public static class ToolLoop
             {
                 return (executed, null, true);
             }
+            progress?.Invoke($"Running tool '{tool.Name}'…", ProgressKind.Tool,
+                new Dictionary<string, object?>
+                {
+                    ["tool"] = tool.Name,
+                    ["group"] = tool.Group,
+                    ["destructive"] = tool.Destructive,
+                    ["requiresApproval"] = tool.RequiresApproval,
+                });
             var content = await ExecuteToolAsync(tool, call, resources, cancellationToken).ConfigureAwait(false);
             messages.Add(LLMMessage.ToolResult(call.Id, call.Name, content));
             executed++;

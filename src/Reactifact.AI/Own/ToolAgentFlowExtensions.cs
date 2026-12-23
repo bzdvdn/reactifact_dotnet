@@ -94,7 +94,8 @@ public static class ToolAgentFlowExtensions
                              $"approval answer '{trigger.ArtifactId}' is unavailable");
             var decision = answer.Approved ? ToolApprovalOutcome.Approved : ToolApprovalOutcome.Denied;
             var resumed = await ToolLoop.ResumeAsync(
-                provider, tools, state, decision, loopOptions, gate, ctx.Resources, ctx.CancellationToken)
+                provider, tools, state, decision, loopOptions, gate, ctx.Resources, ctx.CancellationToken,
+                (message, kind, data) => ctx.Progress(message, kind, data))
                 .ConfigureAwait(false);
             return await ToOutputAsync(
                 resumed, name, ctx, tools, options, loopOptions, gate).ConfigureAwait(false);
@@ -109,7 +110,8 @@ public static class ToolAgentFlowExtensions
             loopOptions,
             gate,
             ctx.Resources,
-            ctx.CancellationToken).ConfigureAwait(false);
+            ctx.CancellationToken,
+            (message, kind, data) => ctx.Progress(message, kind, data)).ConfigureAwait(false);
         return await ToOutputAsync(
             result, name, ctx, tools, options, loopOptions, gate, sourceArtifact.Id).ConfigureAwait(false);
     }
@@ -138,7 +140,8 @@ public static class ToolAgentFlowExtensions
                     loopOptions,
                     gate,
                     ctx.Resources,
-                    ctx.CancellationToken).ConfigureAwait(false);
+                    ctx.CancellationToken,
+                    (message, kind, data) => ctx.Progress(message, kind, data)).ConfigureAwait(false);
                 result = denied;
                 continue;
             }

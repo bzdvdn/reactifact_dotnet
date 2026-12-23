@@ -119,6 +119,47 @@ public class OwnToolLoopTests
     }
 
     [Fact]
+    public async Task Own_ToolLoop_Emits_Agent_Tool_And_Approval_Progress()
+    {
+        var provider = new FakeLLMProvider();
+        provider.Enqueue(LLMResponse.WithToolCalls(
+            [new LLMToolCall("c1", "restart", "{\"deployment\":\"api\"}")], model: "fake"));
+        provider.Enqueue(LLMResponse.Text("done", "fake"));
+        var tool = new LLMTool
+        {
+            Name = "restart",
+            Destructive = true,
+            RequiresApproval = true,
+            Handler = (_, _, _) => ValueTask.FromResult<object?>("restarted"),
+        };
+        var gate = new DelegateToolApprovalGate((_, _) => ToolApprovalOutcome.Pending);
+        var pausedProgress = new List<(string Message, ProgressKind Kind)>();
+        var paused = await ToolLoop.RunAsync(
+            provider,
+            [LLMMessage.User("restart")],
+            [tool],
+            approvalGate: gate,
+            progress: (message, kind, _) => pausedProgress.Add((message, kind)));
+
+        Assert.Equal(ToolLoopStatus.WaitingForApproval, paused.Status);
+        Assert.Contains(("Thinking…", ProgressKind.Agent), pausedProgress);
+        Assert.Contains(("Waiting for approval: restart", ProgressKind.Status), pausedProgress);
+
+        var resumedProgress = new List<(string Message, ProgressKind Kind)>();
+        var resumed = await ToolLoop.ResumeAsync(
+            provider,
+            [tool],
+            paused.State,
+            ToolApprovalOutcome.Approved,
+            progress: (message, kind, _) => resumedProgress.Add((message, kind)));
+
+        Assert.Equal(ToolLoopStatus.Completed, resumed.Status);
+        Assert.Contains(("Resuming tool 'restart'…", ProgressKind.Tool), resumedProgress);
+        Assert.Contains(("Running tool 'restart'…", ProgressKind.Tool), resumedProgress);
+        Assert.Contains(("Thinking…", ProgressKind.Agent), resumedProgress);
+    }
+
+    [Fact]
     public async Task Own_ToolLoop_Denied_Approval_Feeds_Error_To_Model_Without_Execution()
     {
         var provider = new FakeLLMProvider();
