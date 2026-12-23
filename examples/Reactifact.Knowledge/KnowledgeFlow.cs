@@ -27,6 +27,7 @@ public static class KnowledgeFlow
     {
         var flow = new Flow("knowledge");
         var query = flow.Input<UserQuery>("query");
+        var queryScope = Scope.ByField("QueryId").WithOwner<UserQuery>();
 
         var planner = flow.Node<IKnowledgeRouteResult>("planner", PlanStep, Inputs.Of(("query", query)));
         var replyPort = planner.Created.Case<ChatReply>();
@@ -39,7 +40,7 @@ public static class KnowledgeFlow
             Inputs.Of(
                 ("turn", researchPort),
                 ("searches", searches.Many().Readonly().Optional())),
-            scope: "QueryId");
+            scope: queryScope);
 
         var allRefs = flow.Watch<SourceRef>("source_refs");
         var textRefs = allRefs.Where(reference => !KnowledgeCommon.IsStructured(reference));
@@ -56,13 +57,13 @@ public static class KnowledgeFlow
                 ("evidence", evidences),
                 ("claims", claimsWatch.Many().Readonly().Optional())),
             provenance: null,
-            scope: "QueryId");
+            scope: queryScope);
         var calculations = flow.Node<Calculation>("calculator", CalculateStep,
             Inputs.Of(
                 ("sheet", spreadsheets),
                 ("turn", researchPort.Readonly())),
             provenance: null,
-            scope: "QueryId");
+            scope: queryScope);
 
         var readiness = flow.AnyOf(
             searchDone.Created,
@@ -84,7 +85,7 @@ public static class KnowledgeFlow
                 ("searches", searches.Many().Readonly().Optional())),
             provenance: null,
             priority: 100,
-            scope: "QueryId");
+            scope: queryScope);
 
         var answerable = flow.Watch<ResearchTurn>("answerable_turns")
             .Where(turn => turn.Status == "answerable");
@@ -96,14 +97,14 @@ public static class KnowledgeFlow
                 ("calculations", calculations.Created.Many().Readonly().Optional()),
                 ("spreadsheets", spreadsheets.Created.Many().Readonly().Optional())),
             provenance: null,
-            scope: "QueryId");
+            scope: queryScope);
         flow.Node<ResearchTurn>("answer_marker", MarkAnsweredStep,
             Inputs.Of(
                 ("answer", answer.Created),
                 ("turn", researchPort.Readonly().Optional())),
             provenance: null,
             priority: 10,
-            scope: "QueryId");
+            scope: queryScope);
         flow.Output(answer);
         return flow;
     }

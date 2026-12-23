@@ -53,6 +53,9 @@ public sealed class Scope
         return new Scope(Field.Length == 0 ? null : Field, Aliases, Key, owner);
     }
 
+    /// <summary>Returns a copy of this scope with a generic owner type (owner id becomes the scope key).</summary>
+    public Scope WithOwner<TOwner>() => WithOwner(typeof(TOwner));
+
     /// <summary>Implicitly creates a field scope from a raw field name.</summary>
     public static implicit operator Scope(string field) => ByField(field);
 

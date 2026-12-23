@@ -1765,6 +1765,7 @@ type Reactifact.Scope : System.Object
   method static Reactifact.Scope ByField(System.String, System.String[])
   method static Reactifact.Scope ByKey(System.Func<System.Object, System.Object>)
   method virtual System.String ToString()
+  method Reactifact.Scope WithOwner<TOwner>()
   method Reactifact.Scope WithOwner(System.Type)
   method static Reactifact.Scope op_Implicit(System.String)
 type Reactifact.SessionStoreExtensions : System.Object
