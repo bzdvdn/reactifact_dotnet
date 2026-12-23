@@ -207,7 +207,7 @@ public class SupportExampleTests
             Assert.True(secondJson.RootElement.GetProperty("data").GetProperty("last").GetProperty("escalated").GetBoolean());
         }
 
-        var traces = await client.GetAsync("/traces");
+        var traces = await client.GetAsync("/api/traces");
         using (var tracesJson = JsonDocument.Parse(await traces.Content.ReadAsStringAsync()))
         {
             Assert.True(tracesJson.RootElement.GetArrayLength() >= 2);

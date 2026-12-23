@@ -108,12 +108,21 @@ public class AspNetCoreAdapterTests
     {
         await using var server = await StartServerAsync();
 
-        var contracts = await server.Client.GetAsync("/contracts");
+        var contractsPage = await server.Client.GetAsync("/contracts");
+        Assert.Equal(System.Net.HttpStatusCode.OK, contractsPage.StatusCode);
+        Assert.StartsWith("text/html", contractsPage.Content.Headers.ContentType!.ToString());
+        var contractsHtml = await contractsPage.Content.ReadAsStringAsync();
+        Assert.Contains("Wiring edges", contractsHtml);
+        Assert.Contains("Flow graph", contractsHtml);
+        Assert.Contains("answer", contractsHtml);
+        var contracts = await server.Client.GetAsync("/api/contracts");
         Assert.Equal(System.Net.HttpStatusCode.OK, contracts.StatusCode);
         using var document = JsonDocument.Parse(await contracts.Content.ReadAsStringAsync());
         Assert.Equal("http-echo", document.RootElement.GetProperty("flow").GetString());
         Assert.Equal(1, document.RootElement.GetProperty("nodes").GetArrayLength());
         Assert.Equal(1, document.RootElement.GetProperty("edges").GetArrayLength());
+        var markdown = await server.Client.GetStringAsync("/contracts.md");
+        Assert.Contains("# http-echo contracts", markdown);
 
         var describe = await server.Client.GetStringAsync("/contracts/describe");
         Assert.Contains("Flow 'http-echo'", describe);
@@ -130,26 +139,65 @@ public class AspNetCoreAdapterTests
     public async Task Traces_Endpoints_Serve_Recorded_Traces()
     {
         await using var server = await StartServerAsync();
-        Assert.Equal("[]", await server.Client.GetStringAsync("/traces"));
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/traces/latest")).StatusCode);
+        Assert.Equal("[]", await server.Client.GetStringAsync("/api/traces"));
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/api/traces/latest")).StatusCode);
+        var emptyPage = await server.Client.GetStringAsync("/traces");
+        Assert.Contains("reactifact", emptyPage);
+        Assert.Contains("/traces/assets/app.css", emptyPage);
+        var css = await server.Client.GetStringAsync("/traces/assets/app.css");
+        Assert.Contains("--accent", css);
 
         var runResponse = await server.Client.PostAsync("/run", Json("{\"text\":\"hi\"}"));
         using var runDocument = JsonDocument.Parse(await runResponse.Content.ReadAsStringAsync());
         var traceId = runDocument.RootElement.GetProperty("trace").GetProperty("id").GetString()!;
 
-        using (var traces = JsonDocument.Parse(await server.Client.GetStringAsync("/traces")))
+        using (var traces = JsonDocument.Parse(await server.Client.GetStringAsync("/api/traces")))
         {
             Assert.Equal(1, traces.RootElement.GetArrayLength());
             Assert.Equal(traceId, traces.RootElement[0].GetProperty("id").GetString());
         }
-        using (var latest = JsonDocument.Parse(await server.Client.GetStringAsync("/traces/latest")))
+        using (var latest = JsonDocument.Parse(await server.Client.GetStringAsync("/api/traces/latest")))
         {
             Assert.Equal(traceId, latest.RootElement.GetProperty("id").GetString());
         }
-        using (var byId = JsonDocument.Parse(await server.Client.GetStringAsync("/traces/" + traceId)))
+        using (var byId = JsonDocument.Parse(await server.Client.GetStringAsync("/api/traces/" + traceId)))
         {
             Assert.Equal("http-echo", byId.RootElement.GetProperty("flow").GetString());
         }
+        var tracePage = await server.Client.GetAsync("/traces/" + traceId);
+        Assert.Equal(System.Net.HttpStatusCode.OK, tracePage.StatusCode);
+        Assert.StartsWith("text/html", tracePage.Content.Headers.ContentType!.ToString());
+        var traceHtml = await tracePage.Content.ReadAsStringAsync();
+        Assert.Contains("const RUN_ID=", traceHtml);
+        Assert.Contains("/api/ui/traces/", traceHtml);
+        Assert.Contains(traceId, traceHtml);
+        using (var uiTraces = JsonDocument.Parse(await server.Client.GetStringAsync("/api/ui/traces")))
+        {
+            Assert.Equal(1, uiTraces.RootElement.GetProperty("total").GetInt32());
+            Assert.Equal(1, uiTraces.RootElement.GetProperty("stats").GetProperty("runs").GetInt32());
+            Assert.Equal(traceId, uiTraces.RootElement.GetProperty("items")[0].GetProperty("id").GetString());
+        }
+        using (var uiTrace = JsonDocument.Parse(await server.Client.GetStringAsync("/api/ui/traces/" + traceId)))
+        {
+            var root = uiTrace.RootElement;
+            Assert.Equal("completed", root.GetProperty("outcome").GetString());
+            Assert.Equal(1, root.GetProperty("span_total").GetInt32());
+            var span = root.GetProperty("spans")[0];
+            Assert.Equal("answer", span.GetProperty("agent").GetString());
+            Assert.Equal("HttpPrompt", span.GetProperty("event_artifact_type").GetString()!.Split('.').Last());
+            Assert.NotEqual(JsonValueKind.Undefined, span.GetProperty("contract").GetProperty("consumes")[0].ValueKind);
+            Assert.True(span.GetProperty("reads")[0].TryGetProperty("data", out var data));
+            Assert.Contains("hi", data.GetString());
+            Assert.True(span.GetProperty("writes")[0].TryGetProperty("data_type", out _));
+            Assert.Contains("HI", span.GetProperty("writes")[0].GetProperty("data").GetString());
+        }
+        using (var diagram = JsonDocument.Parse(await server.Client.GetStringAsync("/api/ui/traces/" + traceId + "/diagram?sequence=false")))
+        {
+            Assert.Contains("flowchart", diagram.RootElement.GetProperty("provenance").GetString());
+            Assert.Equal(1, diagram.RootElement.GetProperty("span_total").GetInt32());
+        }
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/api/traces/missing")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/api/ui/traces/missing")).StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.NotFound, (await server.Client.GetAsync("/traces/missing")).StatusCode);
     }
 
@@ -437,6 +485,105 @@ public class AspNetCoreAdapterTests
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, bad.StatusCode);
         var deleteRuns = await client.DeleteAsync("/runs/missing");
         Assert.Equal(System.Net.HttpStatusCode.OK, deleteRuns.StatusCode);
+    }
+
+    [Fact]
+    public async Task Pluggable_Trace_And_Contracts_Routers_Work_Under_Prefix()
+    {
+        var flow = new Flow("agent-flow");
+        var prompt = flow.Input<HttpPrompt>();
+        var answer = flow.Node<HttpAnswer>(
+            "answer",
+            ctx => new HttpAnswer(ctx.Value<HttpPrompt>(prompt).Text),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var current = flow.Compile();
+        var app = current.CreateApplication(new RunConfig { Traces = true });
+        var traceStore = new InMemoryTraceStore();
+        _ = await app.WithTraceStore(traceStore).RunAsync(new HttpPrompt("hello"));
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapReactifactTracePages(traceStore, prefix: "/agent", title: "Agent traces");
+        web.MapReactifactContractsPage(app, prefix: "/agent", title: "Agent contracts");
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+        var traceId = traceStore.List().Single().Id;
+
+        var traces = await client.GetStringAsync("/agent/traces");
+        Assert.Contains("href=\"/agent/traces\"", traces);
+        Assert.Contains("/agent/api/ui/traces", traces);
+        Assert.DoesNotContain("__BASE__", traces);
+        var run = await client.GetStringAsync("/agent/traces/" + traceId);
+        Assert.Contains("const RUN_ID=\"" + traceId + "\"", run);
+        Assert.Contains("/agent/traces", run);
+        Assert.Contains("/api/ui/traces", run);
+        var apiTraces = await client.GetStringAsync("/agent/api/traces");
+        using (var parsed = JsonDocument.Parse(apiTraces))
+        {
+            Assert.Equal(1, parsed.RootElement.GetArrayLength());
+        }
+        using (var uiTraces = JsonDocument.Parse(await client.GetStringAsync("/agent/api/ui/traces")))
+        {
+            Assert.Equal(1, uiTraces.RootElement.GetProperty("total").GetInt32());
+        }
+        var contracts = await client.GetStringAsync("/agent/contracts");
+        Assert.Contains("Agent contracts", contracts);
+        Assert.Contains("answer", contracts);
+        Assert.Contains("Flow graph", contracts);
+        var markdown = await client.GetStringAsync("/agent/contracts.md");
+        Assert.Contains("# agent-flow contracts", markdown);
+        using var apiContracts = JsonDocument.Parse(await client.GetStringAsync("/agent/api/contracts"));
+        Assert.Equal("agent-flow", apiRootFlow(apiContracts));
+        static string? apiRootFlow(JsonDocument document) =>
+            document.RootElement.GetProperty("flow").GetString();
+    }
+
+    [Fact]
+    public async Task TemplateDirectory_Overrides_Embedded_Pages_And_Fragments()
+    {
+        var flow = new Flow("templated");
+        var prompt = flow.Input<HttpPrompt>();
+        var answer = flow.Node<HttpAnswer>(
+            "answer",
+            ctx => new HttpAnswer(ctx.Value<HttpPrompt>(prompt).Text),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var app = flow.BuildApplication();
+        var store = new InMemoryTraceStore();
+        var result = await app.WithTraceStore(store).RunAsync(new HttpPrompt("hi"));
+        var traceId = store.Latest()!.Id;
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-templates-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "traces.html"), "<html><body>CUSTOM TRACES __BASE__/api/ui/traces</body></html>");
+            File.WriteAllText(Path.Combine(directory, "trace_run.html"), "<html><body>CUSTOM RUN __RUN_ID__ __BASE__</body></html>");
+            File.WriteAllText(Path.Combine(directory, "contracts.html"), "<html><body>CUSTOM CONTRACTS __TITLE__</body></html>");
+            File.WriteAllText(Path.Combine(directory, "app.css"), "body{color:red}");
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            await using var web = builder.Build();
+            web.MapReactifactTracePages(store, templateDirectory: directory);
+            web.MapReactifactContractsPage(app, templateDirectory: directory);
+            await web.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+            var list = await client.GetStringAsync("/traces");
+            Assert.Equal("<html><body>CUSTOM TRACES /api/ui/traces</body></html>", list);
+            Assert.Equal("body{color:red}", await client.GetStringAsync("/traces/assets/app.css"));
+            var contracts = await client.GetStringAsync("/contracts");
+            Assert.Equal("<html><body>CUSTOM CONTRACTS Reactifact contracts</body></html>", contracts);
+            var run = await client.GetStringAsync("/traces/" + Uri.EscapeDataString(traceId));
+            Assert.Contains("CUSTOM RUN", run);
+            Assert.Contains(traceId, run);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [Fact]

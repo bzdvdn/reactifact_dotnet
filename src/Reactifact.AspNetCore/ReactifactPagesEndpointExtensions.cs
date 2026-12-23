@@ -1,0 +1,138 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Reactifact.AspNetCore;
+
+/// <summary>
+/// Pluggable HTML pages and JSON companions for traces and contracts,
+/// analogous to Python's <c>create_trace_router</c> and
+/// <c>create_contracts_router</c>.
+/// </summary>
+public static class ReactifactPagesEndpointExtensions
+{
+    /// <summary>
+    /// Maps the trace inspect surface under <paramref name="prefix"/>:
+    /// <c>GET /traces</c> (HTML list), <c>GET /traces/{id}</c> (HTML run detail),
+    /// <c>GET /api/traces</c>, <c>GET /api/traces/latest</c> and
+    /// <c>GET /api/traces/{id}</c> (JSON).
+    /// </summary>
+    public static RouteGroupBuilder MapReactifactTracePages(
+        this IEndpointRouteBuilder endpoints,
+        ITraceStore store,
+        string prefix = "",
+        string title = "Reactifact traces",
+        string? templateDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(store);
+        var normalized = NormalizePrefix(prefix);
+        var group = endpoints.MapGroup(normalized);
+        MapTracePages(group, store, normalized, title, templateDirectory);
+        return group;
+    }
+
+    /// <summary>
+    /// Maps the contracts inspect surface under <paramref name="prefix"/>:
+    /// <c>GET /contracts</c> (HTML page), <c>GET /api/contracts</c> (wiring JSON),
+    /// <c>GET /contracts.md</c>, <c>GET /contracts/describe</c> and
+    /// <c>GET /contracts/mermaid</c>.
+    /// </summary>
+    public static RouteGroupBuilder MapReactifactContractsPage(
+        this IEndpointRouteBuilder endpoints,
+        Application application,
+        string prefix = "",
+        string title = "Reactifact contracts",
+        string? templateDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(application);
+        var normalized = NormalizePrefix(prefix);
+        var group = endpoints.MapGroup(normalized);
+        MapContractsPages(group, application, normalized, title, templateDirectory);
+        return group;
+    }
+
+    internal static void MapTracePages(
+        IEndpointRouteBuilder group,
+        ITraceStore? store,
+        string basePath,
+        string title,
+        string? templateDirectory = null)
+    {
+        _ = title;
+        UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory);
+        group.MapGet("/api/traces", () =>
+            Results.Json(store?.List() ?? [], JsonDefaults.Options));
+        group.MapGet("/api/traces/latest", () =>
+            store?.Latest() is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
+        group.MapGet("/api/traces/{id}", (string id) =>
+            store?.Get(id) is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
+    }
+
+    internal static void MapContractsPages(
+        IEndpointRouteBuilder group,
+        Application application,
+        string basePath,
+        string title,
+        string? templateDirectory = null)
+    {
+        group.MapGet("/contracts", () =>
+            Results.Content(
+                ContractsPageHtml.Render(application, basePath, title, templateDirectory),
+                "text/html; charset=utf-8"));
+        group.MapGet("/api/contracts", () =>
+            Results.Json(application.Pipeline.Wiring(), JsonDefaults.Options));
+        group.MapGet("/contracts/describe", () =>
+            Results.Text(application.Pipeline.Describe(), "text/plain"));
+        group.MapGet("/contracts/mermaid", () =>
+            Results.Text(application.Pipeline.Mermaid(), "text/plain"));
+        group.MapGet("/contracts.md", () =>
+            Results.Text(RenderMarkdown(application), "text/markdown; charset=utf-8"));
+    }
+
+    private static string RenderMarkdown(Application application)
+    {
+        var wiring = application.Pipeline.Wiring();
+        var lines = new List<string>
+        {
+            $"# {wiring.Flow} contracts",
+            "",
+            $"- nodes: {wiring.Nodes.Count}",
+            $"- edges: {wiring.Edges.Count}",
+            $"- inputs: {wiring.Inputs.Count}",
+            $"- outputs: {wiring.Outputs.Count}",
+            "",
+            "## Nodes",
+            "",
+            "| Node | Produces | Stage | Priority | Inputs |",
+            "| --- | --- | --- | --- | --- |",
+        };
+        foreach (var node in wiring.Nodes)
+        {
+            var inputs = string.Join(", ", node.Inputs.Select(binding => $"{binding.Name}: {binding.Type} ({binding.Event})"));
+            lines.Add($"| `{node.Name}` | `{node.Produces}` | {node.Stage ?? "—"} | {node.Priority} | {inputs} |");
+        }
+        lines.Add("");
+        lines.Add("## Mermaid");
+        lines.Add("");
+        lines.Add("```mermaid");
+        lines.Add(application.Pipeline.Mermaid());
+        lines.Add("```");
+        return string.Join("\n", lines);
+    }
+
+    private static string NormalizePrefix(string? prefix)
+    {
+        var trimmed = (prefix ?? "").Trim();
+        if (trimmed.Length == 0)
+        {
+            return "";
+        }
+        if (!trimmed.StartsWith('/'))
+        {
+            trimmed = "/" + trimmed;
+        }
+        return trimmed.TrimEnd('/');
+    }
+}

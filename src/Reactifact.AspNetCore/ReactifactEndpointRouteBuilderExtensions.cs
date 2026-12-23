@@ -48,23 +48,17 @@ public static class ReactifactEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup(prefix);
         group.MapPost("/run", (Delegate)((HttpContext context) => HandleRunAsync(context, effective, seedType, options)));
         group.MapPost("/stream", (Delegate)((HttpContext context) => HandleStreamAsync(context, effective, seedType)));
-        group.MapGet("/contracts", () => Results.Json(effective.Pipeline.Wiring(), JsonDefaults.Options));
-        group.MapGet("/contracts/describe", () => Results.Text(effective.Pipeline.Describe(), "text/plain"));
-        group.MapGet("/contracts/mermaid", () => Results.Text(effective.Pipeline.Mermaid(), "text/plain"));
         if (options.EnableUi)
         {
-            group.MapGet("/ui", () => Results.Content(DashboardHtml.Content, "text/html; charset=utf-8"));
+            group.MapGet("/ui", () => Results.Content(
+                HtmlTemplates.LoadRaw("dashboard.html", options.TemplateDirectory),
+                "text/html; charset=utf-8"));
         }
         var store = options.TraceStore ?? effective.Config.TraceStore;
-        group.MapGet("/traces", () =>
-        {
-            IReadOnlyList<RunTrace> traces = store is null ? [] : store.List();
-            return Results.Json(traces, JsonDefaults.Options);
-        });
-        group.MapGet("/traces/latest", () =>
-            store?.Latest() is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
-        group.MapGet("/traces/{id}", (string id) =>
-            store?.Get(id) is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
+        ReactifactPagesEndpointExtensions.MapContractsPages(
+            group, effective, prefix, "Reactifact contracts", options.TemplateDirectory);
+        ReactifactPagesEndpointExtensions.MapTracePages(
+            group, store, prefix, "Reactifact traces", options.TemplateDirectory);
         return group;
     }
 
