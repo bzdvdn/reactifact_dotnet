@@ -597,6 +597,7 @@ public static class KnowledgeFlow
         }
         var sources = evidenceArtifacts.Select(evidence => evidence.Data.Source)
             .Concat(spreadsheetArtifacts.Select(sheet => $"{sheet.Data.SourceId}:{sheet.Data.Path}"))
+            .Distinct(StringComparer.Ordinal)
             .ToArray();
         progress.Report($"Done: {sources.Length} sources", ProgressKind.Agent,
             new Dictionary<string, object?> { ["done"] = true, ["sources"] = sources });

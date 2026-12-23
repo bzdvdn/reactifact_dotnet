@@ -51,6 +51,7 @@ public class KnowledgeExampleTests
             var answer = Assert.Single(result.Context.List<Answer>());
             Assert.Contains("3580", answer.Data.Text);
             Assert.Contains("costs:gpu_usage.csv", answer.Data.Sources);
+            Assert.Equal(answer.Data.Sources.Count, answer.Data.Sources.Distinct(StringComparer.Ordinal).Count());
             Assert.NotEmpty(result.Context.List<Evidence>());
             Assert.NotEmpty(result.Context.List<Claim>());
             Assert.Equal("answered", Assert.Single(result.Context.List<ResearchTurn>()).Data.Status);

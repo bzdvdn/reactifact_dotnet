@@ -12,7 +12,7 @@ public sealed class LazyKnowledgeSource : IndexSource
 
     /// <summary>Creates a lazy knowledge source over a pipeline and docstore.</summary>
     public LazyKnowledgeSource(KnowledgePipeline pipeline, IDocStore docStore, string sourceId = "knowledge")
-        : base(pipeline, sourceId: sourceId, hybrid: true)
+        : base(pipeline, sourceId: sourceId, hybrid: true, maxPerDocument: 1)
     {
         Pipeline = pipeline;
         DocStore = docStore;
