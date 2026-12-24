@@ -48,6 +48,8 @@ public enum ApprovalState
     Rejected,
     Stale,
     Expired,
+    /// <summary>Valid pre-0.46 approval verified with the legacy canonicalizer.</summary>
+    Legacy,
 }
 
 public sealed record Reply

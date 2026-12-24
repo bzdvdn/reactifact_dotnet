@@ -114,7 +114,7 @@ public class SupportExampleTests
     public async Task Support_Optional_Llm_May_Rephrase_But_Cannot_Drop_Verified_Facts()
     {
         var good = new FakeLLMProvider();
-        good.Enqueue(LLMResponse.Text("Great news: your $89.00 refund for order ORD-1042 is approved.", "fake"));
+        good.Enqueue(LLMResponse.Text("Great news: your $89.00 refund for order ORD-1042 is approved. It will be returned to your original payment method in 3–5 business days.", "fake"));
         var (_, goodResult) = await RunOnceAsync(
             "Refund ORD-1042 please", SupportFlow.BuildApplication(provider: good, traces: true));
         Assert.StartsWith("Great news", goodResult.Require<Reply>().Data.Text);

@@ -86,9 +86,52 @@ public class SupportHardeningTests
         Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(foreign, decisionArtifact));
         Assert.Contains("canonicalization", SupportFlow.ApprovalRejection(foreign, decisionArtifact));
 
+        var missingAlgorithmNotes = new Dictionary<string, object?>(notes);
+        missingAlgorithmNotes.Remove("decision_hash_algorithm");
+        var missingAlgorithm = context.Update(pending, pending.Data with { Notes = missingAlgorithmNotes });
+        Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(missingAlgorithm, decisionArtifact));
+        Assert.Contains("missing its hash algorithm", SupportFlow.ApprovalRejection(missingAlgorithm, decisionArtifact));
+
+        var missingCanonicalizationNotes = new Dictionary<string, object?>(notes);
+        missingCanonicalizationNotes.Remove("decision_hash_canonicalization");
+        var missingCanonicalization = context.Update(pending,
+            pending.Data with { Notes = missingCanonicalizationNotes });
+        Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(missingCanonicalization, decisionArtifact));
+        Assert.Contains("missing its hash canonicalization",
+            SupportFlow.ApprovalRejection(missingCanonicalization, decisionArtifact));
+
+        var legacyNotes = new Dictionary<string, object?>(notes);
+        legacyNotes.Remove("decision_hash_algorithm");
+        legacyNotes.Remove("decision_hash_canonicalization");
+        var legacy = context.Update(pending, pending.Data with { Notes = legacyNotes });
+        Assert.Equal(ApprovalState.Legacy, SupportFlow.GetApprovalState(legacy, decisionArtifact));
+        Assert.Equal("", SupportFlow.ApprovalRejection(legacy, decisionArtifact));
+
         var changed = context.Update(decisionArtifact, decision with { Amount = decision.Amount + 100.0 });
         Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(pending, changed));
         Assert.Contains("changed", SupportFlow.ApprovalRejection(pending, changed));
+    }
+
+    [Fact]
+    public async Task Support_Finalize_Records_Legacy_State_For_Untagged_Approval()
+    {
+        var app = SupportFlow.BuildApplication(traces: true);
+        var context = new Context();
+        context.Create(new SupportQuestion("I'd like a refund for ORD-2087.", "ORD-2087"), "q-legacy");
+        var waiting = await app.RunAsync(context);
+        var pending = Assert.Single(waiting.Context.PendingQuestions());
+        var legacyNotes = new Dictionary<string, object?>(pending.Data.Notes!);
+        legacyNotes.Remove("decision_hash_algorithm");
+        legacyNotes.Remove("decision_hash_canonicalization");
+        waiting.Context.Update(pending, pending.Data with { Notes = legacyNotes });
+        waiting.Context.ResolveQuestion(pending.Id, new ApprovalDecision(true, "approve"));
+
+        var result = await app.RunAsync(waiting.Context);
+
+        var reply = result.Require<Reply>().Data;
+        Assert.Equal(ApprovalState.Legacy, reply.ApprovalState);
+        Assert.True(reply.Approved);
+        Assert.Contains("manager approved", reply.Text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -121,6 +164,9 @@ public class SupportHardeningTests
             ("Polished: your $89.00 refund is approved.", "Polished:"),
             ("Polished: refund $89.00 for order ORD-1042; fees bring it to $1,000.", "$1,000"),
             ("Polished: refund $89.00 (€89.00) for order ORD-1042 approved.", "€89.00"),
+            ("Polished: refund $89.00 for order ORD-1042 in 3–5 business days; the $89.00 refund is approved.", null),
+            ("Polished: refund $89.00 (89.00) for order ORD-1042 in 3–5 business days.", "(89.00)"),
+            ("Polished: refund $89.00 for order ORD-1042 in 3–5 business days; fees $1.000.", "$1.000"),
         };
         foreach (var (text, forbidden) in cases)
         {
@@ -137,6 +183,7 @@ public class SupportHardeningTests
             Assert.Equal("ORD-1042", decision.OrderId);
             Assert.Equal(decision.OrderId, reply.OrderId);
             Assert.Contains("$89.00", reply.Text);
+            Assert.Equal(1, reply.Text.Split("$89.00").Length - 1);
             Assert.Contains("ORD-1042", reply.Text);
             Assert.DoesNotContain("Polished:", reply.Text);
             if (forbidden is not null)

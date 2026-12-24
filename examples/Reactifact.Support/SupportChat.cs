@@ -118,6 +118,7 @@ public static class SupportChat
                 ["currency"] = last.Currency,
                 ["approved"] = last.Approved,
                 ["escalated"] = last.Escalated,
+                ["approval_state"] = last.ApprovalState?.ToString().ToLowerInvariant(),
                 ["citations"] = last.Citations,
             };
         }

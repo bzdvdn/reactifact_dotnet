@@ -216,7 +216,7 @@ public static class SupportFlow
                 return NodeOutput.Create(
                     BuildReply(decisionArtifact.Data, policyArtifact.Data, text, escalated: true,
                         approvedOverride: answer.Allows,
-                        approvalState: answer.Allows ? ApprovalState.Approved : ApprovalState.Rejected),
+                        approvalState: state ?? (answer.Allows ? ApprovalState.Approved : ApprovalState.Rejected)),
                     id: $"reply:{decisionArtifact.Id}");
             },
             Inputs.Of(
@@ -324,16 +324,31 @@ public static class SupportFlow
             return (ApprovalState.Stale, "this approval was issued for a different decision");
         }
         var algorithm = ReadNote(notes, "decision_hash_algorithm");
-        if (!string.Equals(algorithm, Audit.HashAlgorithm, StringComparison.Ordinal))
-        {
-            return (ApprovalState.Stale,
-                "the approval was bound to a different hash algorithm; please confirm again");
-        }
         var canonicalization = ReadNote(notes, "decision_hash_canonicalization");
-        if (string.IsNullOrEmpty(canonicalization))
+        var legacy = string.IsNullOrEmpty(algorithm) && string.IsNullOrEmpty(canonicalization);
+        if (legacy)
         {
-            return (ApprovalState.Stale,
-                "the approval is missing its hash canonicalization; please confirm again");
+            // Pre-0.46 questions had no hash tags; verify with the .NET legacy
+            // default canonicalizer and report LEGACY instead of mass STALE.
+            canonicalization = Audit.CanonicalizationVersion;
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(algorithm))
+            {
+                return (ApprovalState.Stale,
+                    "the approval is missing its hash algorithm; please confirm again");
+            }
+            if (!string.Equals(algorithm, Audit.HashAlgorithm, StringComparison.Ordinal))
+            {
+                return (ApprovalState.Stale,
+                    "the approval was bound to a different hash algorithm; please confirm again");
+            }
+            if (string.IsNullOrEmpty(canonicalization))
+            {
+                return (ApprovalState.Stale,
+                    "the approval is missing its hash canonicalization; please confirm again");
+            }
         }
         string expectedHash;
         try
@@ -363,7 +378,7 @@ public static class SupportFlow
                     "the approval request expired; please start a new refund request");
             }
         }
-        return (null, "");
+        return (legacy ? ApprovalState.Legacy : null, "");
     }
 
     private static string QuestionIdOf(string answerArtifactId)
@@ -490,10 +505,12 @@ public static class SupportFlow
             {
                 return baseline;
             }
-            // Reject any fabricated/reformatted numeric or currency token, not
-            // only a missing fact: "$1,000" or "€89.00" must fall back too.
-            var allowedTokens = NumberTokens(baseline);
-            return NumberTokens(text).All(allowedTokens.Contains) ? text : baseline;
+            // Compare against the formatter's own literal tokens with exact
+            // multiplicity/length. This rejects extra/reformatted numbers
+            // ("$1,000", "€89.00"), repeated units ("$89.00 ... $89.00") and
+            // bare duplicates while keeping locale/separator semantics in the
+            // single formatter.
+            return SameLiteralNumberTokens(text, baseline) ? text : baseline;
         }
         catch (OperationCanceledException)
         {
@@ -505,18 +522,28 @@ public static class SupportFlow
         }
     }
 
+    // Literal numeric/currency tokens as the formatter wrote them (no digit
+    // or separator normalization): "$89.00", "CHF 89.00", "1,000", "1.000".
     private static readonly Regex NumberTokenPattern = new(
-        @"(?:(?:USD|EUR|GBP)\s*)?[$€£]?\s*\d[\d,]*(?:\.\d+)?",
+        @"(?:(?:[A-Z]{3}\s*)?[$€£]\s*|[A-Z]{3}\s+)?\d[\d,]*(?:\.\d+)?",
         RegexOptions.Compiled);
 
-    private static HashSet<string> NumberTokens(string text)
+    private static Dictionary<string, int> LiteralNumberTokens(string text)
     {
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        var tokens = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (Match match in NumberTokenPattern.Matches(text))
         {
-            tokens.Add(string.Join(" ", match.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+            tokens[match.Value] = tokens.TryGetValue(match.Value, out var count) ? count + 1 : 1;
         }
         return tokens;
+    }
+
+    private static bool SameLiteralNumberTokens(string left, string right)
+    {
+        var leftTokens = LiteralNumberTokens(left);
+        var rightTokens = LiteralNumberTokens(right);
+        return leftTokens.Count == rightTokens.Count &&
+               leftTokens.All(pair => rightTokens.TryGetValue(pair.Key, out var count) && count == pair.Value);
     }
 
     private static Reply BuildReply(

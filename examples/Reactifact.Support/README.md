@@ -46,8 +46,11 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
 
 - **The model does not compute money.** `decide` is deterministic; the model may
   only rephrase the reply and a response that drops the order id, changes the
-  amount or introduces any fabricated numeric/currency token (`$1,000`,
-  `€89.00`) is ignored (the deterministic reply is used).
+  amount or changes the numeric/currency tokens is ignored (the deterministic
+  reply is used). The validator compares the model text against the formatter's
+  literal token multiset (including length and one currency unit per amount):
+  `$1,000`, `€89.00`, repeated `$89.00`, bare `89.00` and locale variants like
+  `$1.000` all fail closed.
 - **Idempotency is business-keyed.** `Order`, `Policy` and `Decision` use
   stable order-scoped ids; `Decision.RefundKey` is `refund:{order_id}`.
   `PolicyVersion` stays in the `Decision` content hash and approval binding,
@@ -59,10 +62,12 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
   `decision_hash_algorithm` (`sha256`) and `decision_hash_canonicalization`
   tags, policy version, refund key and `approval_ttl_seconds` from
   `policy.json`. `SupportFlow.GetApprovalState` / `ApprovalRejection` classify
-  invalid approvals as `Stale` or `Expired`; `finalize` refuses them instead of
-  applying a recomputed amount, and `Reply.ApprovalState` records
-  `Approved`/`Rejected`/`Stale`/`Expired` so an expired request is not read as
-  a manager rejection in the audit trail.
+  invalid approvals as `Stale` or `Expired`, and verify untagged pre-0.46
+  questions with the legacy canonicalizer as `Legacy` instead of mass `Stale`.
+  `finalize` refuses stale/expired approvals instead of applying a recomputed
+  amount, and `Reply.ApprovalState` records
+  `Approved`/`Rejected`/`Stale`/`Expired`/`Legacy` so an expired request is not
+  read as a manager rejection in the audit trail.
 - **Audit receipts.** Build a portable receipt with `Audit.BuildReport(context,
   reply)` (JSON or Markdown); set `REACTIFACT_CODE_VERSION` and optionally
   `REACTIFACT_CODE_VERSION_DIRTY` to deployment metadata and pass `metadata`
