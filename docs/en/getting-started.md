@@ -10,8 +10,8 @@
 ## Build and test
 
 ```bash
-dotnet build Reactifact.sln
-dotnet format Reactifact.sln --verify-no-changes --no-restore
+dotnet build Reactifact.slnx
+dotnet format Reactifact.slnx --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 

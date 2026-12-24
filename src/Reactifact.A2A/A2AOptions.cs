@@ -22,4 +22,21 @@ public sealed class A2AOptions
     public Budget? Budget { get; set; }
     /// <summary>Maximum generations per task run.</summary>
     public int MaxIterations { get; set; } = 100;
+    /// <summary>
+    /// Maximum number of retained in-process A2A tasks before the oldest
+    /// completed task is evicted (default 512).
+    /// </summary>
+    public int MaxTasks { get; set; } = 512;
+    /// <summary>
+    /// Maximum accepted JSON-RPC request body size in bytes; 0 disables the
+    /// check (default 1 MiB).
+    /// </summary>
+    public long MaxRequestBodyBytes { get; set; } = 1024 * 1024;
+    /// <summary>
+    /// Require an authorized user on all mapped A2A endpoints. When null
+    /// (default), authorization is required automatically if the host
+    /// registered ASP.NET Core authorization services; set false to explicitly
+    /// allow anonymous access.
+    /// </summary>
+    public bool? RequireAuthorization { get; set; }
 }

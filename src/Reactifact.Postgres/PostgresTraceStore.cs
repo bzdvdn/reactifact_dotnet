@@ -11,12 +11,13 @@ namespace Reactifact.Postgres;
 /// <c>reactifact</c> schema by default; pass <c>schema: "public"</c> or
 /// <c>schema: null</c> for legacy/search_path tables.
 /// </summary>
-public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
+public sealed class PostgresTraceStore : IAsyncTraceStore, ITraceQueryStore, ITraceReviewStore
 {
     private const string Table = "reactifact_traces";
     private const string TagTable = "reactifact_tags";
     private const string RunTagTable = "reactifact_run_tags";
-    private readonly object _gate = new();
+    private const string MigrationComponent = "traces";
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _connectionString;
     private readonly string? _schema;
     private readonly int? _maxTraces;
@@ -48,12 +49,67 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     public int? MaxTraces => _maxTraces;
 
     /// <inheritdoc />
+    public async ValueTask SaveAsync(RunTrace trace, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(trace);
+        ArgumentException.ThrowIfNullOrWhiteSpace(trace.Id);
+        var json = JsonSerializer.Serialize(trace, JsonDefaults.Options);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken)
+                .ConfigureAwait(false);
+            await using (var command = new NpgsqlCommand($"""
+                INSERT INTO {TableName()} (trace_id, json)
+                VALUES (@id, @json::jsonb)
+                ON CONFLICT (trace_id) DO UPDATE SET json = EXCLUDED.json;
+                """, connection, transaction))
+            {
+                command.Parameters.AddWithValue("id", trace.Id);
+                command.Parameters.AddWithValue("json", json);
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            if (_maxTraces is { } max)
+            {
+                await using var prune = new NpgsqlCommand($"""
+                    DELETE FROM {TableName()}
+                    WHERE trace_id IN (
+                        SELECT trace_id FROM {TableName()}
+                        ORDER BY seq DESC OFFSET @max
+                    );
+                    """, connection, transaction);
+                prune.Parameters.AddWithValue("max", max);
+                await prune.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private GateLease EnterGate()
+    {
+        _gate.Wait();
+        return new GateLease(_gate);
+    }
+
+    private readonly struct GateLease(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
+
+    /// <inheritdoc />
     public void Save(RunTrace trace)
     {
         ArgumentNullException.ThrowIfNull(trace);
         ArgumentException.ThrowIfNullOrWhiteSpace(trace.Id);
         var json = JsonSerializer.Serialize(trace, JsonDefaults.Options);
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -94,7 +150,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
         ArgumentNullException.ThrowIfNull(query);
         var limit = Math.Max(0, query.Limit);
         var offset = Math.Max(0, query.Offset);
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -174,7 +230,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     /// <inheritdoc />
     public RunTrace? Latest()
     {
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -188,7 +244,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     public RunTrace? Get(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -202,7 +258,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     /// <inheritdoc />
     public IReadOnlyList<RunTrace> List()
     {
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -221,7 +277,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     /// <inheritdoc />
     public void Clear()
     {
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -234,7 +290,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     /// <inheritdoc />
     public IReadOnlyList<TraceTag> ListTags()
     {
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -265,7 +321,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     {
         ArgumentNullException.ThrowIfNull(runIds);
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -321,7 +377,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
         {
             return 0;
         }
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -343,7 +399,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     public void SetTagColor(string name, string color)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -373,7 +429,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
             }
             return;
         }
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -418,7 +474,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     public void DeleteTag(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -433,7 +489,7 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
     public IReadOnlyList<TraceTagAssignment> Annotations(string traceId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(traceId);
-        lock (_gate)
+        using (EnterGate())
         {
             EnsureSchema();
             using var connection = Open();
@@ -506,48 +562,51 @@ public sealed class PostgresTraceStore : ITraceQueryStore, ITraceReviewStore
         using var transaction = connection.BeginTransaction();
         PostgresSchema.Ensure(connection, transaction, _schema,
             [Table, TagTable, RunTagTable], [Table, TagTable, RunTagTable]);
-        using (var traces = connection.CreateCommand())
-        {
-            traces.Transaction = transaction;
-            traces.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {TableName()} (
-                    seq BIGSERIAL PRIMARY KEY,
-                    trace_id TEXT NOT NULL UNIQUE,
-                    json JSONB NOT NULL
-                );
-                """;
-            traces.ExecuteNonQuery();
-        }
-        using (var tags = connection.CreateCommand())
-        {
-            tags.Transaction = transaction;
-            tags.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {TagTableName()} (
-                    name TEXT PRIMARY KEY NOT NULL,
-                    color TEXT NOT NULL DEFAULT '',
-                    created_at TIMESTAMPTZ NOT NULL
-                );
-                """;
-            tags.ExecuteNonQuery();
-        }
-        using (var runTags = connection.CreateCommand())
-        {
-            runTags.Transaction = transaction;
-            runTags.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {RunTagTableName()} (
-                    trace_id TEXT NOT NULL REFERENCES {TableName()}(trace_id) ON DELETE CASCADE,
-                    tag TEXT NOT NULL REFERENCES {TagTableName()}(name) ON UPDATE CASCADE ON DELETE CASCADE,
-                    note TEXT NOT NULL DEFAULT '',
-                    created_at TIMESTAMPTZ NOT NULL,
-                    updated_at TIMESTAMPTZ NOT NULL,
-                    PRIMARY KEY (trace_id, tag)
-                );
-                """;
-            runTags.ExecuteNonQuery();
-        }
+        PostgresSchema.Migrate(connection, transaction, _schema, MigrationComponent, Migrations());
         transaction.Commit();
         _schemaReady = true;
     }
+
+    private async Task EnsureSchemaAsync(CancellationToken cancellationToken)
+    {
+        if (_schemaReady)
+        {
+            return;
+        }
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await PostgresSchema.EnsureAsync(connection, transaction, _schema,
+            [Table, TagTable, RunTagTable], [Table, TagTable, RunTagTable], cancellationToken).ConfigureAwait(false);
+        await PostgresSchema.MigrateAsync(connection, transaction, _schema, MigrationComponent, Migrations(), cancellationToken)
+            .ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        _schemaReady = true;
+    }
+
+    private PostgresMigration[] Migrations() =>
+    [
+        new(1, "traces, tags and annotations baseline", $"""
+            CREATE TABLE IF NOT EXISTS {TableName()} (
+                seq BIGSERIAL PRIMARY KEY,
+                trace_id TEXT NOT NULL UNIQUE,
+                json JSONB NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS {TagTableName()} (
+                name TEXT PRIMARY KEY NOT NULL,
+                color TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS {RunTagTableName()} (
+                trace_id TEXT NOT NULL REFERENCES {TableName()}(trace_id) ON DELETE CASCADE,
+                tag TEXT NOT NULL REFERENCES {TagTableName()}(name) ON UPDATE CASCADE ON DELETE CASCADE,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                PRIMARY KEY (trace_id, tag)
+            );
+            """),
+    ];
 
     private static DateTimeOffset? ReadTime(NpgsqlDataReader reader, int ordinal)
     {

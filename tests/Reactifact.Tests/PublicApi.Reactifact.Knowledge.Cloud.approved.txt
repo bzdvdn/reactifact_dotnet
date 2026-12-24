@@ -1,0 +1,22 @@
+type Reactifact.Knowledge.Cloud.AzureBlobConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.String, System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.Nullable<System.TimeSpan>, System.Net.Http.HttpClient)
+  prop System.String SourceId { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.Cloud.GcsConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.String, System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.Nullable<System.TimeSpan>, System.Net.Http.HttpClient)
+  prop System.String SourceId { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.Cloud.S3Connector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.String, Amazon.S3.IAmazonS3, System.String, System.String, System.Collections.Generic.IEnumerable<System.String>)
+  ctor (System.String, System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.String)
+  prop System.String SourceId { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)

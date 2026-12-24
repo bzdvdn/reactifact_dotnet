@@ -1,0 +1,674 @@
+type Reactifact.Knowledge.AutoChunker : System.Object | Reactifact.Knowledge.IChunker
+  ctor (System.Int32, System.Int32)
+  prop System.Int32 MaxTokens { get; }
+  prop System.Int32 Overlap { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>> ChunkAsync(Reactifact.Knowledge.Document, System.Threading.CancellationToken)
+type Reactifact.Knowledge.AutoExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor ()
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.CachingEmbedder : System.Object | Reactifact.Knowledge.IKnowledgeEmbedder
+  ctor (Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IEmbeddingCache)
+  prop System.Int32 CacheHits { get; }
+  prop System.Int32 CacheMisses { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> EmbedAsync(Reactifact.Knowledge.Chunk, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>> EmbedBatchAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.ChromaIndex : System.Object | Reactifact.Knowledge.IBatchIndexer, Reactifact.Knowledge.ICountableIndex, Reactifact.Knowledge.IIndexer
+  ctor (System.String, System.String, System.Nullable<System.Int32>, System.Nullable<System.TimeSpan>, System.Net.Http.HttpClient, Reactifact.OutboundHttpPolicy)
+  prop System.String Collection { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Int32> CountAsync(System.Threading.CancellationToken)
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> SearchAsync(System.Collections.Generic.IReadOnlyList<System.Single>, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertAsync(Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertBatchAsync(System.Collections.Generic.IReadOnlyList<System.ValueTuple<Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String>>, System.String, System.Threading.CancellationToken)
+type Reactifact.Knowledge.Chunk : System.Object | System.IEquatable<Reactifact.Knowledge.Chunk>
+  ctor ()
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.String SourceUri { get; set; }
+  prop System.String Text { get; set; }
+  method Reactifact.Knowledge.Chunk <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.Chunk)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.Chunk, Reactifact.Knowledge.Chunk)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.Chunk, Reactifact.Knowledge.Chunk)
+type Reactifact.Knowledge.ConfigException : Reactifact.Knowledge.KnowledgeException | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+type Reactifact.Knowledge.ConfluenceChildrenMode : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Never
+  enum-value Always
+  enum-value Auto
+type Reactifact.Knowledge.ConfluenceConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IEnumerable<System.String>, System.String, System.Int32, Reactifact.Knowledge.ConfluenceChildrenMode, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Nullable<System.TimeSpan>, System.Int32, System.Boolean, System.Net.Http.HttpClient, Reactifact.OutboundHttpPolicy)
+  prop System.String SourceId { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.ContentHash : System.Object
+  method static System.String Of(Reactifact.Knowledge.RawDocument)
+  method static System.String Sha256(System.Byte[])
+  method static System.String Sha256(System.String)
+type Reactifact.Knowledge.CsvExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor (System.Int32)
+  prop System.Int32 RowsPerSection { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.DictionaryPipelineRegistry : System.Object | Reactifact.Knowledge.IPipelineRegistry
+  ctor (System.Collections.Generic.IReadOnlyDictionary<System.String, System.Func<Reactifact.Knowledge.KnowledgePipeline>>)
+  prop System.Collections.Generic.IReadOnlyList<System.String> Sources { get; }
+  method Reactifact.Knowledge.KnowledgePipeline Build(System.String)
+type Reactifact.Knowledge.DocEntry : System.Object | System.IEquatable<Reactifact.Knowledge.DocEntry>
+  ctor (System.String, System.String)
+  prop System.String Content { get; set; }
+  prop System.String Listing { get; set; }
+  method Reactifact.Knowledge.DocEntry <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.Knowledge.DocEntry)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.DocEntry, Reactifact.Knowledge.DocEntry)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.DocEntry, Reactifact.Knowledge.DocEntry)
+type Reactifact.Knowledge.Document : System.Object | System.IEquatable<Reactifact.Knowledge.Document>
+  field static System.Int32 SchemaVersion
+  ctor ()
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Section> Sections { get; set; }
+  prop System.String Title { get; set; }
+  prop System.String Uri { get; set; }
+  method Reactifact.Knowledge.Document <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.Document)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.Document, Reactifact.Knowledge.Document)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.Document, Reactifact.Knowledge.Document)
+type Reactifact.Knowledge.DocumentErrorMode : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value FailFast
+  enum-value Collect
+type Reactifact.Knowledge.DocumentMeta : System.Object | System.IEquatable<Reactifact.Knowledge.DocumentMeta>
+  ctor ()
+  prop System.String ContentType { get; set; }
+  prop System.String Fingerprint { get; set; }
+  prop System.String StepId { get; set; }
+  prop System.Nullable<System.DateTimeOffset> UpdatedAt { get; set; }
+  prop System.String Uri { get; set; }
+  method Reactifact.Knowledge.DocumentMeta <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.DocumentMeta)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.DocumentMeta, Reactifact.Knowledge.DocumentMeta)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.DocumentMeta, Reactifact.Knowledge.DocumentMeta)
+type Reactifact.Knowledge.DocumentTitle : System.Object
+  method static System.String Of(Reactifact.Knowledge.RawDocument)
+type Reactifact.Knowledge.DocxExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor ()
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.EmbeddingCacheKey : System.Object
+  method static System.String Create(System.String, System.String)
+type Reactifact.Knowledge.FailureKind : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Transient
+  enum-value Permanent
+type Reactifact.Knowledge.FileEmbeddingCache : System.Object | Reactifact.Knowledge.IEmbeddingCache
+  ctor (System.String)
+  prop System.String Path { get; }
+  method System.Collections.Generic.IReadOnlyList<System.Single> Get(System.String)
+  method System.Void Set(System.String, System.Collections.Generic.IReadOnlyList<System.Single>)
+type Reactifact.Knowledge.FilesystemConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.Boolean, System.String)
+  prop System.String ContentTypeValue { get; }
+  prop System.String SourceId { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.FilterSupport : System.Object
+  method static System.Boolean AclVisible(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Collections.Generic.IReadOnlyList<System.String>)
+  method static System.Boolean Matches(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
+type Reactifact.Knowledge.GitLabConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.String, System.String, System.String, System.String, System.String, System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.Boolean, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Nullable<System.TimeSpan>, System.Int32, System.Net.Http.HttpClient, System.String, Reactifact.OutboundHttpPolicy)
+  prop System.String SourceId { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.HashEmbedder : System.Object | Reactifact.Knowledge.IKnowledgeEmbedder
+  ctor (System.Int32)
+  prop System.Int32 Dimensions { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> EmbedAsync(Reactifact.Knowledge.Chunk, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>> EmbedBatchAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.HtmlExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor ()
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.HttpConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Nullable<System.TimeSpan>, System.Int32, System.Net.Http.HttpClient, Reactifact.OutboundHttpPolicy)
+  prop System.String SourceId { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.IBatchIndexer : void
+  method abstract System.Threading.Tasks.ValueTask UpsertBatchAsync(System.Collections.Generic.IReadOnlyList<System.ValueTuple<Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String>>, System.String, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IChunker : void
+  prop System.String Signature { get; }
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>> ChunkAsync(Reactifact.Knowledge.Document, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IConnector : void
+  prop System.String SourceId { get; }
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.ICountableIndex : void
+  method abstract System.Threading.Tasks.ValueTask<System.Int32> CountAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.IDocStore : void
+  prop System.String Path { get; }
+  method abstract System.Int32 Commit(System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>)
+  method abstract Reactifact.Knowledge.DocEntry Entry(System.String, System.String, System.String)
+  method abstract Reactifact.Knowledge.RunRecord LastRun(System.String)
+  method abstract System.Void RecordRun(System.String, Reactifact.Knowledge.RunRecord)
+  method abstract System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RunRecord> Runs(System.String)
+  method abstract System.Void Save()
+  method abstract System.Collections.Generic.IReadOnlyList<System.Collections.Generic.Dictionary<System.String, System.Object>> Snapshot(System.Int32)
+  method abstract System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Sources()
+type Reactifact.Knowledge.IDocumentArchive : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> GetAsync(System.String, System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Document>> ListDocumentsAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask PutAsync(System.String, Reactifact.Knowledge.Document, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IEmbeddingCache : void
+  method abstract System.Collections.Generic.IReadOnlyList<System.Single> Get(System.String)
+  method abstract System.Void Set(System.String, System.Collections.Generic.IReadOnlyList<System.Single>)
+type Reactifact.Knowledge.IExtractor : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IIndexer : void
+  method abstract System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> SearchAsync(System.Collections.Generic.IReadOnlyList<System.Single>, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask UpsertAsync(Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IJobLedger : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> ActiveAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask CancelAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask CancelledAsync(System.String, System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> ClaimAsync(System.String, System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> EnqueueAsync(Reactifact.Knowledge.IngestSpec, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask FailAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask FinishAsync(System.String, Reactifact.Knowledge.IngestReport, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> GetAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask HeartbeatAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.JobRecord>> ListAsync(System.String, System.String, System.Int32, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IKeywordIndexer : void
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> KeywordSearchAsync(System.String, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IKnowledgeEmbedder : void
+  prop System.String Signature { get; }
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> EmbedAsync(Reactifact.Knowledge.Chunk, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>> EmbedBatchAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IListingConnector : void | Reactifact.Knowledge.IConnector
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.IPipelineRegistry : void
+  prop System.Collections.Generic.IReadOnlyList<System.String> Sources { get; }
+  method abstract Reactifact.Knowledge.KnowledgePipeline Build(System.String)
+type Reactifact.Knowledge.InMemoryConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
+  ctor (System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
+  prop System.String SourceId { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
+  method static Reactifact.Knowledge.InMemoryConnector FromText(System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.InMemoryDocumentArchive : System.Object | Reactifact.Knowledge.IDocumentArchive
+  ctor ()
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> GetAsync(System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Document>> ListDocumentsAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask PutAsync(System.String, Reactifact.Knowledge.Document, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.InMemoryEmbeddingCache : System.Object | Reactifact.Knowledge.IEmbeddingCache
+  ctor ()
+  method System.Collections.Generic.IReadOnlyList<System.Single> Get(System.String)
+  method System.Void Set(System.String, System.Collections.Generic.IReadOnlyList<System.Single>)
+type Reactifact.Knowledge.IndexQuery : System.Object | System.IEquatable<Reactifact.Knowledge.IndexQuery>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Filters { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Principals { get; set; }
+  prop System.String SourceId { get; set; }
+  prop System.Int32 TopK { get; set; }
+  method Reactifact.Knowledge.IndexQuery <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.IndexQuery)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.IndexQuery, Reactifact.Knowledge.IndexQuery)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.IndexQuery, Reactifact.Knowledge.IndexQuery)
+type Reactifact.Knowledge.IndexSource : System.Object | Reactifact.ISource
+  ctor (Reactifact.Knowledge.KnowledgePipeline, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IDocumentArchive, System.String, System.String, System.Int32, System.Boolean, System.Nullable<System.Double>, Reactifact.Knowledge.KnowledgeReranker, System.Nullable<System.Int32>, Reactifact.Knowledge.MMR, System.Collections.Generic.IReadOnlyList<System.String>, System.Boolean, System.String, System.Int32, System.Int32)
+  prop System.String Expand { get; }
+  prop System.Boolean Hybrid { get; }
+  prop System.Int32 MaxDocuments { get; }
+  prop System.Int32 MaxHits { get; }
+  prop System.Nullable<System.Int32> MaxPerDocument { get; }
+  prop System.Nullable<System.Double> MinScore { get; }
+  prop Reactifact.Knowledge.MMR Mmr { get; }
+  prop System.Boolean Preferred { get; }
+  prop Reactifact.Knowledge.KnowledgeReranker Rerank { get; }
+  prop System.String SourceId { get; }
+  prop System.Int32 TopK { get; }
+  method static System.String DocumentText(Reactifact.Knowledge.Document)
+  method static Reactifact.Knowledge.IndexSource FromIndex(Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IDocumentArchive, System.String, System.String, System.String, System.Boolean)
+  method virtual System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ResolveDocumentAsync(System.String, System.Threading.CancellationToken)
+  method virtual System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
+  method static System.String SectionText(Reactifact.Knowledge.Document, Reactifact.Knowledge.Section)
+type Reactifact.Knowledge.IngestCancelledException : Reactifact.Knowledge.KnowledgeException | System.Runtime.Serialization.ISerializable
+  ctor ()
+type Reactifact.Knowledge.IngestFailure : System.Object | System.IEquatable<Reactifact.Knowledge.IngestFailure>
+  ctor ()
+  prop Reactifact.SourceCapture Capture { get; set; }
+  prop System.String Error { get; set; }
+  prop System.String Stage { get; set; }
+  prop System.String Uri { get; set; }
+  method Reactifact.Knowledge.IngestFailure <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.IngestFailure)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.IngestFailure, Reactifact.Knowledge.IngestFailure)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.IngestFailure, Reactifact.Knowledge.IngestFailure)
+type Reactifact.Knowledge.IngestProgress : System.Object | System.IEquatable<Reactifact.Knowledge.IngestProgress>
+  ctor ()
+  prop System.Int32 Chunks { get; set; }
+  prop System.Int32 Documents { get; set; }
+  prop System.Int32 Failed { get; set; }
+  prop System.String SourceId { get; set; }
+  prop System.String Stage { get; set; }
+  prop System.String Uri { get; set; }
+  method Reactifact.Knowledge.IngestProgress <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.IngestProgress)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.IngestProgress, Reactifact.Knowledge.IngestProgress)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.IngestProgress, Reactifact.Knowledge.IngestProgress)
+type Reactifact.Knowledge.IngestReport : System.Object | System.IEquatable<Reactifact.Knowledge.IngestReport>
+  ctor ()
+  prop System.Int32 ChunksIndexed { get; set; }
+  prop System.Int32 DocumentsChanged { get; set; }
+  prop System.Int32 DocumentsDeleted { get; set; }
+  prop System.Int32 DocumentsFailed { get; set; }
+  prop System.Int32 DocumentsIngested { get; set; }
+  prop System.Int32 DocumentsSkipped { get; set; }
+  prop System.Double DurationMs { get; set; }
+  prop System.Int32 EmbedCacheHits { get; set; }
+  prop System.Int32 EmbedCacheMisses { get; set; }
+  prop System.String Error { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestFailure> Failures { get; set; }
+  prop System.String Reason { get; set; }
+  prop System.Boolean Skipped { get; set; }
+  prop System.String SourceId { get; set; }
+  prop Reactifact.Knowledge.IngestStatus Status { get; }
+  method Reactifact.Knowledge.IngestReport <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.IngestReport)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.IngestReport, Reactifact.Knowledge.IngestReport)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.IngestReport, Reactifact.Knowledge.IngestReport)
+type Reactifact.Knowledge.IngestReportArtifact : System.Object | System.IEquatable<Reactifact.Knowledge.IngestReportArtifact>
+  ctor ()
+  prop System.Int32 ChunksIndexed { get; set; }
+  prop System.Int32 DocumentsChanged { get; set; }
+  prop System.Int32 DocumentsDeleted { get; set; }
+  prop System.Int32 DocumentsFailed { get; set; }
+  prop System.Int32 DocumentsIngested { get; set; }
+  prop System.Int32 DocumentsSkipped { get; set; }
+  prop System.Double DurationMs { get; set; }
+  prop System.Int32 EmbedCacheHits { get; set; }
+  prop System.Int32 EmbedCacheMisses { get; set; }
+  prop System.String Error { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestFailure> Failures { get; set; }
+  prop System.String SourceId { get; set; }
+  prop Reactifact.Knowledge.IngestStatus Status { get; set; }
+  method Reactifact.Knowledge.IngestReportArtifact <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.IngestReportArtifact)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.Knowledge.IngestReportArtifact FromReport(System.String, Reactifact.Knowledge.IngestReport)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.IngestReportArtifact, Reactifact.Knowledge.IngestReportArtifact)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.IngestReportArtifact, Reactifact.Knowledge.IngestReportArtifact)
+type Reactifact.Knowledge.IngestRequest : System.Object | System.IEquatable<Reactifact.Knowledge.IngestRequest>
+  ctor ()
+  prop System.Nullable<System.Int32> BatchSize { get; set; }
+  prop System.Boolean Incremental { get; set; }
+  prop Reactifact.Knowledge.DocumentErrorMode OnError { get; set; }
+  prop System.String StatePath { get; set; }
+  method Reactifact.Knowledge.IngestRequest <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.IngestRequest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.IngestRequest, Reactifact.Knowledge.IngestRequest)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.IngestRequest, Reactifact.Knowledge.IngestRequest)
+type Reactifact.Knowledge.IngestSpec : System.Object | System.IEquatable<Reactifact.Knowledge.IngestSpec>
+  ctor ()
+  prop System.Nullable<System.Int32> BatchSize { get; set; }
+  prop System.Boolean Incremental { get; set; }
+  prop System.String SourceId { get; set; }
+  prop System.String StatePath { get; set; }
+  method Reactifact.Knowledge.IngestSpec <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.IngestSpec)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.Knowledge.IngestSpec FromDictionary(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
+  method virtual System.Int32 GetHashCode()
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.IngestSpec, Reactifact.Knowledge.IngestSpec)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.IngestSpec, Reactifact.Knowledge.IngestSpec)
+type Reactifact.Knowledge.IngestStatus : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Ok
+  enum-value Partial
+  enum-value Failed
+  enum-value Skipped
+type Reactifact.Knowledge.IngestStep : System.Object
+  ctor (Reactifact.Knowledge.KnowledgePipeline)
+  prop Reactifact.Knowledge.KnowledgePipeline Pipeline { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.IngestReportArtifact> RunAsync(Reactifact.Knowledge.IngestRequest, System.IProgress<System.String>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.IngestStepExtensions : System.Object
+  method static Reactifact.NodeHandle<Reactifact.Knowledge.IngestReportArtifact> AddIngestStep(Reactifact.Flow, Reactifact.Knowledge.KnowledgePipeline, Reactifact.Port<Reactifact.Knowledge.IngestRequest>, System.String)
+type Reactifact.Knowledge.JobFailureClassifier : System.Object
+  method static Reactifact.Knowledge.FailureKind Classify(System.Exception)
+  method static System.String ToWireValue(Reactifact.Knowledge.FailureKind)
+type Reactifact.Knowledge.JobRecord : System.Object | System.IEquatable<Reactifact.Knowledge.JobRecord>
+  ctor ()
+  prop System.Int32 Attempt { get; set; }
+  prop System.Boolean CancelRequested { get; set; }
+  prop System.Nullable<System.DateTimeOffset> EnqueuedAt { get; set; }
+  prop System.String Error { get; set; }
+  prop System.String ErrorKind { get; set; }
+  prop System.Nullable<System.DateTimeOffset> FinishedAt { get; set; }
+  prop System.Nullable<System.DateTimeOffset> HeartbeatAt { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String SourceId { get; set; }
+  prop System.Nullable<System.DateTimeOffset> StartedAt { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Stats { get; set; }
+  prop Reactifact.Knowledge.JobStatus Status { get; set; }
+  prop System.String Worker { get; set; }
+  method Reactifact.Knowledge.JobRecord <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.JobRecord)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.JobRecord, Reactifact.Knowledge.JobRecord)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.JobRecord, Reactifact.Knowledge.JobRecord)
+type Reactifact.Knowledge.JobStatus : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Queued
+  enum-value Running
+  enum-value Ok
+  enum-value Partial
+  enum-value Failed
+  enum-value Cancelled
+  enum-value Skipped
+type Reactifact.Knowledge.JobStatusExtensions : System.Object
+  method static Reactifact.Knowledge.JobStatus ParseJobStatus(System.String)
+  method static System.String ToWireValue(Reactifact.Knowledge.JobStatus)
+type Reactifact.Knowledge.JsonDocStore : System.Object | Reactifact.Knowledge.IDocStore
+  ctor (System.String)
+  prop System.String Path { get; }
+  method System.Int32 Commit(System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>)
+  method static System.String DefaultPath()
+  method Reactifact.Knowledge.DocEntry Entry(System.String, System.String, System.String)
+  method Reactifact.Knowledge.RunRecord LastRun(System.String)
+  method System.Void RecordRun(System.String, Reactifact.Knowledge.RunRecord)
+  method System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RunRecord> Runs(System.String)
+  method System.Void Save()
+  method System.Collections.Generic.IReadOnlyList<System.Collections.Generic.Dictionary<System.String, System.Object>> Snapshot(System.Int32)
+  method System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Sources()
+type Reactifact.Knowledge.JsonExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor ()
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.KeywordSearch : System.Object
+  method static System.Double[] Bm25Scores(System.Collections.Generic.IReadOnlyList<System.String>, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.String>>, System.Double, System.Double)
+  method static System.Collections.Generic.IReadOnlyList<System.String> Tokenize(System.String)
+type Reactifact.Knowledge.KnowledgeEval : System.Object
+  method static System.Collections.Generic.IReadOnlyList<Reactifact.RetrievalCase> CasesFromDataset<TInput, TExpected>(Reactifact.EvalDataset<TInput, TExpected>, System.Func<TInput, System.String>, System.Func<TExpected, System.Collections.Generic.IReadOnlyList<System.String>>)
+  method static System.String ChunkKey(Reactifact.Knowledge.SearchHit)
+  method static System.String DocumentKey(Reactifact.Knowledge.SearchHit)
+  method static System.Threading.Tasks.ValueTask<Reactifact.RetrievalReport> EvaluatePipelineAsync(Reactifact.Knowledge.KnowledgePipeline, System.Collections.Generic.IReadOnlyList<Reactifact.RetrievalCase>, System.Int32, System.Func<Reactifact.Knowledge.SearchHit, System.String>, System.Boolean, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Collections.Generic.IReadOnlyList<System.String>, System.Nullable<System.Double>, System.Nullable<System.Int32>, Reactifact.Knowledge.MMR, Reactifact.Knowledge.KnowledgeReranker, System.Threading.CancellationToken)
+type Reactifact.Knowledge.KnowledgeException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  ctor (System.String, System.Exception)
+type Reactifact.Knowledge.KnowledgeJobRunner : System.Object
+  method static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestReport>> RunSpecsAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestSpec>, Reactifact.Knowledge.IPipelineRegistry, Reactifact.Knowledge.IJobLedger, System.String, System.Nullable<System.TimeSpan>, System.Nullable<System.TimeSpan>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.KnowledgePipeline : System.Object
+  ctor (Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IExtractor, Reactifact.Knowledge.IChunker, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IDocumentArchive, System.String, System.Collections.Generic.IReadOnlyList<System.String>, System.Int32, Reactifact.Knowledge.OffloadPolicy, System.Boolean, Reactifact.ICaptureStore)
+  prop System.Boolean CaptureEnabled { get; }
+  prop Reactifact.ICaptureStore CaptureStore { get; }
+  prop Reactifact.Knowledge.IConnector Connector { get; }
+  prop Reactifact.Knowledge.IKnowledgeEmbedder Embedder { get; }
+  prop Reactifact.Knowledge.IExtractor Extractor { get; }
+  prop Reactifact.Knowledge.IIndexer Index { get; }
+  prop System.String SourceId { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> QueryAsync(System.String, System.Int32, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Boolean, System.Collections.Generic.IReadOnlyList<System.String>, System.Nullable<System.Double>, Reactifact.Knowledge.KnowledgeReranker, System.Nullable<System.Int32>, Reactifact.Knowledge.MMR, Reactifact.Knowledge.IKnowledgeEmbedder, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> QueryByVectorAsync(System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.Int32, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Boolean, System.Collections.Generic.IReadOnlyList<System.String>, System.Nullable<System.Double>, Reactifact.Knowledge.KnowledgeReranker, System.Nullable<System.Int32>, Reactifact.Knowledge.MMR, Reactifact.Knowledge.IKnowledgeEmbedder, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.IngestReport> RunAsync(System.Boolean, System.String, Reactifact.Knowledge.IDocStore, Reactifact.Knowledge.DocumentErrorMode, System.Action<Reactifact.Knowledge.IngestProgress>, System.Nullable<System.Int32>, System.Threading.CancellationToken)
+  method System.String Signature()
+type Reactifact.Knowledge.KnowledgeQuery : System.Object
+  method static System.String ChunkKey(Reactifact.Knowledge.SearchHit)
+  method static System.String DocumentKey(Reactifact.Knowledge.SearchHit)
+  method static System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> QueryByVectorAsync(Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IKnowledgeEmbedder, System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.Int32, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Boolean, System.Collections.Generic.IReadOnlyList<System.String>, System.Nullable<System.Double>, Reactifact.Knowledge.KnowledgeReranker, System.Nullable<System.Int32>, Reactifact.Knowledge.MMR, System.String, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> SearchAsync(Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IKnowledgeEmbedder, System.String, System.Int32, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Boolean, System.Collections.Generic.IReadOnlyList<System.String>, System.Nullable<System.Double>, Reactifact.Knowledge.KnowledgeReranker, System.Nullable<System.Int32>, Reactifact.Knowledge.MMR, System.String, System.Threading.CancellationToken)
+type Reactifact.Knowledge.KnowledgeRefresher : System.Object | System.IAsyncDisposable
+  ctor (System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Object>>, System.Nullable<System.TimeSpan>, System.Boolean)
+  prop System.TimeSpan Interval { get; }
+  prop System.String LastError { get; }
+  prop System.Object LastResult { get; }
+  prop System.Boolean RunOnStart { get; }
+  prop System.Boolean Running { get; }
+  prop System.Boolean Scheduled { get; }
+  method System.Threading.Tasks.ValueTask DisposeAsync()
+  method System.Threading.Tasks.Task<System.Object> RefreshAsync(System.Threading.CancellationToken)
+  method System.Void Start()
+  method System.Threading.Tasks.Task StopAsync()
+type Reactifact.Knowledge.KnowledgeReranker : System.MulticastDelegate | System.ICloneable, System.Runtime.Serialization.ISerializable
+  ctor (System.Object, System.IntPtr)
+  method virtual System.IAsyncResult BeginInvoke(System.String, System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>, System.Int32, System.Threading.CancellationToken, System.AsyncCallback, System.Object)
+  method virtual System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> EndInvoke(System.IAsyncResult)
+  method virtual System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> Invoke(System.String, System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>, System.Int32, System.Threading.CancellationToken)
+type Reactifact.Knowledge.LlmReranker : System.Object
+  method static Reactifact.Knowledge.KnowledgeReranker Create(Reactifact.AI.ILLMProvider, System.String, System.String, System.Func<System.String, System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>, System.Int32, System.String>, System.Int32, System.Double, System.Action<System.Exception>)
+  method static System.String RenderPrompt(System.String, System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>, System.Int32)
+type Reactifact.Knowledge.MMR : System.Object | System.IEquatable<Reactifact.Knowledge.MMR>
+  ctor (System.Double)
+  prop System.Double Lambda { get; set; }
+  method Reactifact.Knowledge.MMR <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.MMR)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.MMR, Reactifact.Knowledge.MMR)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.MMR, Reactifact.Knowledge.MMR)
+type Reactifact.Knowledge.MarkdownExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor ()
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.MemoryIndex : System.Object | Reactifact.Knowledge.IBatchIndexer, Reactifact.Knowledge.ICountableIndex, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IKeywordIndexer
+  ctor ()
+  method System.Threading.Tasks.ValueTask<System.Int32> CountAsync(System.Threading.CancellationToken)
+  method System.Collections.Generic.IReadOnlyList<System.ValueTuple<Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>>> Entries()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> KeywordSearchAsync(System.String, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> SearchAsync(System.Collections.Generic.IReadOnlyList<System.Single>, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertAsync(Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertBatchAsync(System.Collections.Generic.IReadOnlyList<System.ValueTuple<Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String>>, System.String, System.Threading.CancellationToken)
+type Reactifact.Knowledge.MmrSelector : System.Object
+  method static System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit> Select(System.Collections.Generic.IReadOnlyList<System.Single>, System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>, System.Int32, System.Double)
+type Reactifact.Knowledge.NullJobLedger : System.Object | Reactifact.Knowledge.IJobLedger
+  ctor ()
+  prop static Reactifact.Knowledge.NullJobLedger Instance { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> ActiveAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask CancelAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask CancelledAsync(System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> ClaimAsync(System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> EnqueueAsync(Reactifact.Knowledge.IngestSpec, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask FailAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask FinishAsync(System.String, Reactifact.Knowledge.IngestReport, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> GetAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask HeartbeatAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.JobRecord>> ListAsync(System.String, System.String, System.Int32, System.Threading.CancellationToken)
+type Reactifact.Knowledge.OffloadMode : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Inline
+  enum-value Thread
+type Reactifact.Knowledge.OffloadPolicy : System.Object | System.IEquatable<Reactifact.Knowledge.OffloadPolicy>
+  ctor ()
+  prop static Reactifact.Knowledge.OffloadPolicy Default { get; }
+  prop Reactifact.Knowledge.OffloadMode Io { get; set; }
+  prop Reactifact.Knowledge.OffloadMode Parsers { get; set; }
+  prop System.Nullable<System.TimeSpan> Timeout { get; set; }
+  method Reactifact.Knowledge.OffloadPolicy <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.OffloadPolicy)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method System.Threading.Tasks.ValueTask<T> RunAsync<T>(Reactifact.Knowledge.OffloadMode, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<T>>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<T> RunAsync<T>(Reactifact.Knowledge.OffloadMode, System.Func<T>, System.Threading.CancellationToken)
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.OffloadPolicy, Reactifact.Knowledge.OffloadPolicy)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.OffloadPolicy, Reactifact.Knowledge.OffloadPolicy)
+type Reactifact.Knowledge.PdfExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor ()
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.PipelineException : Reactifact.Knowledge.KnowledgeException | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  ctor (System.String, System.Exception)
+type Reactifact.Knowledge.PointIds : System.Object
+  method static System.Guid ChunkPointId(Reactifact.Knowledge.Chunk)
+  method static System.Guid PointId(System.String, System.String, System.Object)
+type Reactifact.Knowledge.PptxExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor (System.Boolean)
+  prop System.Boolean IncludeNotes { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.ProviderEmbedder : System.Object | Reactifact.Knowledge.IKnowledgeEmbedder
+  ctor (Reactifact.AI.IEmbedder, System.String, System.Nullable<System.Int32>, System.Int32, System.Int32)
+  prop System.Nullable<System.Int32> Dimensions { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> EmbedAsync(Reactifact.Knowledge.Chunk, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>> EmbedBatchAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.QdrantIndex : System.Object | Reactifact.Knowledge.IBatchIndexer, Reactifact.Knowledge.ICountableIndex, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IKeywordIndexer
+  ctor (System.String, System.String, System.Nullable<System.Int32>, System.String, System.String, System.Int32, System.Nullable<System.TimeSpan>, System.Nullable<System.TimeSpan>, System.Net.Http.HttpClient, Reactifact.OutboundHttpPolicy)
+  prop System.String Collection { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Int32> CountAsync(System.Threading.CancellationToken)
+  method System.Void Dispose()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> KeywordSearchAsync(System.String, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> SearchAsync(System.Collections.Generic.IReadOnlyList<System.Single>, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertAsync(Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertBatchAsync(System.Collections.Generic.IReadOnlyList<System.ValueTuple<Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String>>, System.String, System.Threading.CancellationToken)
+type Reactifact.Knowledge.RawDocument : System.Object | System.IEquatable<Reactifact.Knowledge.RawDocument>
+  ctor ()
+  prop System.String ContentType { get; set; }
+  prop System.Byte[] Data { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.String StepId { get; set; }
+  prop System.String Uri { get; set; }
+  method Reactifact.Knowledge.RawDocument <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.RawDocument)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.Knowledge.RawDocument FromText(System.String, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.String)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.RawDocument, Reactifact.Knowledge.RawDocument)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.RawDocument, Reactifact.Knowledge.RawDocument)
+type Reactifact.Knowledge.ReciprocalRankFusion : System.Object
+  method static System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit> Fuse(System.Int32, System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>[])
+type Reactifact.Knowledge.RerankContract : System.Object
+  field static System.String DefaultSystem
+  field static System.String OutputContract
+type Reactifact.Knowledge.RerankOrder : System.Object | System.IEquatable<Reactifact.Knowledge.RerankOrder>
+  ctor (System.Collections.Generic.IReadOnlyList<System.Int32>)
+  prop System.Collections.Generic.IReadOnlyList<System.Int32> Order { get; set; }
+  method Reactifact.Knowledge.RerankOrder <Clone>$()
+  method System.Void Deconstruct(System.Collections.Generic.IReadOnlyList`1[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.Knowledge.RerankOrder)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.RerankOrder, Reactifact.Knowledge.RerankOrder)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.RerankOrder, Reactifact.Knowledge.RerankOrder)
+type Reactifact.Knowledge.RunRecord : System.Object | System.IEquatable<Reactifact.Knowledge.RunRecord>
+  ctor ()
+  prop System.String At { get; set; }
+  prop System.Int32 Changed { get; set; }
+  prop System.Int32 Chunks { get; set; }
+  prop System.Int32 Deleted { get; set; }
+  prop System.Int32 Documents { get; set; }
+  prop System.Double DurationSeconds { get; set; }
+  prop System.Int32 EmbedCacheHits { get; set; }
+  prop System.Int32 EmbedCacheMisses { get; set; }
+  prop System.String Error { get; set; }
+  prop System.Boolean Ok { get; set; }
+  prop System.Int32 Skipped { get; set; }
+  method Reactifact.Knowledge.RunRecord <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.RunRecord)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.RunRecord, Reactifact.Knowledge.RunRecord)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.RunRecord, Reactifact.Knowledge.RunRecord)
+type Reactifact.Knowledge.SearchHit : System.Object | System.IEquatable<Reactifact.Knowledge.SearchHit>
+  ctor ()
+  prop System.Guid ChunkId { get; }
+  prop System.Nullable<System.Int32> DenseRank { get; set; }
+  prop System.Nullable<System.Int32> KeywordRank { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.Nullable<System.Int32> RerankRank { get; set; }
+  prop System.Double Score { get; set; }
+  prop System.String ScoreKind { get; set; }
+  prop System.String SourceUri { get; set; }
+  prop System.String Text { get; set; }
+  method Reactifact.Knowledge.SearchHit <Clone>$()
+  method System.Boolean Equals(Reactifact.Knowledge.SearchHit)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.SearchHit, Reactifact.Knowledge.SearchHit)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.SearchHit, Reactifact.Knowledge.SearchHit)
+type Reactifact.Knowledge.Section : System.Object | System.IEquatable<Reactifact.Knowledge.Section>
+  ctor (System.String, System.String)
+  prop System.String Body { get; set; }
+  prop System.String Heading { get; set; }
+  method Reactifact.Knowledge.Section <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.Knowledge.Section)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Knowledge.Section, Reactifact.Knowledge.Section)
+  method static System.Boolean op_Inequality(Reactifact.Knowledge.Section, Reactifact.Knowledge.Section)
+type Reactifact.Knowledge.SectionsChunker : System.Object | Reactifact.Knowledge.IChunker
+  ctor (System.Int32, System.Int32)
+  prop System.Int32 MaxTokens { get; }
+  prop System.Int32 Overlap { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>> ChunkAsync(Reactifact.Knowledge.Document, System.Threading.CancellationToken)
+type Reactifact.Knowledge.SizeChunker : System.Object | Reactifact.Knowledge.IChunker
+  ctor (System.Int32, System.Int32)
+  prop System.Int32 MaxChars { get; }
+  prop System.Int32 OverlapChars { get; }
+  prop System.String Signature { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>> ChunkAsync(Reactifact.Knowledge.Document, System.Threading.CancellationToken)
+type Reactifact.Knowledge.SourceException : Reactifact.Knowledge.KnowledgeException | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  ctor (System.String, System.Exception)
+type Reactifact.Knowledge.VectorMath : System.Object
+  method static System.Int32 CheckDimensions(System.Nullable<System.Int32>, System.Collections.Generic.IReadOnlyList<System.Single>, System.String)
+  method static System.Double Clamp(System.Double)
+  method static System.Double Cosine(System.Collections.Generic.IReadOnlyList<System.Single>, System.Collections.Generic.IReadOnlyList<System.Single>)
+type Reactifact.Knowledge.XlsxExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor (System.Int32, System.Int32)
+  prop System.Int32 MaxCells { get; }
+  prop System.Int32 MaxRows { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.XmlExtractor : System.Object | Reactifact.Knowledge.IExtractor
+  ctor (System.Int32, System.Int32)
+  prop System.Int32 MaxDepth { get; }
+  prop System.Int32 MaxNodes { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)

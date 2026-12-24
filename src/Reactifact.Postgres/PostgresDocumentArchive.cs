@@ -8,6 +8,7 @@ namespace Reactifact.Postgres;
 public sealed class PostgresDocumentArchive : IDocumentArchive
 {
     private const string Table = "archived_documents";
+    private const string MigrationComponent = "knowledge.document_archive";
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private readonly string _connectionString;
     private readonly string? _schema;
@@ -139,25 +140,10 @@ public sealed class PostgresDocumentArchive : IDocumentArchive
             }
             await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            PostgresSchema.Ensure(connection, transaction, _schema, [Table], [Table]);
-            await using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = $$"""
-                    CREATE TABLE IF NOT EXISTS {{TableName()}} (
-                        source_id  TEXT NOT NULL,
-                        uri        TEXT NOT NULL,
-                        title      TEXT NOT NULL,
-                        sections   JSONB NOT NULL,
-                        metadata   JSONB NOT NULL DEFAULT '{}'::jsonb,
-                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                        PRIMARY KEY (source_id, uri)
-                    );
-                    CREATE INDEX IF NOT EXISTS archived_documents_uri ON {{TableName()}}(uri);
-                    ALTER TABLE {{TableName()}} ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
-                    """;
-                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+            await PostgresSchema.EnsureAsync(connection, transaction, _schema, [Table], [Table], cancellationToken)
+                .ConfigureAwait(false);
+            await PostgresSchema.MigrateAsync(connection, transaction, _schema, MigrationComponent, Migrations(),
+                cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -166,6 +152,23 @@ public sealed class PostgresDocumentArchive : IDocumentArchive
             _schemaGate.Release();
         }
     }
+
+    private PostgresMigration[] Migrations() =>
+    [
+        new(1, "document archive baseline", $$"""
+            CREATE TABLE IF NOT EXISTS {{TableName()}} (
+                source_id  TEXT NOT NULL,
+                uri        TEXT NOT NULL,
+                title      TEXT NOT NULL,
+                sections   JSONB NOT NULL,
+                metadata   JSONB NOT NULL DEFAULT '{}'::jsonb,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (source_id, uri)
+            );
+            CREATE INDEX IF NOT EXISTS archived_documents_uri ON {{TableName()}}(uri);
+            ALTER TABLE {{TableName()}} ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+            """),
+    ];
 
     private static Document ReadDocument(NpgsqlDataReader reader) => new()
     {

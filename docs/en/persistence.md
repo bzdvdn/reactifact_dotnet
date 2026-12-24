@@ -26,8 +26,10 @@ context and produces a `ReplayReport`.
 | `SqliteSessionStore` | Sqlite | Single SQLite file. |
 | `PostgresSessionStore` | Postgres | JSONB snapshot + append-only `reactifact_session_log` delta log with automatic compaction (`compactEvery`, default 100), snapshots, fork/delete/list. Schema defaults to `reactifact`; pass `schema: "public"` or `schema: null` for unqualified tables. |
 
-`ISessionStore.Save/Load/Delete/List` are synchronous; forks and replay helpers
-are built on top. `Context` snapshots restore artifact versions and state.
+`ISessionStore.Save/Load/Delete/List` are synchronous legacy contracts; built-in
+stores also implement `IAsyncSessionStore`/`IAsyncConcurrentSessionStore` and async
+hosts should prefer those. Forks and replay helpers are built on top. `Context`
+snapshots restore artifact versions and state.
 
 ## Trace stores and tags
 
@@ -42,6 +44,9 @@ are built on top. `Context` snapshots restore artifact versions and state.
   monotonic save order, optional `maxTraces` retention, and durable tag
   vocabulary/assignments (`reactifact_tags`, `reactifact_run_tags`), notes,
   colors, rename/delete, annotation queries.
+- `IAsyncTraceStore` is the async persistence contract used by the runtime;
+  `InMemoryTraceStore`, `SqliteTraceStore` and `PostgresTraceStore` implement it
+  (SQLite completes synchronously because SQLite has no async I/O).
 - `ITraceReviewStore` lets the UI/API tag runs, annotate and organize review
   buckets (online evaluation uses `eval` / `eval:failed`).
 
@@ -63,8 +68,26 @@ are built on top. `Context` snapshots restore artifact versions and state.
 
 Tables: `reactifact_sessions`, `reactifact_session_log`,
 `reactifact_traces`, `reactifact_tags`, `reactifact_run_tags`,
-`reactifact_checkpoints`, plus knowledge `archived_documents`,
-`knowledge_jobs`, and the configurable pgvector chunks table.
+`reactifact_checkpoints`, `reactifact_schema_migrations`, plus knowledge
+`archived_documents`, `knowledge_jobs`, and the configurable pgvector chunks
+table.
+
+## Schema migrations
+
+Every SQLite and PostgreSQL store owns a component in the shared
+`reactifact_schema_migrations` ledger (`component`, `version`, `description`,
+`applied_at`). On first access the store applies only migrations above the
+recorded version inside one transaction and records each applied version, so
+reopening an existing database is idempotent. Pre-ledger databases are upgraded
+by the idempotent baseline migration (SQLite session stores also add missing
+`revision`/`owner_id` columns). SQLite migrations run in one transaction with a
+busy timeout; PostgreSQL schema bootstrap and migrations take a per-schema
+transaction-scoped advisory lock.
+
+Components: `sessions`, `traces`, `checkpoints`, `knowledge.docstore`,
+`knowledge.archive`, `knowledge.jobs`, `knowledge.document_archive`,
+`knowledge.index.<table>` (SQLite) and `knowledge.pgvector.<table>`
+(PostgreSQL).
 
 Integration tests run when `REACTIFACT_TEST_POSTGRES` is set; otherwise they
 return early. Example:

@@ -1,0 +1,110 @@
+type Reactifact.Masking.DictionaryDetector : System.Object | Reactifact.Masking.IDetector
+  ctor (System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.String>>, System.String, System.Int32, System.Int32, System.Int32, System.String, Reactifact.Masking.MaskStorage, System.String)
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.Int32, Reactifact.Masking.MaskStorage, System.String)
+  prop System.Int32 Count { get; }
+  prop System.String Kind { get; }
+  prop System.Int32 MaxTermBytes { get; }
+  prop System.Int32 MaxTerms { get; }
+  prop System.Int32 MaxWords { get; }
+  prop System.String Name { get; }
+  prop Reactifact.Masking.MaskStorage Storage { get; }
+  method System.Void Close()
+  method System.Void Dispose()
+  method System.Void Extend(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.String>>)
+  method System.Void Extend(System.Collections.Generic.IEnumerable<System.String>)
+  method System.Collections.Generic.IEnumerable<Reactifact.Masking.MaskSpan> Find(System.String)
+type Reactifact.Masking.IDetector : void
+  prop System.String Name { get; }
+  method abstract System.Collections.Generic.IEnumerable<Reactifact.Masking.MaskSpan> Find(System.String)
+type Reactifact.Masking.MaskAction : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Allow
+  enum-value Mask
+  enum-value Block
+type Reactifact.Masking.MaskBlockedException : Reactifact.Masking.MaskingException | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, System.String)
+  prop System.String Detector { get; }
+  prop System.String Kind { get; }
+  prop System.String ScopeHash { get; }
+type Reactifact.Masking.MaskEvent : System.Object | System.IEquatable<Reactifact.Masking.MaskEvent>
+  ctor (System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Int32>, System.Int32, System.Int32)
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Int32> Counts { get; set; }
+  prop System.Int32 RepairedPlaceholders { get; set; }
+  prop System.String ScopeHash { get; set; }
+  prop System.Int32 UnknownPlaceholders { get; set; }
+  method Reactifact.Masking.MaskEvent <Clone>$()
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyDictionary`2[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e],[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Int32&, System.Int32&)
+  method System.Boolean Equals(Reactifact.Masking.MaskEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Masking.MaskEvent, Reactifact.Masking.MaskEvent)
+  method static System.Boolean op_Inequality(Reactifact.Masking.MaskEvent, Reactifact.Masking.MaskEvent)
+type Reactifact.Masking.MaskLimitExceededException : Reactifact.Masking.MaskingException | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.Int32)
+  prop System.Int32 Limit { get; }
+  prop System.String What { get; }
+type Reactifact.Masking.MaskSpan : System.Object | System.IEquatable<Reactifact.Masking.MaskSpan>
+  ctor (System.Int32, System.Int32, System.String, System.String, System.String)
+  prop System.Int32 End { get; set; }
+  prop System.String Kind { get; set; }
+  prop System.String Label { get; set; }
+  prop System.Int32 Start { get; set; }
+  prop System.String Value { get; set; }
+  method Reactifact.Masking.MaskSpan <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.Int32&, System.String&, System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.Masking.MaskSpan)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Masking.MaskSpan, Reactifact.Masking.MaskSpan)
+  method static System.Boolean op_Inequality(Reactifact.Masking.MaskSpan, Reactifact.Masking.MaskSpan)
+type Reactifact.Masking.MaskStorage : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Memory
+  enum-value Sqlite
+type Reactifact.Masking.MaskVault : System.Object
+  ctor (Reactifact.Masking.PlaceholderCodec, System.Int32)
+  prop System.Int32 Count { get; }
+  prop System.Int32 RepairedPlaceholders { get; }
+  prop System.String ScopeHash { get; }
+  prop System.Int32 UnknownPlaceholders { get; }
+  method System.Nullable<System.ValueTuple<System.String, System.Int32, System.Int32>> RestoreJson(System.String)
+  method System.ValueTuple<System.String, System.Int32, System.Int32> RestoreText(System.String)
+  method System.String Token(System.String, System.String, System.String, System.String)
+type Reactifact.Masking.MaskingException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+type Reactifact.Masking.MaskingLLM : System.Object | Reactifact.AI.ILLMProvider
+  field static System.String DefaultPlaceholderHint
+  ctor (Reactifact.AI.ILLMProvider, System.Collections.Generic.IEnumerable<Reactifact.Masking.IDetector>, Reactifact.Masking.MaskingPolicy, Reactifact.Masking.PlaceholderCodec, System.String, System.String, System.Action<Reactifact.Masking.MaskEvent>, System.Boolean, System.String)
+  prop Reactifact.Masking.PlaceholderCodec Codec { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Masking.IDetector> Detectors { get; }
+  prop Reactifact.AI.ILLMProvider Inner { get; }
+  prop Reactifact.Masking.MaskingPolicy Policy { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.Masking.MaskingPolicy : System.Object
+  ctor (Reactifact.Masking.MaskAction, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Masking.MaskAction>, System.Collections.Generic.IReadOnlySet<Reactifact.AI.LLMRole>, System.Int32)
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Masking.MaskAction> Actions { get; }
+  prop Reactifact.Masking.MaskAction DefaultAction { get; }
+  prop System.Int32 MaxPlaceholders { get; }
+  prop System.Collections.Generic.IReadOnlySet<Reactifact.AI.LLMRole> Roles { get; }
+  method Reactifact.Masking.MaskAction ActionFor(System.String)
+type Reactifact.Masking.PlaceholderCodec : System.Object
+  ctor (System.String, System.String, System.Int32)
+  prop System.String Scope { get; }
+  prop System.String ScopeHash { get; }
+  prop System.Int32 Size { get; }
+  method System.String Digest(System.String, System.String, System.Nullable<System.Int32>)
+  method static System.ValueTuple<System.String, System.String> KeyOf(System.String, System.String)
+  method static System.String KindTag(System.String)
+  method System.String Render(System.String, System.String)
+  method static System.String Slugify(System.String)
+  method static System.String StripPlaceholders(System.String)
+type Reactifact.Masking.RegexDetector : System.Object | Reactifact.Masking.IDetector
+  field static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String>> DefaultPatterns
+  ctor (System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.String>>, System.String, System.Int32, System.String)
+  prop System.String Name { get; }
+  method System.Collections.Generic.IEnumerable<Reactifact.Masking.MaskSpan> Find(System.String)
+type Reactifact.Masking.StreamUnmasker : System.Object
+  ctor (Reactifact.Masking.MaskVault, System.Int32)
+  method System.String Feed(System.String)
+  method System.String Flush()

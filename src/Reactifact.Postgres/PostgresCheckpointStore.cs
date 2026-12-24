@@ -9,6 +9,7 @@ namespace Reactifact.Postgres;
 public sealed class PostgresCheckpointStore : ICheckpointStore
 {
     private const string Table = "reactifact_checkpoints";
+    private const string MigrationComponent = "checkpoints";
     private readonly object _gate = new();
     private readonly string _connectionString;
     private readonly string? _schema;
@@ -94,16 +95,16 @@ public sealed class PostgresCheckpointStore : ICheckpointStore
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
         PostgresSchema.Ensure(connection, transaction, _schema, [Table], [Table]);
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = $"""
-            CREATE TABLE IF NOT EXISTS {TableName()} (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                json JSONB NOT NULL,
-                updated_at TIMESTAMPTZ NOT NULL
-            );
-            """;
-        command.ExecuteNonQuery();
+        PostgresSchema.Migrate(connection, transaction, _schema, MigrationComponent,
+        [
+            new(1, "checkpoints baseline", $"""
+                CREATE TABLE IF NOT EXISTS {TableName()} (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    json JSONB NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL
+                );
+                """),
+        ]);
         transaction.Commit();
         _schemaReady = true;
     }

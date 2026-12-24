@@ -26,6 +26,7 @@ public sealed class Context : IReadOnlyContext
     private List<ArtifactEvent> _events = [];
     private List<Commit> _commits = [];
     private int _version;
+    private int _generationScopes;
 
     /// <summary>Creates an empty context using the system clock.</summary>
     public Context() : this(TimeProvider.System, null)
@@ -144,6 +145,38 @@ public sealed class Context : IReadOnlyContext
 
     // -------------------------------------------------------------- writes
 
+    internal IDisposable BeginGenerationScope()
+    {
+        _generationScopes++;
+        return new GenerationScope(this);
+    }
+
+    private void EndGenerationScope()
+    {
+        _generationScopes--;
+    }
+
+    private void EnsureMutable()
+    {
+        if (_generationScopes > 0)
+        {
+            throw new InvalidOperationException(
+                "Context cannot be mutated while a node generation is executing; " +
+                "use NodeContext effects, Changes or runtime patches instead.");
+        }
+    }
+
+    private sealed class GenerationScope(Context context) : IDisposable
+    {
+        private Context? _context = context;
+
+        public void Dispose()
+        {
+            var owner = Interlocked.Exchange(ref _context, null);
+            owner?.EndGenerationScope();
+        }
+    }
+
     /// <summary>
     /// Creates an artifact as uncommitted seed/setup state and emits a created
     /// event. A stable id that already exists is idempotent: the existing
@@ -168,6 +201,7 @@ public sealed class Context : IReadOnlyContext
     private IArtifact CreateCore(Type type, object data, string? id)
     {
         ArgumentNullException.ThrowIfNull(data);
+        EnsureMutable();
         id ??= Resources?.IdFactory is { } idFactory
             ? idFactory(ArtifactTypes.PrefixOf(type))
             : AutoIds.For(data);
@@ -205,6 +239,7 @@ public sealed class Context : IReadOnlyContext
     /// </summary>
     public Artifact<T> Update<T>(string id, T data, int? expectedVersion = null)
     {
+        EnsureMutable();
         if (!_artifacts.TryGetValue(id, out var existing))
         {
             throw new KeyNotFoundException($"cannot update missing artifact '{id}'");
@@ -238,6 +273,7 @@ public sealed class Context : IReadOnlyContext
     /// </summary>
     public bool Delete(string id)
     {
+        EnsureMutable();
         if (!_artifacts.TryGetValue(id, out var existing))
         {
             return false;
@@ -283,6 +319,7 @@ public sealed class Context : IReadOnlyContext
     /// <summary>Queues an updated event for an existing artifact without changing it.</summary>
     public bool Touch(string artifactId)
     {
+        EnsureMutable();
         if (!_artifacts.TryGetValue(artifactId, out var artifact))
         {
             return false;
@@ -299,6 +336,7 @@ public sealed class Context : IReadOnlyContext
     /// <summary>Removes and returns all pending events in FIFO order.</summary>
     public IReadOnlyList<ArtifactEvent> DrainEvents()
     {
+        EnsureMutable();
         var drained = _events.ToArray();
         _events.Clear();
         return drained;
@@ -306,6 +344,7 @@ public sealed class Context : IReadOnlyContext
 
     internal IReadOnlyList<ArtifactEvent> TakeEvents(Func<ArtifactEvent, bool> predicate)
     {
+        EnsureMutable();
         var taken = new List<ArtifactEvent>();
         var rest = new List<ArtifactEvent>(_events.Count);
         foreach (var evt in _events)
@@ -323,9 +362,17 @@ public sealed class Context : IReadOnlyContext
         return taken;
     }
 
-    internal void EnqueueEvent(ArtifactEvent evt) => _events.Add(evt);
+    internal void EnqueueEvent(ArtifactEvent evt)
+    {
+        EnsureMutable();
+        _events.Add(evt);
+    }
 
-    internal void ReplaceEvents(IEnumerable<ArtifactEvent> events) => _events = events.ToList();
+    internal void ReplaceEvents(IEnumerable<ArtifactEvent> events)
+    {
+        EnsureMutable();
+        _events = events.ToList();
+    }
 
     /// <summary>
     /// Applies all operations of a patch atomically and records one commit.
@@ -337,6 +384,7 @@ public sealed class Context : IReadOnlyContext
     public Commit? ApplyPatch(Patch patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
+        EnsureMutable();
         var working = new Dictionary<string, IArtifact>(_artifacts, StringComparer.Ordinal);
         var order = new List<string>(_order);
         var relations = new List<Relation>(_relations);
@@ -568,6 +616,7 @@ public sealed class Context : IReadOnlyContext
     /// </summary>
     internal Commit?[] ApplyPatches(IReadOnlyList<Patch?> patches)
     {
+        EnsureMutable();
         if (patches.Count == 0)
         {
             return [];
@@ -618,6 +667,7 @@ public sealed class Context : IReadOnlyContext
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
         ArgumentException.ThrowIfNullOrWhiteSpace(relation);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetId);
+        EnsureMutable();
         var edge = new Relation(sourceId, relation, targetId);
         if (!_relations.Contains(edge))
         {
@@ -630,6 +680,7 @@ public sealed class Context : IReadOnlyContext
     /// <summary>Removes provenance edges matching the source and optional filters.</summary>
     public int Unlink(string sourceId, string? relation = null, string? targetId = null)
     {
+        EnsureMutable();
         var removed = _relations.RemoveAll(r =>
             r.SourceId == sourceId &&
             (relation is null || r.RelationName == relation) &&

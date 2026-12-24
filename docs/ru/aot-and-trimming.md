@@ -9,10 +9,10 @@ Reactifact пока не полностью готов к NativeAOT/trimming. В
   неподдерживаемые return-формы и т.п.). Поддерживаемые сигнатуры биндятся
   `Reactifact.Generators` без reflection на каждый вызов. Для каждого fallback
   генератор выдаёт `REACTIFACT001` (Info).
-- `JsonDefaults` сейчас использует `DefaultJsonTypeInfoResolver` для payload
-  артефактов. AOT-приложениям стоит регистрировать source-generated
-  `JsonSerializerContext`-метаданные (API планируется) или держать payload
-  простыми.
+- `JsonDefaults` по умолчанию использует `DefaultJsonTypeInfoResolver`. AOT-приложения
+  могут добавить source-generated `JsonSerializerContext`-метаданные в начало
+  цепочки через `JsonDefaults.AddTypeInfoResolver(MyContext.Default)` на старте
+  и явно зарегистрировать каждый тип payload через `[JsonSerializable]`.
 - `ArtifactTypes` — глобальный реестр типов, заполняемый через `IdOf<T>()` и
   `ArtifactTypes.Register<T>()`. Перед восстановлением snapshot в
   trimmed/AOT-процессе зарегистрируйте все типы payload.

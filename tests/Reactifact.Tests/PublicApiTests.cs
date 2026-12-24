@@ -6,17 +6,42 @@ using Reactifact;
 namespace Reactifact.Tests;
 
 /// <summary>
-/// Lightweight public API approval test: captures the exported surface of the
-/// library and compares it with the committed snapshot. Regenerate the snapshot
-/// intentionally with UPDATE_PUBLIC_API=1 dotnet test.
+/// Lightweight public API approval tests: capture the exported surface of every
+/// published library assembly and compare it with the committed snapshots.
+/// Regenerate snapshots intentionally with
+/// <c>UPDATE_PUBLIC_API=1 dotnet test --filter PublicApiTests</c>.
 /// </summary>
 public class PublicApiTests
 {
-    [Fact]
-    public void PublicApi_Matches_Approved_Snapshot()
+    public static readonly string[] SnapshotNames =
+    [
+        "Reactifact",
+        "Reactifact.AI",
+        "Reactifact.Sandbox",
+        "Reactifact.Mcp",
+        "Reactifact.Masking",
+        "Reactifact.AI.Microsoft",
+        "Reactifact.AspNetCore",
+        "Reactifact.A2A",
+        "Reactifact.Logging",
+        "Reactifact.Sqlite",
+        "Reactifact.Postgres",
+        "Reactifact.Knowledge",
+        "Reactifact.Knowledge.Sqlite",
+        "Reactifact.Knowledge.Cloud",
+        "Reactifact.Knowledge.AspNetCore",
+        "Reactifact.Cli",
+    ];
+
+    public static IEnumerable<object[]> Snapshots() => SnapshotNames.Select(name => new object[] { name });
+
+    [Theory]
+    [MemberData(nameof(Snapshots))]
+    public void PublicApi_Matches_Approved_Snapshot(string name)
     {
-        var path = Path.Combine(Path.GetDirectoryName(ThisFile())!, "PublicApi.approved.txt");
-        var actual = Capture(typeof(Flow).Assembly);
+        var assembly = Resolve(name);
+        var path = Path.Combine(Path.GetDirectoryName(ThisFile())!, SnapshotFile(name));
+        var actual = Capture(assembly);
         if (Environment.GetEnvironmentVariable("UPDATE_PUBLIC_API") == "1")
         {
             File.WriteAllText(path, actual + "\n");
@@ -27,6 +52,30 @@ public class PublicApiTests
         var expected = File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n');
         Assert.Equal(expected, actual);
     }
+
+    private static Assembly Resolve(string name) => name switch
+    {
+        "Reactifact" => typeof(Flow).Assembly,
+        "Reactifact.AI" => typeof(Reactifact.AI.LLMToolCall).Assembly,
+        "Reactifact.Sandbox" => typeof(Reactifact.Sandbox.SandboxResult).Assembly,
+        "Reactifact.Mcp" => typeof(Reactifact.Mcp.McpToolResult).Assembly,
+        "Reactifact.Masking" => typeof(Reactifact.Masking.MaskStorage).Assembly,
+        "Reactifact.AI.Microsoft" => typeof(Reactifact.AI.FakeChatClient).Assembly,
+        "Reactifact.AspNetCore" => typeof(Reactifact.AspNetCore.ReactifactApiOptions).Assembly,
+        "Reactifact.A2A" => typeof(Reactifact.A2A.A2AOptions).Assembly,
+        "Reactifact.Logging" => typeof(Reactifact.Logging.LoggingHandle).Assembly,
+        "Reactifact.Sqlite" => typeof(Reactifact.Sqlite.SqliteTraceStore).Assembly,
+        "Reactifact.Postgres" => typeof(Reactifact.Postgres.PostgresTraceStore).Assembly,
+        "Reactifact.Knowledge" => typeof(Reactifact.Knowledge.KnowledgePipeline).Assembly,
+        "Reactifact.Knowledge.Sqlite" => typeof(Reactifact.Knowledge.SqliteIndex).Assembly,
+        "Reactifact.Knowledge.Cloud" => typeof(Reactifact.Knowledge.Cloud.S3Connector).Assembly,
+        "Reactifact.Knowledge.AspNetCore" => typeof(Reactifact.Knowledge.AspNetCore.KnowledgeEndpointExtensions).Assembly,
+        "Reactifact.Cli" => Assembly.Load("Reactifact.Cli"),
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "unknown assembly"),
+    };
+
+    private static string SnapshotFile(string name) =>
+        name == "Reactifact" ? "PublicApi.approved.txt" : $"PublicApi.{name}.approved.txt";
 
     private static string ThisFile([CallerFilePath] string path = "") => path;
 

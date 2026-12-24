@@ -1,26 +1,19 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Reactifact.Internal;
 
 namespace Reactifact.Knowledge;
 
 /// <summary>Job ledger in one SQLite file (default used by the CLI is <c>.knowledge/jobs.sqlite3</c>).</summary>
 public sealed class SqliteJobLedger : IJobLedger
 {
-    private readonly object _gate = new();
-    private readonly string _path;
+    private const string MigrationComponent = "knowledge.jobs";
 
-    /// <summary>Creates a SQLite job ledger and ensures its schema.</summary>
-    public SqliteJobLedger(string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        _path = System.IO.Path.GetFullPath(path);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
-        lock (_gate)
-        {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
+    private static readonly SqliteMigration[] SchemaMigrations =
+    [
+        new(1, "knowledge jobs baseline",
+            (connection, transaction) => SqliteSchemaMigrations.Execute(connection, transaction, """
                 CREATE TABLE IF NOT EXISTS knowledge_jobs (
                     id               TEXT PRIMARY KEY,
                     source_id        TEXT NOT NULL,
@@ -41,8 +34,22 @@ public sealed class SqliteJobLedger : IJobLedger
                     WHERE status IN ('queued', 'running');
                 CREATE INDEX IF NOT EXISTS knowledge_jobs_source
                     ON knowledge_jobs(source_id, enqueued_at DESC);
-                """;
-            command.ExecuteNonQuery();
+                """)),
+    ];
+
+    private readonly object _gate = new();
+    private readonly string _path;
+
+    /// <summary>Creates a SQLite job ledger and ensures its schema.</summary>
+    public SqliteJobLedger(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        _path = System.IO.Path.GetFullPath(path);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
+        lock (_gate)
+        {
+            using var connection = Open();
+            SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
         }
     }
 

@@ -1,11 +1,31 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Reactifact.Internal;
 
 namespace Reactifact.Knowledge;
 
 /// <summary>SQLite-backed full-text archive of extracted documents.</summary>
 public sealed class SqliteDocumentArchive : IDocumentArchive
 {
+    private const string MigrationComponent = "knowledge.archive";
+
+    private static readonly SqliteMigration[] SchemaMigrations =
+    [
+        new(1, "document archive baseline",
+            (connection, transaction) => SqliteSchemaMigrations.Execute(connection, transaction, """
+                CREATE TABLE IF NOT EXISTS archived_documents (
+                    source_id TEXT NOT NULL,
+                    uri TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    sections TEXT NOT NULL,
+                    metadata TEXT NOT NULL DEFAULT '{}',
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (source_id, uri)
+                );
+                CREATE INDEX IF NOT EXISTS archived_documents_uri ON archived_documents(uri);
+                """)),
+    ];
+
     private readonly object _gate = new();
     private readonly string _path;
 
@@ -18,20 +38,7 @@ public sealed class SqliteDocumentArchive : IDocumentArchive
         lock (_gate)
         {
             using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                CREATE TABLE IF NOT EXISTS archived_documents (
-                    source_id TEXT NOT NULL,
-                    uri TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    sections TEXT NOT NULL,
-                    metadata TEXT NOT NULL DEFAULT '{}',
-                    updated_at TEXT NOT NULL,
-                    PRIMARY KEY (source_id, uri)
-                );
-                CREATE INDEX IF NOT EXISTS archived_documents_uri ON archived_documents(uri);
-                """;
-            command.ExecuteNonQuery();
+            SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
         }
     }
 

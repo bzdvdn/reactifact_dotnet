@@ -17,6 +17,7 @@ public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore, ISessio
 {
     private const string Table = "reactifact_sessions";
     private const string LogTable = "reactifact_session_log";
+    private const string MigrationComponent = "sessions";
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _connectionString;
     private readonly string? _schema;
@@ -589,41 +590,34 @@ public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore, ISessio
         using var transaction = connection.BeginTransaction();
         PostgresSchema.Ensure(connection, transaction, _schema,
             [Table, LogTable], [Table, LogTable]);
-        using (var sessions = connection.CreateCommand())
-        {
-            sessions.Transaction = transaction;
-            sessions.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {TableName()} (
-                    session_id TEXT PRIMARY KEY NOT NULL,
-                    json JSONB NOT NULL,
-                    updated_at TIMESTAMPTZ NOT NULL,
-                    revision BIGINT NOT NULL DEFAULT 0,
-                    owner_id TEXT NULL
-                );
-                ALTER TABLE {TableName()}
-                    ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0;
-                ALTER TABLE {TableName()}
-                    ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
-                """;
-            sessions.ExecuteNonQuery();
-        }
-        using (var log = connection.CreateCommand())
-        {
-            log.Transaction = transaction;
-            log.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {LogTableName()} (
-                    seq BIGSERIAL PRIMARY KEY,
-                    session_id TEXT NOT NULL REFERENCES {TableName()}(session_id) ON DELETE CASCADE,
-                    entry JSONB NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_session_log_session
-                    ON {LogTableName()}(session_id, seq);
-                """;
-            log.ExecuteNonQuery();
-        }
+        PostgresSchema.Migrate(connection, transaction, _schema, MigrationComponent, Migrations());
         transaction.Commit();
         _schemaReady = true;
     }
+
+    private PostgresMigration[] Migrations() =>
+    [
+        new(1, "sessions and append-only log baseline", $"""
+            CREATE TABLE IF NOT EXISTS {TableName()} (
+                session_id TEXT PRIMARY KEY NOT NULL,
+                json JSONB NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL,
+                revision BIGINT NOT NULL DEFAULT 0,
+                owner_id TEXT NULL
+            );
+            ALTER TABLE {TableName()}
+                ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0;
+            ALTER TABLE {TableName()}
+                ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
+            CREATE TABLE IF NOT EXISTS {LogTableName()} (
+                seq BIGSERIAL PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES {TableName()}(session_id) ON DELETE CASCADE,
+                entry JSONB NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_session_log_session
+                ON {LogTableName()}(session_id, seq);
+            """),
+    ];
 
     private sealed record SessionDelta
     {

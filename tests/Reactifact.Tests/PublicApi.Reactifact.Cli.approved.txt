@@ -1,0 +1,2 @@
+type Reactifact.Cli.CliApp : System.Object
+  method static System.Threading.Tasks.Task<System.Int32> RunAsync(System.String[], System.IO.TextWriter, System.IO.TextWriter, System.IO.TextReader, System.Threading.CancellationToken)

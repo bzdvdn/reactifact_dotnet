@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Reactifact.Internal;
 
 namespace Reactifact.Sqlite;
 
@@ -33,8 +34,34 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     }
 
     /// <inheritdoc />
-    public void Save(string sessionId, Context context) =>
-        SaveAsync(sessionId, context).AsTask().GetAwaiter().GetResult();
+    public void Save(string sessionId, Context context)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentNullException.ThrowIfNull(context);
+        var json = ContextSerializer.ToJson(context);
+        _gate.Wait();
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
+                VALUES ($id, $json, $at, 1)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    json = excluded.json,
+                    updated_at = excluded.updated_at,
+                    revision = reactifact_sessions.revision + 1;
+                """;
+            command.Parameters.AddWithValue("$id", sessionId);
+            command.Parameters.AddWithValue("$json", json);
+            command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+            command.ExecuteNonQuery();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask SaveAsync(string sessionId, Context context,
@@ -73,9 +100,28 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     /// <inheritdoc />
     public Context? LoadVersioned(string sessionId, out long revision)
     {
-        var (context, loadedRevision) = LoadVersionedAsync(sessionId).AsTask().GetAwaiter().GetResult();
-        revision = loadedRevision;
-        return context;
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        _gate.Wait();
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT json, revision FROM reactifact_sessions WHERE session_id = $id;";
+            command.Parameters.AddWithValue("$id", sessionId);
+            using var reader = command.ExecuteReader();
+            if (!reader.Read())
+            {
+                revision = 0;
+                return null;
+            }
+            revision = reader.GetInt64(1);
+            var json = reader.GetString(0);
+            return ContextSerializer.FromJson(json);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -113,10 +159,47 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     /// <inheritdoc />
     public bool TrySave(string sessionId, Context context, long? expectedRevision, out long revision)
     {
-        var (saved, savedRevision) = TrySaveAsync(sessionId, context, expectedRevision)
-            .AsTask().GetAwaiter().GetResult();
-        revision = savedRevision;
-        return saved;
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentNullException.ThrowIfNull(context);
+        var json = ContextSerializer.ToJson(context);
+        _gate.Wait();
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            if (expectedRevision is null)
+            {
+                command.CommandText = """
+                    INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
+                    VALUES ($id, $json, $at, 1)
+                    ON CONFLICT(session_id) DO NOTHING;
+                    """;
+            }
+            else
+            {
+                command.CommandText = """
+                    UPDATE reactifact_sessions
+                    SET json = $json, updated_at = $at, revision = revision + 1
+                    WHERE session_id = $id AND revision = $expected;
+                    """;
+                command.Parameters.AddWithValue("$expected", expectedRevision.Value);
+            }
+            command.Parameters.AddWithValue("$id", sessionId);
+            command.Parameters.AddWithValue("$json", json);
+            command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+            var affected = command.ExecuteNonQuery();
+            if (affected == 0)
+            {
+                revision = 0;
+                return false;
+            }
+            revision = (expectedRevision ?? 0) + 1;
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -166,8 +249,23 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     }
 
     /// <inheritdoc />
-    public bool Delete(string sessionId) =>
-        DeleteAsync(sessionId).AsTask().GetAwaiter().GetResult();
+    public bool Delete(string sessionId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        _gate.Wait();
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM reactifact_sessions WHERE session_id = $id;";
+            command.Parameters.AddWithValue("$id", sessionId);
+            return command.ExecuteNonQuery() > 0;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask<bool> DeleteAsync(string sessionId,
@@ -190,7 +288,28 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> List() => ListAsync().AsTask().GetAwaiter().GetResult();
+    public IReadOnlyList<string> List()
+    {
+        _gate.Wait();
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT session_id FROM reactifact_sessions;";
+            using var reader = command.ExecuteReader();
+            var ids = new List<string>();
+            while (reader.Read())
+            {
+                ids.Add(reader.GetString(0));
+            }
+            ids.Sort(StringComparer.Ordinal);
+            return ids;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask<string?> GetOwnerAsync(string sessionId,
@@ -325,11 +444,16 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         return connection;
     }
 
-    private void EnsureSchema()
+    private const string MigrationComponent = "sessions";
+
+    private static readonly SqliteMigration[] SchemaMigrations =
+    [
+        new(1, "sessions baseline with legacy revision/owner columns", ApplyBaseline),
+    ];
+
+    private static void ApplyBaseline(SqliteConnection connection, SqliteTransaction transaction)
     {
-        using var connection = Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
+        SqliteSchemaMigrations.Execute(connection, transaction, """
             CREATE TABLE IF NOT EXISTS reactifact_sessions (
                 session_id TEXT PRIMARY KEY NOT NULL,
                 json TEXT NOT NULL,
@@ -337,11 +461,11 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
                 revision INTEGER NOT NULL DEFAULT 0,
                 owner_id TEXT NULL
             );
-            """;
-        command.ExecuteNonQuery();
+            """);
         var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var columns = connection.CreateCommand())
         {
+            columns.Transaction = transaction;
             columns.CommandText = "PRAGMA table_info(reactifact_sessions);";
             using var reader = columns.ExecuteReader();
             while (reader.Read())
@@ -351,15 +475,19 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         }
         if (!existingColumns.Contains("revision"))
         {
-            using var migrate = connection.CreateCommand();
-            migrate.CommandText = "ALTER TABLE reactifact_sessions ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;";
-            migrate.ExecuteNonQuery();
+            SqliteSchemaMigrations.Execute(connection, transaction,
+                "ALTER TABLE reactifact_sessions ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;");
         }
         if (!existingColumns.Contains("owner_id"))
         {
-            using var migrate = connection.CreateCommand();
-            migrate.CommandText = "ALTER TABLE reactifact_sessions ADD COLUMN owner_id TEXT NULL;";
-            migrate.ExecuteNonQuery();
+            SqliteSchemaMigrations.Execute(connection, transaction,
+                "ALTER TABLE reactifact_sessions ADD COLUMN owner_id TEXT NULL;");
         }
+    }
+
+    private void EnsureSchema()
+    {
+        using var connection = Open();
+        SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
     }
 }

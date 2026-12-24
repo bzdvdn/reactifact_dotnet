@@ -1,0 +1,76 @@
+type Reactifact.AI.AgentChat : System.Object
+  method static System.Threading.Tasks.Task<System.String> AskAsync(Microsoft.Extensions.AI.IChatClient, System.String, System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.AITool>, System.String, System.Threading.CancellationToken)
+  method static Microsoft.Extensions.AI.IChatClient WithTools(Microsoft.Extensions.AI.IChatClient, Reactifact.AI.IToolApprovalPolicy, System.Collections.Generic.IEnumerable<Reactifact.AI.AgentTool>, System.Int32)
+  method static Microsoft.Extensions.AI.IChatClient WithTools(Microsoft.Extensions.AI.IChatClient, System.Int32)
+  method static Microsoft.Extensions.AI.IChatClient WithTracing(Microsoft.Extensions.AI.IChatClient)
+type Reactifact.AI.AgentTool : System.Object
+  prop System.String Description { get; }
+  prop System.Boolean Destructive { get; }
+  prop Microsoft.Extensions.AI.AIFunction Function { get; }
+  prop System.String Group { get; }
+  prop System.String Name { get; }
+  prop System.Boolean RequiresApproval { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Tags { get; }
+  method System.Threading.Tasks.ValueTask<System.Object> InvokeAsync(Microsoft.Extensions.AI.AIFunctionArguments, System.Threading.CancellationToken)
+type Reactifact.AI.AgentTools : System.Object
+  method static System.Collections.Generic.IReadOnlyList<Reactifact.AI.AgentTool> FromObject(System.Object, Reactifact.RuntimeResources)
+  method static Microsoft.Extensions.AI.AIFunction Function(System.Delegate, System.String, System.String)
+type Reactifact.AI.DelegateToolApprovalPolicy : System.Object | Reactifact.AI.IToolApprovalPolicy
+  ctor (System.Func<Reactifact.AI.AgentTool, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Boolean>)
+  method System.Threading.Tasks.ValueTask<System.Boolean> ApproveAsync(Reactifact.AI.AgentTool, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Threading.CancellationToken)
+type Reactifact.AI.FakeChatClient : System.Object | Microsoft.Extensions.AI.IChatClient
+  ctor (System.String[])
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.FakeChatRequest> Requests { get; }
+  method System.Void Dispose()
+  method System.Void Enqueue(Microsoft.Extensions.AI.ChatResponse)
+  method System.Void Enqueue(System.Func<Reactifact.AI.FakeChatRequest, Microsoft.Extensions.AI.ChatResponse>)
+  method System.Void Enqueue(System.String)
+  method System.Threading.Tasks.Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)
+  method System.Object GetService(System.Type, System.Object)
+  method System.Collections.Generic.IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)
+type Reactifact.AI.FakeChatRequest : System.Object | System.IEquatable<Reactifact.AI.FakeChatRequest>
+  ctor (System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions)
+  prop System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> Messages { get; set; }
+  prop Microsoft.Extensions.AI.ChatOptions Options { get; set; }
+  method Reactifact.AI.FakeChatRequest <Clone>$()
+  method System.Void Deconstruct(System.Collections.Generic.IReadOnlyList`1[[Microsoft.Extensions.AI.ChatMessage, Microsoft.Extensions.AI.Abstractions, Version=11.1.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35]]&, Microsoft.Extensions.AI.ChatOptions&)
+  method System.Boolean Equals(Reactifact.AI.FakeChatRequest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.FakeChatRequest, Reactifact.AI.FakeChatRequest)
+  method static System.Boolean op_Inequality(Reactifact.AI.FakeChatRequest, Reactifact.AI.FakeChatRequest)
+type Reactifact.AI.IToolApprovalPolicy : void
+  method abstract System.Threading.Tasks.ValueTask<System.Boolean> ApproveAsync(Reactifact.AI.AgentTool, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Threading.CancellationToken)
+type Reactifact.AI.OpenAICompatibleChatClient : System.Object | Microsoft.Extensions.AI.IChatClient
+  ctor (System.Net.Http.HttpClient, System.String, System.String, System.String)
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)
+  method System.Object GetService(System.Type, System.Object)
+  method System.Collections.Generic.IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)
+type Reactifact.AI.ReplayChatClient : System.Object | Microsoft.Extensions.AI.IChatClient
+  ctor (Microsoft.Extensions.AI.IChatClient, System.String, System.Boolean)
+  prop System.Boolean IsReplaying { get; }
+  prop System.Int32 RecordedTurns { get; }
+  method System.Void Dispose()
+  method System.Threading.Tasks.Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)
+  method System.Object GetService(System.Type, System.Object)
+  method System.Collections.Generic.IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)
+type Reactifact.AI.ToolCatalog : System.Object
+  ctor (System.Collections.Generic.IEnumerable<Reactifact.AI.AgentTool>, Reactifact.AI.IToolApprovalPolicy)
+  prop Reactifact.AI.IToolApprovalPolicy Approval { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Groups { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.AgentTool> Tools { get; }
+  method Reactifact.AI.AgentTool Find(System.String)
+  method static Reactifact.AI.ToolCatalog FromObject(System.Object, Reactifact.RuntimeResources, Reactifact.AI.IToolApprovalPolicy)
+  method System.Threading.Tasks.Task<System.Object> InvokeAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Threading.CancellationToken)
+  method System.Collections.Generic.IReadOnlyList<Reactifact.AI.AgentTool> Search(System.String, System.String, System.String, System.Boolean)
+  method System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.AI.AITool> ToAITools(System.Collections.Generic.IEnumerable<System.String>)
+type Reactifact.AI.TracingChatClient : System.Object | Microsoft.Extensions.AI.IChatClient
+  ctor (Microsoft.Extensions.AI.IChatClient)
+  method System.Void Dispose()
+  method System.Threading.Tasks.Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)
+  method System.Object GetService(System.Type, System.Object)
+  method System.Collections.Generic.IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage>, Microsoft.Extensions.AI.ChatOptions, System.Threading.CancellationToken)

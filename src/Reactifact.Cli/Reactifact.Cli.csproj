@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -7,12 +7,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>reactifact</ToolCommandName>
     <PackageId>Reactifact.Cli</PackageId>
-    <Version>0.53.0</Version>
     <Description>Command-line adapter for Reactifact: run flows from an assembly, print contracts, inspect SQLite traces and manage knowledge ingest jobs.</Description>
-    <Authors>bzdvdn</Authors>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;flow;cli;tool</PackageTags>
   </PropertyGroup>
 

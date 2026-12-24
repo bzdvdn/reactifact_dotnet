@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.53.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-472%20passing-15803d)](tests/Reactifact.Tests)
+[![Version](https://img.shields.io/badge/version-v1.0.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Tests](https://img.shields.io/badge/tests-496%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -195,17 +195,18 @@ Requires [.NET SDK 10.0](https://dotnet.microsoft.com/download) (`global.json`
 pins `10.0.116` with `rollForward: latestFeature`).
 
 ```bash
-dotnet build Reactifact.sln
-dotnet format Reactifact.sln --verify-no-changes --no-restore
+dotnet build Reactifact.slnx
+dotnet format Reactifact.slnx --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 472 tests including public API approval, trace UI, CLI,
+The test suite covers 496 tests including public API approval for all published
+runtime packages, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit/capture/replay receipts,
 calibration, join ambiguity guards, recipes, sandbox, A2A/media/video providers
 and DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
-all packages plus the `reactifact` tool. Update the approved public API intentionally with:
+all packages plus the `reactifact` tool and `.snupkg` symbol packages. Update the approved public API intentionally with:
 
 ```bash
 UPDATE_PUBLIC_API=1 dotnet test --filter PublicApiTests
@@ -226,7 +227,8 @@ docs/adr/            architecture decision records
 
 ## Python parity and status
 
-Reactifact for .NET tracks the Python v0.46 feature set with v0.47 AI
+Reactifact for .NET **1.0.0** is the first stable package release. It tracks the
+Python v0.46 feature set with v0.47 AI
 production hardening, v0.48 recipe/example parity, v0.49 remaining examples,
 v0.50 A2A/media providers, v0.51 video/small examples, v0.52 capture/audit/
 calibration hardening and v0.53 join ambiguity/replay guards: typed runtime,

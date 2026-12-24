@@ -160,7 +160,7 @@ internal sealed class Runtime(
                 stats.Trace = trace;
                 if (config.TraceStore is { } store)
                 {
-                    TrySaveTrace(store, trace);
+                    await TrySaveTraceAsync(store, trace, runLogger, CancellationToken.None).ConfigureAwait(false);
                 }
             }
             var hash = stats.Trace?.Hash ?? ContextHashing.ContextHash(context);
@@ -287,15 +287,28 @@ internal sealed class Runtime(
     private static string? ReadString(IReadOnlyDictionary<string, object?> request, string key) =>
         request.TryGetValue(key, out var value) && value is not null ? value.ToString() : null;
 
-    private static void TrySaveTrace(ITraceStore store, RunTrace trace)
+    private static async ValueTask TrySaveTraceAsync(
+        ITraceStore store,
+        RunTrace trace,
+        ILogger logger,
+        CancellationToken cancellationToken)
     {
         try
         {
-            store.Save(trace);
+            if (store is IAsyncTraceStore asyncStore)
+            {
+                await asyncStore.SaveAsync(trace, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                store.Save(trace);
+            }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Observability is best-effort and must never break the run.
+            // Observability is best-effort and must never break the run,
+            // but persistence failures must stay visible to operators.
+            logger.LogWarning(ex, "trace store save failed trace_id={TraceId}", trace.Id);
         }
     }
 
@@ -607,7 +620,7 @@ internal sealed class Runtime(
             }
         }
 
-        var executions = await ExecuteGenerationAsync(state, work).ConfigureAwait(false);
+        var executions = await ExecuteGenerationInScopeAsync(state, work).ConfigureAwait(false);
         // Build every patch against the snapshot first: validation failures abort
         // the generation before any state transition is committed.
         var patches = new Patch?[executions.Count];
@@ -979,6 +992,14 @@ internal sealed class Runtime(
             return true;
         }
         return true;
+    }
+
+    private async Task<List<NodeExecution>> ExecuteGenerationInScopeAsync(TurnState state, List<WorkItem> work)
+    {
+        using (state.Context.BeginGenerationScope())
+        {
+            return await ExecuteGenerationAsync(state, work).ConfigureAwait(false);
+        }
     }
 
     private async Task<List<NodeExecution>> ExecuteGenerationAsync(TurnState state, List<WorkItem> work)

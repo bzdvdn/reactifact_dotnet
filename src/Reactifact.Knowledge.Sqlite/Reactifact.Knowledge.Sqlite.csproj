@@ -3,12 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.Knowledge.Sqlite</PackageId>
-    <Version>0.53.0</Version>
     <Description>SQLite index, document store, archive and job ledger for Reactifact.Knowledge.</Description>
-    <Authors>bzdvdn</Authors>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;knowledge;sqlite;vector-store</PackageTags>
   </PropertyGroup>
   <ItemGroup>
@@ -18,6 +13,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Reactifact.Knowledge\Reactifact.Knowledge.csproj" />
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\SqliteSchema.cs" Link="Persistence\SqliteSchema.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />

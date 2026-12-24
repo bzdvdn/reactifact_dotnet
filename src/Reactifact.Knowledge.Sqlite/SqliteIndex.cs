@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Reactifact.Internal;
 
 namespace Reactifact.Knowledge;
 
 /// <summary>SQLite-backed vector + keyword index with brute-force cosine and BM25 search.</summary>
 public sealed class SqliteIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICountableIndex
 {
+    private const string MigrationComponentPrefix = "knowledge.index.";
     private readonly object _gate = new();
     private readonly string _path;
     private readonly int? _dimensions;
@@ -27,21 +29,24 @@ public sealed class SqliteIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         lock (_gate)
         {
             using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {_table} (
-                    point_id TEXT PRIMARY KEY,
-                    source_id TEXT NOT NULL,
-                    artifact_hash TEXT NOT NULL,
-                    source_uri TEXT NOT NULL,
-                    text TEXT NOT NULL,
-                    metadata TEXT NOT NULL,
-                    vector TEXT NOT NULL,
-                    dimensions INTEGER NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_{_table}_source ON {_table}(source_id);
-                """;
-            command.ExecuteNonQuery();
+            SqliteMigration[] migrations =
+            [
+                new(1, $"index table {_table} baseline",
+                    (connection, transaction) => SqliteSchemaMigrations.Execute(connection, transaction, $"""
+                        CREATE TABLE IF NOT EXISTS {_table} (
+                            point_id TEXT PRIMARY KEY,
+                            source_id TEXT NOT NULL,
+                            artifact_hash TEXT NOT NULL,
+                            source_uri TEXT NOT NULL,
+                            text TEXT NOT NULL,
+                            metadata TEXT NOT NULL,
+                            vector TEXT NOT NULL,
+                            dimensions INTEGER NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS idx_{_table}_source ON {_table}(source_id);
+                        """)),
+            ];
+            SqliteSchemaMigrations.Apply(connection, MigrationComponentPrefix + _table, migrations);
         }
     }
 

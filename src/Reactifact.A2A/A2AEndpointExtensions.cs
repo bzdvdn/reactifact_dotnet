@@ -1,13 +1,14 @@
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 namespace Reactifact.A2A;
 /// <summary>Maps an ASP.NET Core A2A router serving Agent Card + JSON-RPC endpoints.</summary>
 public static class A2AEndpointExtensions
 {
-    private const int MaxTasks = 512;
     /// <summary>Maps agent card, JSON-RPC <c>message/send</c>, <c>message/stream</c>, <c>tasks/get</c> and <c>tasks/cancel</c>.</summary>
     public static RouteGroupBuilder MapA2A(this IEndpointRouteBuilder endpoints, Application application, Action<A2AOptions>? configure = null)
     {
@@ -15,15 +16,41 @@ public static class A2AEndpointExtensions
         ArgumentNullException.ThrowIfNull(application);
         var options = new A2AOptions();
         configure?.Invoke(options);
+        if (options.MaxTasks < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(configure), "MaxTasks must be positive");
+        }
+        if (options.MaxRequestBodyBytes < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(configure), "MaxRequestBodyBytes cannot be negative");
+        }
         var prefix = options.Prefix.Trim();
         if (prefix.Length > 0 && !prefix.StartsWith('/')) prefix = "/" + prefix;
         prefix = prefix.TrimEnd('/');
         var group = endpoints.MapGroup(prefix);
+        if (ShouldRequireAuthorization(endpoints, options.RequireAuthorization))
+        {
+            group.RequireAuthorization();
+        }
         var store = new TaskStore(application, options);
         group.MapGet("/.well-known/agent-card.json", (HttpContext context) => Results.Json(store.Card(context), JsonDefaults.Options));
         group.MapGet("/.well-known/agent.json", (HttpContext context) => Results.Json(store.Card(context), JsonDefaults.Options));
         group.MapPost("/", async (HttpContext context) =>
         {
+            if (options.MaxRequestBodyBytes > 0)
+            {
+                if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } feature)
+                {
+                    feature.MaxRequestBodySize = options.MaxRequestBodyBytes;
+                }
+                if (context.Request.ContentLength is { } length && length > options.MaxRequestBodyBytes)
+                {
+                    return Results.Json(
+                        JSONRPCResponse.Fail(null, A2AErrorCode.InvalidRequest, "request body too large"),
+                        JsonDefaults.Options,
+                        statusCode: StatusCodes.Status413PayloadTooLarge);
+                }
+            }
             JsonDocument document;
             try
             {
@@ -88,6 +115,21 @@ public static class A2AEndpointExtensions
             }
         });
         return group;
+    }
+
+    private static bool ShouldRequireAuthorization(IEndpointRouteBuilder endpoints, bool? explicitRequirement)
+    {
+        if (explicitRequirement is { } requested)
+        {
+            if (requested && endpoints.ServiceProvider.GetService(typeof(IAuthorizationService)) is null)
+            {
+                throw new InvalidOperationException(
+                    "RequireAuthorization was requested but ASP.NET Core authorization services are not registered; " +
+                    "call builder.Services.AddAuthorization() and configure authentication first.");
+            }
+            return requested;
+        }
+        return endpoints.ServiceProvider.GetService(typeof(IAuthorizationService)) is not null;
     }
 
     private static A2AMessageSendParams ParseSend(JsonElement parameters)
@@ -164,7 +206,7 @@ public static class A2AEndpointExtensions
                     Context = options.ContextFactory?.Invoke() ?? new Context(application.Resources),
                 };
                 _tasks[record.Id] = record;
-                if (_tasks.Count > MaxTasks)
+                if (_tasks.Count > options.MaxTasks)
                 {
                     var evict = _tasks.Values.FirstOrDefault(t => t.State is "completed" or "canceled" or "failed" or "rejected")
                                 ?? _tasks.Values.First();

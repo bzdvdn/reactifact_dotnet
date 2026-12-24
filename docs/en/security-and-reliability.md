@@ -49,10 +49,11 @@ Configure via `RuntimeResources.Redactor`. ASP.NET adapters apply
 ## HTTP defaults
 
 When ASP.NET Core authorization services are registered, `MapReactifact`,
-`MapReactifactChat`, trace/contract pages, `MapOnlineEval` and `MapKnowledge`
-require authorization automatically. Set `RequireAuthorization = false` to
-explicitly allow anonymous access. Error responses hide exception details by
-default (`ExposeErrorDetails = false`).
+`MapReactifactChat`, trace/contract pages, `MapOnlineEval`, `MapKnowledge` and
+`MapA2A` require authorization automatically. Set `RequireAuthorization = false`
+to explicitly allow anonymous access. A2A also enforces `MaxRequestBodyBytes`
+(default 1 MiB, HTTP 413) and `MaxTasks` retention. Error responses hide
+exception details by default (`ExposeErrorDetails = false`).
 
 ## Session concurrency
 

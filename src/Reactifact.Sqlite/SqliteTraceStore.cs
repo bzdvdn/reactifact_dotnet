@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Reactifact.Internal;
 
 namespace Reactifact.Sqlite;
 
@@ -8,7 +9,7 @@ namespace Reactifact.Sqlite;
 /// SQLite-backed run trace store preserving save order and durable reviewer
 /// tags/annotations (<c>reactifact_tags</c>, <c>reactifact_run_tags</c>).
 /// </summary>
-public sealed class SqliteTraceStore : ITraceQueryStore, ITraceReviewStore
+public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITraceReviewStore
 {
     private readonly object _gate = new();
     private readonly string _connectionString;
@@ -79,6 +80,15 @@ public sealed class SqliteTraceStore : ITraceQueryStore, ITraceReviewStore
             }
             transaction.Commit();
         }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Microsoft.Data.Sqlite has no asynchronous I/O; the work completes synchronously.</remarks>
+    public ValueTask SaveAsync(RunTrace trace, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Save(trace);
+        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />
@@ -507,19 +517,12 @@ public sealed class SqliteTraceStore : ITraceQueryStore, ITraceReviewStore
         return connection;
     }
 
-    private void EnsureSchema()
-    {
-        lock (_gate)
-        {
-            using var connection = Open();
-            using (var wal = connection.CreateCommand())
-            {
-                // WAL lets dashboard readers proceed without blocking the single trace writer.
-                wal.CommandText = "PRAGMA journal_mode=WAL;";
-                wal.ExecuteNonQuery();
-            }
-            using var command = connection.CreateCommand();
-            command.CommandText = """
+    private const string MigrationComponent = "traces";
+
+    private static readonly SqliteMigration[] SchemaMigrations =
+    [
+        new(1, "traces, tags and annotations baseline",
+            (connection, transaction) => SqliteSchemaMigrations.Execute(connection, transaction, """
                 CREATE TABLE IF NOT EXISTS reactifact_traces (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
                     trace_id TEXT NOT NULL UNIQUE,
@@ -539,8 +542,21 @@ public sealed class SqliteTraceStore : ITraceQueryStore, ITraceReviewStore
                     PRIMARY KEY (trace_id, tag)
                 );
                 CREATE INDEX IF NOT EXISTS reactifact_run_tags_tag ON reactifact_run_tags(tag);
-                """;
-            command.ExecuteNonQuery();
+                """)),
+    ];
+
+    private void EnsureSchema()
+    {
+        lock (_gate)
+        {
+            using var connection = Open();
+            using (var wal = connection.CreateCommand())
+            {
+                // WAL lets dashboard readers proceed without blocking the single trace writer.
+                wal.CommandText = "PRAGMA journal_mode=WAL;";
+                wal.ExecuteNonQuery();
+            }
+            SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
         }
     }
 

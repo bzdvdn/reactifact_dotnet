@@ -8,12 +8,7 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <PackageId>Reactifact.Generators</PackageId>
-    <Version>0.53.0</Version>
     <Description>Compile-time [Node] binder source generator for Reactifact.</Description>
-    <Authors>bzdvdn</Authors>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;flow;source-generators;roslyn</PackageTags>
     <NoWarn>$(NoWarn);RS2008;NU5128</NoWarn>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>

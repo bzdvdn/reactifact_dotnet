@@ -2,7 +2,6 @@
   <PropertyGroup>
     <AssemblyName>Reactifact.ApprovalGate</AssemblyName>
     <RootNamespace>Reactifact.ApprovalGateExample</RootNamespace>
-    <Version>0.53.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />

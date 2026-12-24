@@ -9,9 +9,10 @@ attention for AOT publishing:
   types, unsupported return shapes, etc.). Supported signatures are bound by
   `Reactifact.Generators` without per-call reflection. The generator reports
   `REACTIFACT001` (Info) for every method that falls back.
-- `JsonDefaults` currently uses `DefaultJsonTypeInfoResolver` for artifact
-  payloads. AOT apps should register source-generated `JsonSerializerContext`
-  metadata (planned API) or keep artifact payloads simple.
+- `JsonDefaults` uses `DefaultJsonTypeInfoResolver` by default. AOT apps can
+  prepend source-generated `JsonSerializerContext` metadata with
+  `JsonDefaults.AddTypeInfoResolver(MyContext.Default)` during startup, and
+  register every payload type explicitly with `[JsonSerializable]`.
 - `ArtifactTypes` is a process-wide registry populated by `IdOf<T>()` and
   `ArtifactTypes.Register<T>()`. Register every persisted payload type before
   restoring snapshots in a trimmed/AOT process.

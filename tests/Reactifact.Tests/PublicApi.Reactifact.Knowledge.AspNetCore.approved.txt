@@ -1,0 +1,2 @@
+type Reactifact.Knowledge.AspNetCore.KnowledgeEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.IEndpointRouteBuilder MapKnowledge(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Knowledge.IDocStore, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IJobLedger, System.String, System.Boolean, System.String)

@@ -1,0 +1,37 @@
+type Reactifact.Logging.LogFileOptions : System.Object
+  ctor ()
+  prop System.String Path { get; set; }
+  prop System.Int32 RetainDays { get; set; }
+  prop System.String Rolling { get; set; }
+  method System.Void Validate()
+type Reactifact.Logging.LoggingHandle : System.Object
+  prop Microsoft.Extensions.Logging.ILoggerFactory Factory { get; }
+  method System.Void Dispose()
+type Reactifact.Logging.ReactifactConsoleFormatter : Microsoft.Extensions.Logging.Console.ConsoleFormatter
+  field static System.String FormatterName
+  ctor (Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.Extensions.Logging.Console.ConsoleFormatterOptions>)
+  method virtual System.Void Write<TState>(LogEntry`1&, Microsoft.Extensions.Logging.IExternalScopeProvider, System.IO.TextWriter)
+type Reactifact.Logging.ReactifactFileLoggerProvider : System.Object | Microsoft.Extensions.Logging.ILoggerProvider
+  ctor (Reactifact.Logging.LogFileOptions, System.String)
+  method Microsoft.Extensions.Logging.ILogger CreateLogger(System.String)
+  method System.Void Dispose()
+type Reactifact.Logging.ReactifactJsonFormatter : Microsoft.Extensions.Logging.Console.ConsoleFormatter
+  field static System.String FormatterName
+  ctor (Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.Extensions.Logging.Console.ConsoleFormatterOptions>)
+  method virtual System.Void Write<TState>(LogEntry`1&, Microsoft.Extensions.Logging.IExternalScopeProvider, System.IO.TextWriter)
+type Reactifact.Logging.ReactifactLogging : System.Object
+  method static Microsoft.Extensions.Logging.ILoggingBuilder AddReactifactLogging(Microsoft.Extensions.Logging.ILoggingBuilder, Microsoft.Extensions.Configuration.IConfiguration, System.Action<Reactifact.Logging.ReactifactLoggingOptions>, System.String)
+  method static Microsoft.Extensions.Logging.ILoggingBuilder AddReactifactLogging(Microsoft.Extensions.Logging.ILoggingBuilder, Reactifact.Logging.ReactifactLoggingOptions)
+  method static Reactifact.Logging.LoggingHandle Configure(System.Action<Reactifact.Logging.ReactifactLoggingOptions>, Microsoft.Extensions.Configuration.IConfiguration, System.String)
+  method static Reactifact.Logging.LoggingHandle ConfigureFromEnvironment()
+type Reactifact.Logging.ReactifactLoggingOptions : System.Object
+  ctor ()
+  prop System.Collections.Generic.Dictionary<System.String, Microsoft.Extensions.Logging.LogLevel> Categories { get; set; }
+  prop System.Boolean Console { get; set; }
+  prop Reactifact.Logging.LogFileOptions File { get; set; }
+  prop System.String Format { get; set; }
+  prop Microsoft.Extensions.Logging.LogLevel Level { get; set; }
+  method Reactifact.Logging.ReactifactLoggingOptions ApplyEnvironment()
+  method static Reactifact.Logging.ReactifactLoggingOptions FromConfiguration(Microsoft.Extensions.Configuration.IConfiguration, System.String, System.Boolean)
+  method static Microsoft.Extensions.Logging.LogLevel ParseLevel(System.String, Microsoft.Extensions.Logging.LogLevel)
+  method System.Void Validate()

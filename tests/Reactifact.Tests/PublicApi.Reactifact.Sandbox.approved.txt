@@ -1,0 +1,134 @@
+type Reactifact.Sandbox.DockerSandbox : System.Object | Reactifact.Sandbox.ISandbox, System.IAsyncDisposable
+  prop System.String Backend { get; }
+  prop System.Boolean Closed { get; }
+  prop System.String ContainerId { get; }
+  prop System.String Id { get; }
+  prop System.String Image { get; }
+  prop Reactifact.Sandbox.SandboxPolicy Policy { get; }
+  method System.Threading.Tasks.ValueTask CloseAsync()
+  method System.Threading.Tasks.ValueTask DisposeAsync()
+  method System.Threading.Tasks.ValueTask<System.Byte[]> ReadFileAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Sandbox.SandboxResult> RunAsync(System.Object, System.String, System.Nullable<System.Double>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Object, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask WriteFileAsync(System.String, System.Object, System.Threading.CancellationToken)
+type Reactifact.Sandbox.DockerSandboxBackend : System.Object | Reactifact.Sandbox.ISandboxBackend
+  ctor (System.String, System.String, Reactifact.Sandbox.DockerSandboxPolicy, System.Double)
+  prop Reactifact.Sandbox.DockerSandboxPolicy DefaultPolicy { get; }
+  prop System.String Executable { get; }
+  prop System.String Name { get; }
+  prop System.Double OperationTimeout { get; }
+  prop System.Type PolicyType { get; }
+  method System.Collections.Generic.IReadOnlyList<System.String> ContainerArgs(System.String, Reactifact.Sandbox.DockerSandboxPolicy)
+  method System.Threading.Tasks.ValueTask<Reactifact.Sandbox.ISandbox> OpenAsync(Reactifact.Sandbox.SandboxPolicy, System.Threading.CancellationToken)
+type Reactifact.Sandbox.DockerSandboxPolicy : Reactifact.Sandbox.SandboxPolicy
+  ctor ()
+  prop System.Nullable<System.Double> Cpus { get; set; }
+  prop System.String Image { get; set; }
+  prop System.String Memory { get; set; }
+  prop System.Nullable<System.Int32> NofileLimit { get; set; }
+  prop System.Nullable<System.Int32> PidsLimit { get; set; }
+  prop System.Boolean ReadOnlyRoot { get; set; }
+  prop System.String TmpSize { get; set; }
+  prop System.String User { get; set; }
+  prop System.String WorkspaceSize { get; set; }
+type Reactifact.Sandbox.E2BSandboxPolicy : Reactifact.Sandbox.SandboxPolicy
+  ctor ()
+  prop System.String Template { get; set; }
+type Reactifact.Sandbox.FakeSandbox : System.Object | Reactifact.Sandbox.ISandbox, System.IAsyncDisposable
+  prop System.String Backend { get; }
+  prop System.Boolean Closed { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.String>> Commands { get; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> Files { get; }
+  prop System.String Id { get; }
+  prop System.String Image { get; }
+  prop Reactifact.Sandbox.SandboxPolicy Policy { get; }
+  method System.Threading.Tasks.ValueTask CloseAsync()
+  method System.Threading.Tasks.ValueTask DisposeAsync()
+  method System.Threading.Tasks.ValueTask<System.Byte[]> ReadFileAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Sandbox.SandboxResult> RunAsync(System.Object, System.String, System.Nullable<System.Double>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Object, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask WriteFileAsync(System.String, System.Object, System.Threading.CancellationToken)
+type Reactifact.Sandbox.FakeSandboxBackend : System.Object | Reactifact.Sandbox.ISandboxBackend
+  ctor (System.Boolean, System.Func<Reactifact.Sandbox.FakeSandbox, System.Collections.Generic.IReadOnlyList<System.String>, System.Threading.Tasks.ValueTask<System.Object>>, System.Collections.Generic.IEnumerable<System.Object>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, Reactifact.Sandbox.SandboxPolicy)
+  prop System.Boolean Available { get; set; }
+  prop Reactifact.Sandbox.SandboxPolicy DefaultPolicy { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Files { get; set; }
+  prop System.String Name { get; }
+  prop System.Type PolicyType { get; }
+  prop System.Func<Reactifact.Sandbox.FakeSandbox, System.Collections.Generic.IReadOnlyList<System.String>, System.Threading.Tasks.ValueTask<System.Object>> Responder { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.Object> Responses { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Sandbox.FakeSandbox> Sessions { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Sandbox.ISandbox> OpenAsync(Reactifact.Sandbox.SandboxPolicy, System.Threading.CancellationToken)
+type Reactifact.Sandbox.ISandbox : void | System.IAsyncDisposable
+  prop System.String Backend { get; }
+  prop System.String Id { get; }
+  prop System.String Image { get; }
+  prop Reactifact.Sandbox.SandboxPolicy Policy { get; }
+  method abstract System.Threading.Tasks.ValueTask CloseAsync()
+  method abstract System.Threading.Tasks.ValueTask<System.Byte[]> ReadFileAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Sandbox.SandboxResult> RunAsync(System.Object, System.String, System.Nullable<System.Double>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Object, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask WriteFileAsync(System.String, System.Object, System.Threading.CancellationToken)
+type Reactifact.Sandbox.ISandboxBackend : void
+  prop System.String Name { get; }
+  prop System.Type PolicyType { get; }
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Sandbox.ISandbox> OpenAsync(Reactifact.Sandbox.SandboxPolicy, System.Threading.CancellationToken)
+type Reactifact.Sandbox.SandboxClosed : Reactifact.Sandbox.SandboxError | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+type Reactifact.Sandbox.SandboxCommands : System.Object
+  method static System.Collections.Generic.IReadOnlyList<System.String> Normalize(System.Collections.Generic.IReadOnlyList<System.String>)
+  method static System.Collections.Generic.IReadOnlyList<System.String> Normalize(System.String)
+type Reactifact.Sandbox.SandboxError : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  ctor (System.String, System.Exception)
+type Reactifact.Sandbox.SandboxPolicy : System.Object
+  ctor ()
+  prop System.Int32 MaxOutputBytes { get; set; }
+  prop System.Int32 MaxOutputChars { get; set; }
+  prop System.Boolean Network { get; set; }
+  prop System.Double Timeout { get; set; }
+  prop System.String Workdir { get; set; }
+type Reactifact.Sandbox.SandboxResources : System.Object
+  method static Reactifact.RuntimeResources Create(Reactifact.Sandbox.ISandboxBackend)
+type Reactifact.Sandbox.SandboxResult : System.Object | System.IEquatable<Reactifact.Sandbox.SandboxResult>
+  ctor ()
+  prop System.String Backend { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Command { get; set; }
+  prop System.Double DurationMs { get; set; }
+  prop System.Int32 ExitCode { get; set; }
+  prop System.String Image { get; set; }
+  prop System.Boolean Ok { get; }
+  prop System.Boolean OutputLimitExceeded { get; set; }
+  prop System.String SandboxId { get; set; }
+  prop System.String Stderr { get; set; }
+  prop System.String Stdout { get; set; }
+  prop System.Boolean TimedOut { get; set; }
+  prop System.Boolean Truncated { get; set; }
+  method Reactifact.Sandbox.SandboxResult <Clone>$()
+  method System.Boolean Equals(Reactifact.Sandbox.SandboxResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Sandbox.SandboxResult, Reactifact.Sandbox.SandboxResult)
+  method static System.Boolean op_Inequality(Reactifact.Sandbox.SandboxResult, Reactifact.Sandbox.SandboxResult)
+type Reactifact.Sandbox.SandboxTool : System.Object
+  ctor (Reactifact.Sandbox.ISandboxBackend, Reactifact.Sandbox.ISandbox, Reactifact.Sandbox.SandboxPolicy, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Boolean, System.Nullable<System.Double>)
+  prop System.String Description { get; }
+  prop System.Boolean Destructive { get; }
+  prop System.String Name { get; }
+  prop System.String ParametersSchema { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Sandbox.SandboxToolResult> ExecuteAsync(System.String, System.String, System.Nullable<System.Double>, System.Threading.CancellationToken)
+  method Reactifact.AI.LLMTool ToLLMTool()
+type Reactifact.Sandbox.SandboxToolResult : System.Object | System.IEquatable<Reactifact.Sandbox.SandboxToolResult>
+  ctor (System.String, Reactifact.Sandbox.SandboxResult)
+  prop System.Boolean Ok { get; }
+  prop Reactifact.Sandbox.SandboxResult Result { get; set; }
+  prop System.String Text { get; set; }
+  method Reactifact.Sandbox.SandboxToolResult <Clone>$()
+  method System.Void Deconstruct(System.String&, Reactifact.Sandbox.SandboxResult&)
+  method System.Boolean Equals(Reactifact.Sandbox.SandboxToolResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Sandbox.SandboxToolResult, Reactifact.Sandbox.SandboxToolResult)
+  method static System.Boolean op_Inequality(Reactifact.Sandbox.SandboxToolResult, Reactifact.Sandbox.SandboxToolResult)
+type Reactifact.Sandbox.SandboxUnavailable : Reactifact.Sandbox.SandboxError | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  ctor (System.String, System.Exception)

@@ -1,0 +1,45 @@
+type Reactifact.Mcp.IMcpTransport : void | System.IAsyncDisposable
+  method abstract System.Threading.Tasks.ValueTask SendNotificationAsync(System.String, System.Nullable<System.Text.Json.JsonElement>, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> SendRequestAsync(System.String, System.Nullable<System.Text.Json.JsonElement>, System.Threading.CancellationToken)
+type Reactifact.Mcp.McpClient : System.Object | System.IAsyncDisposable
+  ctor (Reactifact.Mcp.IMcpTransport, System.String)
+  prop System.String Prefix { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>> AttachAsync(Reactifact.Mcp.IMcpTransport, System.Boolean, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Mcp.McpToolResult> CallToolAsync(System.String, System.String, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<Reactifact.Mcp.McpClient> ConnectHttpAsync(System.Uri, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Net.Http.HttpClient, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<Reactifact.Mcp.McpClient> ConnectStdioAsync(System.String, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask DisposeAsync()
+  method System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> GetPromptAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> ListPromptsAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> ListResourceTemplatesAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> ListResourcesAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> ReadResourceAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>> RefreshAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>> RefreshToolsAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>> ToolsAsync(System.Boolean, System.Threading.CancellationToken)
+type Reactifact.Mcp.McpException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.Nullable<System.Int32>, System.String)
+  prop System.Nullable<System.Int32> Code { get; }
+  prop System.String ErrorData { get; }
+type Reactifact.Mcp.McpServer : System.Object
+  ctor (System.Collections.Generic.IEnumerable<Reactifact.AI.LLMTool>, Reactifact.Context, System.String, System.String, Reactifact.RuntimeResources)
+  prop Reactifact.Context Context { get; }
+  prop System.String Instructions { get; }
+  prop System.String Name { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> Tools { get; }
+  method System.Threading.Tasks.ValueTask<System.String> HandleJsonAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Nullable<System.Text.Json.JsonElement>> HandleRequestAsync(System.Text.Json.JsonElement, System.Threading.CancellationToken)
+  method System.Threading.Tasks.Task ServeStdioAsync(System.IO.TextReader, System.IO.TextWriter, System.Threading.CancellationToken)
+type Reactifact.Mcp.McpToolResult : System.Object | System.IEquatable<Reactifact.Mcp.McpToolResult>
+  ctor (System.String, System.Boolean, System.Nullable<System.Text.Json.JsonElement>)
+  prop System.Nullable<System.Text.Json.JsonElement> Data { get; set; }
+  prop System.Boolean IsError { get; set; }
+  prop System.String Text { get; set; }
+  method Reactifact.Mcp.McpToolResult <Clone>$()
+  method System.Void Deconstruct(System.String&, System.Boolean&, System.Nullable`1[[System.Text.Json.JsonElement, System.Text.Json, Version=10.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51]]&)
+  method System.Boolean Equals(Reactifact.Mcp.McpToolResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Mcp.McpToolResult, Reactifact.Mcp.McpToolResult)
+  method static System.Boolean op_Inequality(Reactifact.Mcp.McpToolResult, Reactifact.Mcp.McpToolResult)

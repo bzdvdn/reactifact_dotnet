@@ -27,8 +27,10 @@ id. `Replay` сверяет записанные трассы/коммиты с 
 | `SqliteSessionStore` | Sqlite | Один SQLite-файл. |
 | `PostgresSessionStore` | Postgres | JSONB-снимок + append-only `reactifact_session_log` с автоматической компакцией (`compactEvery`, по умолчанию 100), fork/delete/list. Schema по умолчанию `reactifact`; передайте `schema: "public"` или `schema: null` для таблиц без квалификации. |
 
-`ISessionStore.Save/Load/Delete/List` синхронные; форк и replay-хелперы
-построены поверх. Снимки `Context` восстанавливают версии и состояние.
+`ISessionStore.Save/Load/Delete/List` — синхронные legacy-контракты; встроенные
+хранилища также реализуют `IAsyncSessionStore`/`IAsyncConcurrentSessionStore`, и
+асинхронные хосты должны предпочитать их. Форк и replay-хелперы построены поверх.
+Снимки `Context` восстанавливают версии и состояние.
 
 ## Хранилища трасс и теги
 
@@ -43,6 +45,9 @@ id. `Replay` сверяет записанные трассы/коммиты с 
   сохранения, опциональной retention `maxTraces`, durable-словарём тегов и
   назначениями (`reactifact_tags`, `reactifact_run_tags`), заметками, цветами,
   rename/delete, запросами аннотаций.
+- `IAsyncTraceStore` — асинхронный контракт сохранения трасс, используемый
+  runtime; `InMemoryTraceStore`, `SqliteTraceStore` и `PostgresTraceStore` его
+  реализуют (SQLite завершается синхронно, так как в SQLite нет async I/O).
 - `ITraceReviewStore` позволяет UI/API тегировать запуски и строить
   ревью-корзины (online evaluation ставит `eval` / `eval:failed`).
 
@@ -65,8 +70,25 @@ daemon/turn.
 
 Таблицы: `reactifact_sessions`, `reactifact_session_log`,
 `reactifact_traces`, `reactifact_tags`, `reactifact_run_tags`,
-`reactifact_checkpoints`, плюс knowledge `archived_documents`,
-`knowledge_jobs` и настраиваемая таблица чанков pgvector.
+`reactifact_checkpoints`, `reactifact_schema_migrations`, плюс knowledge
+`archived_documents`, `knowledge_jobs` и настраиваемая таблица чанков pgvector.
+
+## Миграции схемы
+
+Каждое SQLite/PostgreSQL-хранилище владеет компонентом в общей таблице-журнале
+`reactifact_schema_migrations` (`component`, `version`, `description`,
+`applied_at`). При первом обращении применяются только миграции выше
+записанной версии в одной транзакции с записью каждой версии, поэтому
+повторное открытие базы идемпотентно. Базы до появления журнала обновляются
+идемпотентной базовой миграцией (SQLite-хранилище сессий также добавляет
+недостающие колонки `revision`/`owner_id`). SQLite-миграции выполняются в одной
+транзакции с busy timeout; в PostgreSQL загрузка схемы и миграции берут
+транзакционную advisory-блокировку на schema.
+
+Компоненты: `sessions`, `traces`, `checkpoints`, `knowledge.docstore`,
+`knowledge.archive`, `knowledge.jobs`, `knowledge.document_archive`,
+`knowledge.index.<table>` (SQLite) и `knowledge.pgvector.<table>`
+(PostgreSQL).
 
 Интеграционные тесты работают при `REACTIFACT_TEST_POSTGRES`, иначе
 возвращаются сразу:

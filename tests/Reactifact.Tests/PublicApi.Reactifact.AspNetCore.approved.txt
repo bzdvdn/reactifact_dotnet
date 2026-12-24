@@ -1,0 +1,115 @@
+type Reactifact.AspNetCore.ArtifactResponse : System.Object | System.IEquatable<Reactifact.AspNetCore.ArtifactResponse>
+  ctor ()
+  prop System.Text.Json.JsonElement Data { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String Sha256 { get; set; }
+  prop System.String Type { get; set; }
+  prop System.Int32 Version { get; set; }
+  method Reactifact.AspNetCore.ArtifactResponse <Clone>$()
+  method System.Boolean Equals(Reactifact.AspNetCore.ArtifactResponse)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AspNetCore.ArtifactResponse, Reactifact.AspNetCore.ArtifactResponse)
+  method static System.Boolean op_Inequality(Reactifact.AspNetCore.ArtifactResponse, Reactifact.AspNetCore.ArtifactResponse)
+type Reactifact.AspNetCore.ChatHistory : System.Object | System.IEquatable<Reactifact.AspNetCore.ChatHistory>
+  ctor (System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AspNetCore.ArtifactResponse>)
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AspNetCore.ArtifactResponse> Artifacts { get; set; }
+  prop System.String SessionId { get; set; }
+  method Reactifact.AspNetCore.ChatHistory <Clone>$()
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AspNetCore.ArtifactResponse, Reactifact.AspNetCore, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Boolean Equals(Reactifact.AspNetCore.ChatHistory)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AspNetCore.ChatHistory, Reactifact.AspNetCore.ChatHistory)
+  method static System.Boolean op_Inequality(Reactifact.AspNetCore.ChatHistory, Reactifact.AspNetCore.ChatHistory)
+type Reactifact.AspNetCore.ChatReply : System.Object | System.IEquatable<Reactifact.AspNetCore.ChatReply>
+  ctor (System.String, System.String, System.Boolean, System.String, System.String, Reactifact.RunOutcome, System.Object)
+  prop System.Object Data { get; set; }
+  prop System.String Hash { get; set; }
+  prop Reactifact.RunOutcome Outcome { get; set; }
+  prop System.String PendingQuestion { get; set; }
+  prop System.String Reply { get; set; }
+  prop System.String SessionId { get; set; }
+  prop System.Boolean Waiting { get; set; }
+  method Reactifact.AspNetCore.ChatReply <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&, System.Boolean&, System.String&, System.String&, Reactifact.RunOutcome&, System.Object&)
+  method System.Boolean Equals(Reactifact.AspNetCore.ChatReply)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AspNetCore.ChatReply, Reactifact.AspNetCore.ChatReply)
+  method static System.Boolean op_Inequality(Reactifact.AspNetCore.ChatReply, Reactifact.AspNetCore.ChatReply)
+type Reactifact.AspNetCore.ChatRequest : System.Object | System.IEquatable<Reactifact.AspNetCore.ChatRequest>
+  ctor (System.String, System.String)
+  prop System.String Message { get; set; }
+  prop System.String SessionId { get; set; }
+  method Reactifact.AspNetCore.ChatRequest <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.AspNetCore.ChatRequest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AspNetCore.ChatRequest, Reactifact.AspNetCore.ChatRequest)
+  method static System.Boolean op_Inequality(Reactifact.AspNetCore.ChatRequest, Reactifact.AspNetCore.ChatRequest)
+type Reactifact.AspNetCore.OnlineEvalEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapOnlineEval(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.OnlineEvaluator, System.String)
+type Reactifact.AspNetCore.ReactifactApiOptions : System.Object
+  ctor ()
+  prop System.Boolean AllowUnownedTraces { get; set; }
+  prop System.Boolean CollectTraces { get; set; }
+  prop System.Boolean ExposeErrorDetails { get; set; }
+  prop System.Boolean IncludeTrace { get; set; }
+  prop System.Int32 MaxInMemoryTraces { get; set; }
+  prop System.Int64 MaxRequestBodyBytes { get; set; }
+  prop System.Func<Microsoft.AspNetCore.Http.HttpContext, System.String> OwnerResolver { get; set; }
+  prop System.String PathPrefix { get; set; }
+  prop System.Boolean RedactTraces { get; set; }
+  prop System.Nullable<System.Boolean> RequireAuthorization { get; set; }
+  prop System.Type SeedType { get; set; }
+  prop System.String TemplateDirectory { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn> TraceColumns { get; set; }
+  prop Reactifact.ITraceStore TraceStore { get; set; }
+type Reactifact.AspNetCore.ReactifactChatEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactChat(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, Reactifact.AspNetCore.ReactifactChatOptions)
+type Reactifact.AspNetCore.ReactifactChatOptions : System.Object
+  ctor ()
+  prop System.Func<Reactifact.RunResult, System.Object> DataFactory { get; set; }
+  prop System.Boolean ExposeErrorDetails { get; set; }
+  prop System.Func<Reactifact.IReadOnlyContext, System.Object> HistoryFactory { get; set; }
+  prop Reactifact.ISessionLockProvider LockProvider { get; set; }
+  prop System.Int64 MaxRequestBodyBytes { get; set; }
+  prop System.Func<Microsoft.AspNetCore.Http.HttpContext, System.String> OwnerResolver { get; set; }
+  prop Reactifact.ISessionOwnerStore OwnerStore { get; set; }
+  prop System.String PathPrefix { get; set; }
+  prop System.Func<System.String, System.String, System.Object> PendingAnswerFactory { get; set; }
+  prop System.Boolean RedactTraces { get; set; }
+  prop System.Func<Reactifact.RunResult, System.String> ReplyFactory { get; set; }
+  prop System.Nullable<System.Boolean> RequireAuthorization { get; set; }
+  prop System.Func<System.String, System.Object> SeedFactory { get; set; }
+  prop Reactifact.ISessionStore Store { get; set; }
+type Reactifact.AspNetCore.ReactifactEndpointRouteBuilderExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifact(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.Action<Reactifact.AspNetCore.ReactifactApiOptions>)
+type Reactifact.AspNetCore.ReactifactPagesEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactContractsPage(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.String, System.String, System.String)
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactTracePages(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.ITraceStore, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn>, System.Func<Microsoft.AspNetCore.Http.HttpContext, System.String>, System.Boolean)
+type Reactifact.AspNetCore.RunResponse : System.Object | System.IEquatable<Reactifact.AspNetCore.RunResponse>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AspNetCore.ArtifactResponse> Artifacts { get; set; }
+  prop System.Double DurationMs { get; set; }
+  prop System.Int32 Errors { get; set; }
+  prop System.String Flow { get; set; }
+  prop System.String Hash { get; set; }
+  prop System.Int32 Iterations { get; set; }
+  prop Reactifact.RunOutcome Outcome { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Relation> Relations { get; set; }
+  prop System.Int32 Runs { get; set; }
+  prop Reactifact.RunTrace Trace { get; set; }
+  method Reactifact.AspNetCore.RunResponse <Clone>$()
+  method System.Boolean Equals(Reactifact.AspNetCore.RunResponse)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AspNetCore.RunResponse, Reactifact.AspNetCore.RunResponse)
+  method static System.Boolean op_Inequality(Reactifact.AspNetCore.RunResponse, Reactifact.AspNetCore.RunResponse)

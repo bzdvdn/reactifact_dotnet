@@ -9,6 +9,7 @@ namespace Reactifact.Postgres;
 public sealed class PostgresJobLedger : IJobLedger
 {
     private const string Table = "knowledge_jobs";
+    private const string MigrationComponent = "knowledge.jobs";
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private readonly string _connectionString;
     private readonly string? _schema;
@@ -259,34 +260,10 @@ public sealed class PostgresJobLedger : IJobLedger
             }
             await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            PostgresSchema.Ensure(connection, transaction, _schema, [Table], [Table]);
-            await using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = $$"""
-                    CREATE TABLE IF NOT EXISTS {{TableName()}} (
-                        id               TEXT PRIMARY KEY,
-                        source_id        TEXT NOT NULL,
-                        status           TEXT NOT NULL,
-                        attempt          INTEGER NOT NULL DEFAULT 0,
-                        enqueued_at      TIMESTAMPTZ NOT NULL,
-                        started_at       TIMESTAMPTZ,
-                        finished_at      TIMESTAMPTZ,
-                        heartbeat_at     TIMESTAMPTZ,
-                        worker           TEXT NOT NULL DEFAULT '',
-                        cancel_requested BOOLEAN NOT NULL DEFAULT FALSE,
-                        error            TEXT,
-                        error_kind       TEXT,
-                        stats            JSONB NOT NULL DEFAULT '{}'::jsonb
-                    );
-                    CREATE UNIQUE INDEX IF NOT EXISTS knowledge_one_active
-                        ON {{TableName()}}(source_id)
-                        WHERE status IN ('queued', 'running');
-                    CREATE INDEX IF NOT EXISTS knowledge_jobs_source
-                        ON {{TableName()}}(source_id, enqueued_at DESC);
-                    """;
-                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+            await PostgresSchema.EnsureAsync(connection, transaction, _schema, [Table], [Table], cancellationToken)
+                .ConfigureAwait(false);
+            await PostgresSchema.MigrateAsync(connection, transaction, _schema, MigrationComponent, Migrations(),
+                cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -295,6 +272,32 @@ public sealed class PostgresJobLedger : IJobLedger
             _schemaGate.Release();
         }
     }
+
+    private PostgresMigration[] Migrations() =>
+    [
+        new(1, "knowledge jobs baseline", $$"""
+            CREATE TABLE IF NOT EXISTS {{TableName()}} (
+                id               TEXT PRIMARY KEY,
+                source_id        TEXT NOT NULL,
+                status           TEXT NOT NULL,
+                attempt          INTEGER NOT NULL DEFAULT 0,
+                enqueued_at      TIMESTAMPTZ NOT NULL,
+                started_at       TIMESTAMPTZ,
+                finished_at      TIMESTAMPTZ,
+                heartbeat_at     TIMESTAMPTZ,
+                worker           TEXT NOT NULL DEFAULT '',
+                cancel_requested BOOLEAN NOT NULL DEFAULT FALSE,
+                error            TEXT,
+                error_kind       TEXT,
+                stats            JSONB NOT NULL DEFAULT '{}'::jsonb
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS knowledge_one_active
+                ON {{TableName()}}(source_id)
+                WHERE status IN ('queued', 'running');
+            CREATE INDEX IF NOT EXISTS knowledge_jobs_source
+                ON {{TableName()}}(source_id, enqueued_at DESC);
+            """),
+    ];
 
     private static JobRecord ReadRecord(NpgsqlDataReader reader)
     {

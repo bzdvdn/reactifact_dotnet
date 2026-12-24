@@ -42,10 +42,12 @@ Guardrails проверяют или переписывают типизиров
 ## HTTP-настройки по умолчанию
 
 Если в хосте зарегистрированы ASP.NET Core authorization services,
-`MapReactifact`, `MapReactifactChat`, страницы трасс/контрактов, `MapOnlineEval`
-и `MapKnowledge` автоматически требуют авторизацию. Явно разрешить анонимный
-доступ можно через `RequireAuthorization = false`. Детали исключений в
-HTTP-ответах по умолчанию скрыты (`ExposeErrorDetails = false`).
+`MapReactifact`, `MapReactifactChat`, страницы трасс/контрактов, `MapOnlineEval`, `MapKnowledge` и `MapA2A`
+автоматически требуют авторизацию. Явно разрешить анонимный
+доступ можно через `RequireAuthorization = false`. A2A также ограничивает тело
+запроса (`MaxRequestBodyBytes`, по умолчанию 1 МиБ, HTTP 413) и число задач
+(`MaxTasks`). Детали исключений в HTTP-ответах по умолчанию скрыты
+(`ExposeErrorDetails = false`).
 
 ## Конкурентность сессий
 

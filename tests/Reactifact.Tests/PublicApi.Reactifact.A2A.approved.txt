@@ -1,0 +1,262 @@
+type Reactifact.A2A.A2AAgentTool : System.Object
+  ctor (System.String, Reactifact.A2A.A2AClient, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
+  prop Reactifact.A2A.A2AClient Client { get; }
+  prop System.String Description { get; }
+  prop System.String Name { get; }
+  method System.Threading.Tasks.ValueTask<System.String> ExecuteAsync(System.String, System.Threading.CancellationToken)
+  method Reactifact.AI.LLMTool ToLLMTool()
+type Reactifact.A2A.A2AArtifact : System.Object | System.IEquatable<Reactifact.A2A.A2AArtifact>
+  ctor ()
+  prop System.String ArtifactId { get; set; }
+  prop System.String Description { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.String Name { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.A2A.A2APart> Parts { get; set; }
+  method Reactifact.A2A.A2AArtifact <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.A2AArtifact)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.A2AArtifact, Reactifact.A2A.A2AArtifact)
+  method static System.Boolean op_Inequality(Reactifact.A2A.A2AArtifact, Reactifact.A2A.A2AArtifact)
+type Reactifact.A2A.A2AClient : System.Object
+  field static System.String AgentCardPath
+  field static System.String LegacyAgentCardPath
+  ctor (System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Double, System.Net.Http.HttpClient)
+  prop System.String CardUrl { get; }
+  prop System.String Url { get; }
+  method System.Threading.Tasks.Task<Reactifact.A2A.A2ATask> CancelTaskAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.Task<Reactifact.A2A.AgentCard> FetchAgentCardAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.Task<Reactifact.A2A.A2ATask> GetTaskAsync(System.String, System.Nullable<System.Int32>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.Task<System.Object> SendAsync(System.String, System.String, System.String, System.Boolean, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<System.Text.Json.JsonElement> StreamAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.A2A.A2AEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapA2A(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.Action<Reactifact.A2A.A2AOptions>)
+type Reactifact.A2A.A2AError : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.Int32, System.String, System.Object)
+  prop System.Int32 Code { get; }
+  prop System.Object Data { get; }
+type Reactifact.A2A.A2AErrorCode : System.Object
+  field static System.Int32 InternalError
+  field static System.Int32 InvalidParams
+  field static System.Int32 InvalidRequest
+  field static System.Int32 MethodNotFound
+  field static System.Int32 ParseError
+  field static System.Int32 TaskNotCancelable
+  field static System.Int32 TaskNotFound
+  field static System.Int32 UnsupportedOperation
+type Reactifact.A2A.A2AHelpers : System.Object
+  method static Reactifact.A2A.A2AArtifact ArtifactFromText(System.String, System.String, System.String)
+  method static System.String DefaultCreateMessage(Reactifact.Context, System.String)
+  method static System.String DefaultReply(Reactifact.Context, System.String)
+  method static System.Object ParseResult(System.Text.Json.JsonElement)
+  method static Reactifact.A2A.A2AMessage ReplyMessage(System.String, System.String, System.String)
+  method static System.String ReplyText(System.Object)
+type Reactifact.A2A.A2AMessage : System.Object | System.IEquatable<Reactifact.A2A.A2AMessage>
+  ctor ()
+  prop System.String ContextId { get; set; }
+  prop System.String Kind { get; set; }
+  prop System.String MessageId { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.A2A.A2APart> Parts { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> ReferenceTaskIds { get; set; }
+  prop System.String Role { get; set; }
+  prop System.String TaskId { get; set; }
+  prop System.String Text { get; }
+  method Reactifact.A2A.A2AMessage <Clone>$()
+  method static Reactifact.A2A.A2AMessage Agent(System.String, System.String, System.String)
+  method System.Boolean Equals(Reactifact.A2A.A2AMessage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static Reactifact.A2A.A2AMessage User(System.String, System.String, System.String)
+  method static System.Boolean op_Equality(Reactifact.A2A.A2AMessage, Reactifact.A2A.A2AMessage)
+  method static System.Boolean op_Inequality(Reactifact.A2A.A2AMessage, Reactifact.A2A.A2AMessage)
+type Reactifact.A2A.A2AMessageSendParams : System.Object | System.IEquatable<Reactifact.A2A.A2AMessageSendParams>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Configuration { get; set; }
+  prop Reactifact.A2A.A2AMessage Message { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Metadata { get; set; }
+  method Reactifact.A2A.A2AMessageSendParams <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.A2AMessageSendParams)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.A2AMessageSendParams, Reactifact.A2A.A2AMessageSendParams)
+  method static System.Boolean op_Inequality(Reactifact.A2A.A2AMessageSendParams, Reactifact.A2A.A2AMessageSendParams)
+type Reactifact.A2A.A2AOptions : System.Object
+  ctor ()
+  prop Reactifact.Budget Budget { get; set; }
+  prop System.Func<Reactifact.Context> ContextFactory { get; set; }
+  prop System.Func<Reactifact.Context, System.String, System.String> CreateMessage { get; set; }
+  prop System.String Description { get; set; }
+  prop System.Int32 MaxIterations { get; set; }
+  prop System.Int64 MaxRequestBodyBytes { get; set; }
+  prop System.Int32 MaxTasks { get; set; }
+  prop System.String Name { get; set; }
+  prop System.String Prefix { get; set; }
+  prop System.Func<Reactifact.Context, System.String, System.String> Reply { get; set; }
+  prop System.Nullable<System.Boolean> RequireAuthorization { get; set; }
+  prop System.String Url { get; set; }
+  prop System.String Version { get; set; }
+type Reactifact.A2A.A2APart : System.Object | System.IEquatable<Reactifact.A2A.A2APart>
+  ctor ()
+  prop System.Object Data { get; set; }
+  prop System.String Filename { get; set; }
+  prop System.String Kind { get; set; }
+  prop System.String MediaType { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.String Raw { get; set; }
+  prop System.String Text { get; set; }
+  prop System.String Url { get; set; }
+  method Reactifact.A2A.A2APart <Clone>$()
+  method System.String AsText()
+  method static Reactifact.A2A.A2APart DataPart(System.Object)
+  method System.Boolean Equals(Reactifact.A2A.A2APart)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method static Reactifact.A2A.A2APart TextPart(System.String)
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.A2APart, Reactifact.A2A.A2APart)
+  method static System.Boolean op_Inequality(Reactifact.A2A.A2APart, Reactifact.A2A.A2APart)
+type Reactifact.A2A.A2ARemoteExtensions : System.Object
+  method static Reactifact.NodeHandle<TOutput> AddRemoteAgent<TSource, TOutput>(Reactifact.Flow, System.String, Reactifact.Port<TSource>, Reactifact.A2A.A2AClient, System.Func<TSource, System.String>, System.Func<System.String, TSource, TOutput>)
+type Reactifact.A2A.A2ATask : System.Object | System.IEquatable<Reactifact.A2A.A2ATask>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.A2A.A2AArtifact> Artifacts { get; set; }
+  prop System.String ContextId { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.A2A.A2AMessage> History { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String Kind { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Metadata { get; set; }
+  prop Reactifact.A2A.A2ATaskStatus Status { get; set; }
+  method Reactifact.A2A.A2ATask <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.A2ATask)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.A2ATask, Reactifact.A2A.A2ATask)
+  method static System.Boolean op_Inequality(Reactifact.A2A.A2ATask, Reactifact.A2A.A2ATask)
+type Reactifact.A2A.A2ATaskStatus : System.Object | System.IEquatable<Reactifact.A2A.A2ATaskStatus>
+  ctor ()
+  prop Reactifact.A2A.A2AMessage Message { get; set; }
+  prop System.String State { get; set; }
+  prop System.String Timestamp { get; set; }
+  method Reactifact.A2A.A2ATaskStatus <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.A2ATaskStatus)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.A2ATaskStatus, Reactifact.A2A.A2ATaskStatus)
+  method static System.Boolean op_Inequality(Reactifact.A2A.A2ATaskStatus, Reactifact.A2A.A2ATaskStatus)
+type Reactifact.A2A.A2AUserMessage : System.Object | System.IEquatable<Reactifact.A2A.A2AUserMessage>
+  ctor (System.String, System.String)
+  prop System.String QueryId { get; set; }
+  prop System.String Text { get; set; }
+  method Reactifact.A2A.A2AUserMessage <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.A2A.A2AUserMessage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.A2AUserMessage, Reactifact.A2A.A2AUserMessage)
+  method static System.Boolean op_Inequality(Reactifact.A2A.A2AUserMessage, Reactifact.A2A.A2AUserMessage)
+type Reactifact.A2A.AgentCapabilities : System.Object | System.IEquatable<Reactifact.A2A.AgentCapabilities>
+  ctor ()
+  prop System.Boolean PushNotifications { get; set; }
+  prop System.Boolean StateTransitionHistory { get; set; }
+  prop System.Boolean Streaming { get; set; }
+  method Reactifact.A2A.AgentCapabilities <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.AgentCapabilities)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.AgentCapabilities, Reactifact.A2A.AgentCapabilities)
+  method static System.Boolean op_Inequality(Reactifact.A2A.AgentCapabilities, Reactifact.A2A.AgentCapabilities)
+type Reactifact.A2A.AgentCard : System.Object | System.IEquatable<Reactifact.A2A.AgentCard>
+  ctor ()
+  prop Reactifact.A2A.AgentCapabilities Capabilities { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> DefaultInputModes { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> DefaultOutputModes { get; set; }
+  prop System.String Description { get; set; }
+  prop System.String DocumentationUrl { get; set; }
+  prop System.String Name { get; set; }
+  prop System.String ProtocolVersion { get; set; }
+  prop Reactifact.A2A.AgentProvider Provider { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.A2A.AgentSkill> Skills { get; set; }
+  prop System.String Url { get; set; }
+  prop System.String Version { get; set; }
+  method Reactifact.A2A.AgentCard <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.AgentCard)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.AgentCard, Reactifact.A2A.AgentCard)
+  method static System.Boolean op_Inequality(Reactifact.A2A.AgentCard, Reactifact.A2A.AgentCard)
+type Reactifact.A2A.AgentProvider : System.Object | System.IEquatable<Reactifact.A2A.AgentProvider>
+  ctor ()
+  prop System.String Organization { get; set; }
+  prop System.String Url { get; set; }
+  method Reactifact.A2A.AgentProvider <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.AgentProvider)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.AgentProvider, Reactifact.A2A.AgentProvider)
+  method static System.Boolean op_Inequality(Reactifact.A2A.AgentProvider, Reactifact.A2A.AgentProvider)
+type Reactifact.A2A.AgentSkill : System.Object | System.IEquatable<Reactifact.A2A.AgentSkill>
+  ctor ()
+  prop System.String Description { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Examples { get; set; }
+  prop System.String Id { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> InputModes { get; set; }
+  prop System.String Name { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> OutputModes { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Tags { get; set; }
+  method Reactifact.A2A.AgentSkill <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.AgentSkill)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.AgentSkill, Reactifact.A2A.AgentSkill)
+  method static System.Boolean op_Inequality(Reactifact.A2A.AgentSkill, Reactifact.A2A.AgentSkill)
+type Reactifact.A2A.JSONRPCError : System.Object | System.IEquatable<Reactifact.A2A.JSONRPCError>
+  ctor ()
+  prop System.Int32 Code { get; set; }
+  prop System.Object Data { get; set; }
+  prop System.String Message { get; set; }
+  method Reactifact.A2A.JSONRPCError <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.JSONRPCError)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.JSONRPCError, Reactifact.A2A.JSONRPCError)
+  method static System.Boolean op_Inequality(Reactifact.A2A.JSONRPCError, Reactifact.A2A.JSONRPCError)
+type Reactifact.A2A.JSONRPCRequest : System.Object | System.IEquatable<Reactifact.A2A.JSONRPCRequest>
+  ctor ()
+  prop System.Object Id { get; set; }
+  prop System.String JsonRpc { get; set; }
+  prop System.String Method { get; set; }
+  prop System.Text.Json.JsonElement Params { get; set; }
+  method Reactifact.A2A.JSONRPCRequest <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.JSONRPCRequest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.JSONRPCRequest, Reactifact.A2A.JSONRPCRequest)
+  method static System.Boolean op_Inequality(Reactifact.A2A.JSONRPCRequest, Reactifact.A2A.JSONRPCRequest)
+type Reactifact.A2A.JSONRPCResponse : System.Object | System.IEquatable<Reactifact.A2A.JSONRPCResponse>
+  ctor ()
+  prop Reactifact.A2A.JSONRPCError Error { get; set; }
+  prop System.Object Id { get; set; }
+  prop System.String JsonRpc { get; set; }
+  prop System.Object Result { get; set; }
+  method Reactifact.A2A.JSONRPCResponse <Clone>$()
+  method System.Boolean Equals(Reactifact.A2A.JSONRPCResponse)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.A2A.JSONRPCResponse Fail(System.Object, System.Int32, System.String, System.Object)
+  method virtual System.Int32 GetHashCode()
+  method static Reactifact.A2A.JSONRPCResponse Ok(System.Object, System.Object)
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.A2A.JSONRPCResponse, Reactifact.A2A.JSONRPCResponse)
+  method static System.Boolean op_Inequality(Reactifact.A2A.JSONRPCResponse, Reactifact.A2A.JSONRPCResponse)

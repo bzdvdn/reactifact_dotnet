@@ -333,32 +333,34 @@ public sealed partial class PgVectorIndex : IIndexer, IKeywordIndexer, IBatchInd
                 extension.CommandText = "CREATE EXTENSION IF NOT EXISTS vector;";
                 await extension.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
-            await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
-            {
-                PostgresSchema.Ensure(connection, transaction, _schema, [_table], [_table]);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
             var existing = await TableDimensionsAsync(connection, cancellationToken).ConfigureAwait(false);
             if (existing is not null && existing != dimensions)
             {
                 throw new ConfigException($"pgvector table '{_table}' is {existing}-dimensional, but a {dimensions}-dimensional vector arrived");
             }
-            await using (var create = connection.CreateCommand())
+            await using (var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
             {
-                create.CommandText = $$"""
-                    CREATE TABLE IF NOT EXISTS {{TableName()}} (
-                        id            TEXT PRIMARY KEY,
-                        source_uri    TEXT NOT NULL,
-                        text          TEXT NOT NULL,
-                        source        TEXT NOT NULL,
-                        artifact_hash TEXT NOT NULL,
-                        embedding     vector({{dimensions}}) NOT NULL,
-                        metadata      JSONB NOT NULL DEFAULT '{}'::jsonb
-                    );
-                    CREATE INDEX IF NOT EXISTS {{_table}}_text_fts
-                        ON {{TableName()}} USING GIN (to_tsvector('{{_textSearchConfig}}', text));
-                    """;
-                await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await PostgresSchema.EnsureAsync(connection, transaction, _schema, [_table], [_table], cancellationToken)
+                    .ConfigureAwait(false);
+                var migrations = new PostgresMigration[]
+                {
+                    new(1, $"pgvector table {_table} baseline", $$"""
+                        CREATE TABLE IF NOT EXISTS {{TableName()}} (
+                            id            TEXT PRIMARY KEY,
+                            source_uri    TEXT NOT NULL,
+                            text          TEXT NOT NULL,
+                            source        TEXT NOT NULL,
+                            artifact_hash TEXT NOT NULL,
+                            embedding     vector({{dimensions}}) NOT NULL,
+                            metadata      JSONB NOT NULL DEFAULT '{}'::jsonb
+                        );
+                        CREATE INDEX IF NOT EXISTS {{_table}}_text_fts
+                            ON {{TableName()}} USING GIN (to_tsvector('{{_textSearchConfig}}', text));
+                        """),
+                };
+                await PostgresSchema.MigrateAsync(connection, transaction, _schema,
+                    "knowledge.pgvector." + _table, migrations, cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
             _dimensions = existing ?? dimensions;
             _schemaReady = true;

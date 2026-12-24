@@ -1,0 +1,1020 @@
+type Reactifact.AI.AccountedLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (Reactifact.AI.ILLMProvider, Reactifact.RuntimeResources, Reactifact.Pricer, Reactifact.QuotaTracker, System.String)
+  prop Reactifact.AI.ILLMProvider Inner { get; }
+  prop Reactifact.UsageTracker Usage { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.AnthropicLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (System.Net.Http.HttpClient, System.String, System.String, System.String, System.String, Reactifact.AI.LLMHttpOptions)
+  prop System.String ApiKey { get; }
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  prop System.String Version { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.ApprovalInterpretation : System.Object | System.IEquatable<Reactifact.AI.ApprovalInterpretation>
+  ctor (System.Nullable<System.Boolean>, System.String, System.String)
+  prop System.Nullable<System.Boolean> Approved { get; set; }
+  prop System.Boolean NeedsClarification { get; }
+  prop System.String PolicyHash { get; set; }
+  prop System.String Reason { get; set; }
+  method Reactifact.AI.ApprovalInterpretation <Clone>$()
+  method System.Void Deconstruct(System.Nullable`1[[System.Boolean, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ApprovalInterpretation)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ApprovalInterpretation, Reactifact.AI.ApprovalInterpretation)
+  method static System.Boolean op_Inequality(Reactifact.AI.ApprovalInterpretation, Reactifact.AI.ApprovalInterpretation)
+type Reactifact.AI.ApprovalInterpreter : System.Object
+  method static Reactifact.AI.ApprovalInterpretation Interpret(System.String, System.String)
+type Reactifact.AI.ClarificationRequestedEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ClarificationRequestedEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, System.String)
+  prop System.String Kind { get; }
+  prop System.String Question { get; set; }
+  prop System.Int32 Round { get; set; }
+  method virtual Reactifact.AI.ClarificationRequestedEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ClarificationRequestedEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ClarificationRequestedEvent, Reactifact.AI.ClarificationRequestedEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ClarificationRequestedEvent, Reactifact.AI.ClarificationRequestedEvent)
+type Reactifact.AI.DefaultToolPolicy : System.Object | Reactifact.AI.IToolPolicy
+  ctor (System.Boolean, System.Boolean, System.Func<Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.Boolean>)
+  prop System.Boolean AllowDestructive { get; }
+  prop System.Boolean RequireApprovalForMutating { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.ToolPolicyDecision> EvaluateAsync(Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.Threading.CancellationToken)
+type Reactifact.AI.DeferredToolGroup : System.Object
+  ctor ()
+  prop System.String Description { get; set; }
+  prop System.String DisplayName { get; set; }
+  prop System.String GroupId { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Keywords { get; set; }
+  prop System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>>> Loader { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Tags { get; set; }
+  prop System.String Title { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> ToolNames { get; set; }
+  prop System.String WhenToUse { get; set; }
+type Reactifact.AI.DelegateToolApprovalGate : System.Object | Reactifact.AI.IToolApprovalGate
+  ctor (System.Func<Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, Reactifact.AI.ToolApprovalOutcome>)
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.ToolApprovalOutcome> DecideAsync(Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.Threading.CancellationToken)
+type Reactifact.AI.DotEnv : System.Object
+  method static System.String FindFile()
+  method static System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Load(System.String, System.Boolean)
+  method static System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Parse(System.String)
+type Reactifact.AI.EmbeddingProviderDescription : System.Object | System.IEquatable<Reactifact.AI.EmbeddingProviderDescription>
+  ctor ()
+  prop System.Boolean AllowAnonymous { get; set; }
+  prop System.String ApiKeyEnv { get; set; }
+  prop System.String BaseUrl { get; set; }
+  prop System.Boolean Configured { get; set; }
+  prop System.Boolean HasApiKey { get; set; }
+  prop System.TimeSpan MinInterval { get; set; }
+  prop System.String Model { get; set; }
+  prop System.String Provider { get; set; }
+  prop System.Int32 RetryAttempts { get; set; }
+  prop System.TimeSpan RetryBackoff { get; set; }
+  prop System.TimeSpan Timeout { get; set; }
+  method Reactifact.AI.EmbeddingProviderDescription <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.EmbeddingProviderDescription)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.EmbeddingProviderDescription, Reactifact.AI.EmbeddingProviderDescription)
+  method static System.Boolean op_Inequality(Reactifact.AI.EmbeddingProviderDescription, Reactifact.AI.EmbeddingProviderDescription)
+type Reactifact.AI.EmbeddingRequest : System.Object | System.IEquatable<Reactifact.AI.EmbeddingRequest>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<System.String> Inputs { get; set; }
+  prop System.String Model { get; set; }
+  method Reactifact.AI.EmbeddingRequest <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.EmbeddingRequest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.EmbeddingRequest, Reactifact.AI.EmbeddingRequest)
+  method static System.Boolean op_Inequality(Reactifact.AI.EmbeddingRequest, Reactifact.AI.EmbeddingRequest)
+type Reactifact.AI.EmbeddingResponse : System.Object | System.IEquatable<Reactifact.AI.EmbeddingResponse>
+  ctor ()
+  prop System.String Model { get; set; }
+  prop Reactifact.AI.EmbeddingUsage Usage { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.Single[]> Vectors { get; set; }
+  method Reactifact.AI.EmbeddingResponse <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.EmbeddingResponse)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.EmbeddingResponse, Reactifact.AI.EmbeddingResponse)
+  method static System.Boolean op_Inequality(Reactifact.AI.EmbeddingResponse, Reactifact.AI.EmbeddingResponse)
+type Reactifact.AI.EmbeddingSpec : System.Object | System.IEquatable<Reactifact.AI.EmbeddingSpec>
+  ctor ()
+  prop System.Boolean AllowAnonymous { get; set; }
+  prop System.String ApiKey { get; set; }
+  prop System.String ApiKeyEnv { get; set; }
+  prop System.String AuthHeader { get; set; }
+  prop System.String AuthScheme { get; set; }
+  prop System.String BaseUrl { get; set; }
+  prop System.Boolean IsConfigured { get; }
+  prop System.TimeSpan MinInterval { get; set; }
+  prop System.String Model { get; set; }
+  prop System.String Provider { get; set; }
+  prop System.Boolean RawKey { get; set; }
+  prop System.Int32 RetryAttempts { get; set; }
+  prop System.TimeSpan RetryBackoff { get; set; }
+  prop System.TimeSpan Timeout { get; set; }
+  method Reactifact.AI.EmbeddingSpec <Clone>$()
+  method Reactifact.AI.IEmbedder Build(System.Net.Http.HttpClient, System.Action<Reactifact.AI.ProviderBuildError>, System.Func<System.String, System.String>)
+  method Reactifact.AI.IEmbedder BuildRequired(System.Net.Http.HttpClient, System.Action<Reactifact.AI.ProviderBuildError>, System.Func<System.String, System.String>)
+  method Reactifact.AI.EmbeddingProviderDescription Describe(System.Func<System.String, System.String>)
+  method static Reactifact.AI.EmbeddingSpec DetectEnvironment(System.Func<System.String, System.String>)
+  method System.Boolean Equals(Reactifact.AI.EmbeddingSpec)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.AI.EmbeddingSpec FromEnvironment(System.String, System.Func<System.String, System.String>)
+  method static Reactifact.AI.EmbeddingSpec FromMapping(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.String)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.EmbeddingSpec, Reactifact.AI.EmbeddingSpec)
+  method static System.Boolean op_Inequality(Reactifact.AI.EmbeddingSpec, Reactifact.AI.EmbeddingSpec)
+type Reactifact.AI.EmbeddingUsage : System.Object | System.IEquatable<Reactifact.AI.EmbeddingUsage>
+  ctor (System.Nullable<System.Int64>, System.Nullable<System.Int64>)
+  prop System.Nullable<System.Int64> PromptTokens { get; set; }
+  prop System.Nullable<System.Int64> TotalTokens { get; set; }
+  method Reactifact.AI.EmbeddingUsage <Clone>$()
+  method System.Void Deconstruct(System.Nullable`1[[System.Int64, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Nullable`1[[System.Int64, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.AI.EmbeddingUsage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.EmbeddingUsage, Reactifact.AI.EmbeddingUsage)
+  method static System.Boolean op_Inequality(Reactifact.AI.EmbeddingUsage, Reactifact.AI.EmbeddingUsage)
+type Reactifact.AI.FakeLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (System.String[])
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMRequest> Requests { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Void Enqueue(Reactifact.AI.LLMResponse)
+  method System.Void Enqueue(System.Func<Reactifact.AI.LLMRequest, Reactifact.AI.LLMResponse>)
+  method System.Void Enqueue(System.String)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.FinalAnswerEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.FinalAnswerEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.String, Reactifact.AI.ToolLoopStatus, System.String, System.Nullable<Reactifact.AI.ToolLoopBudgetSource>, System.Boolean, System.Boolean)
+  prop System.Boolean Budget { get; set; }
+  prop System.Nullable<Reactifact.AI.ToolLoopBudgetSource> BudgetSource { get; set; }
+  prop System.Boolean Fallback { get; set; }
+  prop System.String Kind { get; }
+  prop Reactifact.AI.ToolLoopStatus Status { get; set; }
+  prop System.String StopReason { get; set; }
+  prop System.String Text { get; set; }
+  method virtual Reactifact.AI.FinalAnswerEvent <Clone>$()
+  method System.Void Deconstruct(System.String&, Reactifact.AI.ToolLoopStatus&, System.String&, System.Nullable`1[[Reactifact.AI.ToolLoopBudgetSource, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Boolean&, System.Boolean&)
+  method System.Boolean Equals(Reactifact.AI.FinalAnswerEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.FinalAnswerEvent, Reactifact.AI.FinalAnswerEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.FinalAnswerEvent, Reactifact.AI.FinalAnswerEvent)
+type Reactifact.AI.GeminiLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (System.Net.Http.HttpClient, System.String, System.String, System.String, Reactifact.AI.LLMHttpOptions)
+  prop System.String ApiKey { get; }
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.IEmbedder : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.AI.EmbeddingResponse> EmbedAsync(Reactifact.AI.EmbeddingRequest, System.Threading.CancellationToken)
+type Reactifact.AI.IImageProvider : void
+  method abstract System.Threading.Tasks.ValueTask<System.Byte[]> GenerateAsync(System.String, System.String, System.Nullable<System.Int32>, System.String, System.String, System.String, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.ILLMProvider : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method abstract System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.IObservationStore : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.AI.ToolObservation> GetAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.String> PutAsync(Reactifact.AI.ToolObservation, System.Threading.CancellationToken)
+type Reactifact.AI.ISpeechProvider : void
+  method abstract System.Threading.Tasks.ValueTask<System.Byte[]> SynthesizeAsync(System.String, System.String, System.String, System.String, System.Nullable<System.Double>, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.IToolApprovalGate : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.AI.ToolApprovalOutcome> DecideAsync(Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.Threading.CancellationToken)
+type Reactifact.AI.IToolPolicy : void
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.AI.ToolPolicyDecision> EvaluateAsync(Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.Threading.CancellationToken)
+type Reactifact.AI.ITranscriberProvider : void
+  method abstract System.Threading.Tasks.ValueTask<System.String> TranscribeAsync(System.Byte[], System.String, System.String, System.String, System.String, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.InMemoryObservationStore : System.Object | Reactifact.AI.IObservationStore
+  ctor ()
+  prop System.Int32 Count { get; }
+  method System.Void Clear()
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.ToolObservation> GetAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.String> PutAsync(Reactifact.AI.ToolObservation, System.Threading.CancellationToken)
+type Reactifact.AI.InjectedAttribute : System.Attribute
+  ctor ()
+type Reactifact.AI.JudgeParser : System.MulticastDelegate | System.ICloneable, System.Runtime.Serialization.ISerializable
+  ctor (System.Object, System.IntPtr)
+  method virtual System.IAsyncResult BeginInvoke(System.String, System.AsyncCallback, System.Object)
+  method virtual Reactifact.AI.JudgeResult EndInvoke(System.IAsyncResult)
+  method virtual Reactifact.AI.JudgeResult Invoke(System.String)
+type Reactifact.AI.JudgeResult : System.Object | System.IEquatable<Reactifact.AI.JudgeResult>
+  ctor (System.Double, System.String)
+  prop System.String Comment { get; set; }
+  prop System.Double Score { get; set; }
+  method Reactifact.AI.JudgeResult <Clone>$()
+  method System.Void Deconstruct(System.Double&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.JudgeResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.JudgeResult, Reactifact.AI.JudgeResult)
+  method static System.Boolean op_Inequality(Reactifact.AI.JudgeResult, Reactifact.AI.JudgeResult)
+type Reactifact.AI.LLMChat : System.Object
+  method static System.Threading.Tasks.Task<System.String> AskAsync(Reactifact.AI.ILLMProvider, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.LLMHttpOptions : System.Object
+  ctor ()
+  prop System.String ApiKey { get; set; }
+  prop System.String AuthHeader { get; set; }
+  prop System.String AuthScheme { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ExtraBody { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> ExtraHeaders { get; set; }
+  prop System.Boolean RawKey { get; set; }
+type Reactifact.AI.LLMJudge : System.Object
+  field static System.String CorrectnessInstructions
+  field static System.String FaithfulnessInstructions
+  field static System.String JudgeSystem
+  field static System.String RelevanceInstructions
+  method static Reactifact.OnlineEvalMetric Correctness(Reactifact.AI.ILLMProvider, System.String, System.Boolean, System.Collections.Generic.IReadOnlyList<System.Double>, System.String, System.Double, System.Nullable<System.Int32>, Reactifact.AI.JudgeParser)
+  method static Reactifact.OnlineEvalMetric Faithfulness(Reactifact.AI.ILLMProvider, System.String, System.Boolean, System.Collections.Generic.IReadOnlyList<System.Double>, System.String, System.Double, System.Nullable<System.Int32>, Reactifact.AI.JudgeParser)
+  method static Reactifact.OnlineEvalMetric Metric(Reactifact.AI.ILLMProvider, System.String, System.String, System.String, System.Boolean, System.Collections.Generic.IReadOnlyList<System.Double>, System.Boolean, System.Double, System.Nullable<System.Int32>, Reactifact.AI.JudgeParser)
+  method static Reactifact.AI.JudgeResult Parse(System.String, System.Boolean, System.Collections.Generic.IReadOnlyList<System.Double>)
+  method static Reactifact.OnlineEvalMetric Relevance(Reactifact.AI.ILLMProvider, System.String, System.Boolean, System.Collections.Generic.IReadOnlyList<System.Double>, System.String, System.Double, System.Nullable<System.Int32>, Reactifact.AI.JudgeParser)
+  method static System.Threading.Tasks.ValueTask<Reactifact.AI.JudgeResult> ScoreAsync(Reactifact.AI.ILLMProvider, System.String, Reactifact.OnlineEvalInput, System.String, System.String, System.Boolean, System.Collections.Generic.IReadOnlyList<System.Double>, System.Boolean, System.Double, System.Nullable<System.Int32>, Reactifact.AI.JudgeParser, System.Threading.CancellationToken)
+type Reactifact.AI.LLMMessage : System.Object | System.IEquatable<Reactifact.AI.LLMMessage>
+  ctor ()
+  prop System.String Content { get; set; }
+  prop System.String Name { get; set; }
+  prop Reactifact.AI.LLMRole Role { get; set; }
+  prop System.String ToolCallId { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMToolCall> ToolCalls { get; set; }
+  method Reactifact.AI.LLMMessage <Clone>$()
+  method static Reactifact.AI.LLMMessage Assistant(System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMToolCall>)
+  method System.Boolean Equals(Reactifact.AI.LLMMessage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method static Reactifact.AI.LLMMessage System(System.String)
+  method virtual System.String ToString()
+  method static Reactifact.AI.LLMMessage ToolResult(System.String, System.String, System.String)
+  method static Reactifact.AI.LLMMessage User(System.String)
+  method static System.Boolean op_Equality(Reactifact.AI.LLMMessage, Reactifact.AI.LLMMessage)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMMessage, Reactifact.AI.LLMMessage)
+type Reactifact.AI.LLMProviderDescription : System.Object | System.IEquatable<Reactifact.AI.LLMProviderDescription>
+  ctor ()
+  prop System.Boolean AllowAnonymous { get; set; }
+  prop System.String ApiKeyEnv { get; set; }
+  prop System.String BaseUrl { get; set; }
+  prop System.Boolean Configured { get; set; }
+  prop System.Boolean HasApiKey { get; set; }
+  prop System.Nullable<System.Int32> MaxTokens { get; set; }
+  prop System.TimeSpan MinInterval { get; set; }
+  prop System.String Model { get; set; }
+  prop System.String Provider { get; set; }
+  prop System.Int32 RetryAttempts { get; set; }
+  prop System.TimeSpan RetryBackoff { get; set; }
+  prop System.Boolean StreamUsage { get; set; }
+  prop System.Nullable<System.Double> Temperature { get; set; }
+  prop System.TimeSpan Timeout { get; set; }
+  method Reactifact.AI.LLMProviderDescription <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.LLMProviderDescription)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.LLMProviderDescription, Reactifact.AI.LLMProviderDescription)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMProviderDescription, Reactifact.AI.LLMProviderDescription)
+type Reactifact.AI.LLMProviderException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.Nullable<System.Int32>, System.Boolean, System.String, System.Exception)
+  prop System.String ResponseBody { get; }
+  prop System.Boolean Retryable { get; }
+  prop System.Nullable<System.Int32> StatusCode { get; }
+type Reactifact.AI.LLMRequest : System.Object | System.IEquatable<Reactifact.AI.LLMRequest>
+  ctor ()
+  prop System.Nullable<System.Int32> MaxOutputTokens { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage> Messages { get; set; }
+  prop System.String Model { get; set; }
+  prop System.Nullable<System.Text.Json.JsonElement> ResponseFormat { get; set; }
+  prop System.String SystemPrompt { get; set; }
+  prop System.Nullable<System.Double> Temperature { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> Tools { get; set; }
+  method Reactifact.AI.LLMRequest <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.LLMRequest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.LLMRequest, Reactifact.AI.LLMRequest)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMRequest, Reactifact.AI.LLMRequest)
+type Reactifact.AI.LLMResponse : System.Object | System.IEquatable<Reactifact.AI.LLMResponse>
+  ctor ()
+  prop System.String FinishReason { get; set; }
+  prop Reactifact.AI.LLMMessage Message { get; set; }
+  prop System.String Model { get; set; }
+  prop System.String Reasoning { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMToolCall> ToolCalls { get; }
+  prop Reactifact.AI.LLMUsage Usage { get; set; }
+  method Reactifact.AI.LLMResponse <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.LLMResponse)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method static Reactifact.AI.LLMResponse Text(System.String, System.String, Reactifact.AI.LLMUsage)
+  method virtual System.String ToString()
+  method static Reactifact.AI.LLMResponse WithToolCalls(System.Collections.Generic.IEnumerable<Reactifact.AI.LLMToolCall>, System.String, System.String, Reactifact.AI.LLMUsage)
+  method static System.Boolean op_Equality(Reactifact.AI.LLMResponse, Reactifact.AI.LLMResponse)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMResponse, Reactifact.AI.LLMResponse)
+type Reactifact.AI.LLMRole : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value System
+  enum-value User
+  enum-value Assistant
+  enum-value Tool
+type Reactifact.AI.LLMSpec : System.Object | System.IEquatable<Reactifact.AI.LLMSpec>
+  ctor ()
+  prop System.Boolean AllowAnonymous { get; set; }
+  prop System.String ApiKey { get; set; }
+  prop System.String ApiKeyEnv { get; set; }
+  prop System.String AuthHeader { get; set; }
+  prop System.String AuthScheme { get; set; }
+  prop System.String BaseUrl { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ExtraBody { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> ExtraHeaders { get; set; }
+  prop System.Boolean IsConfigured { get; }
+  prop System.Nullable<System.Int32> MaxTokens { get; set; }
+  prop System.TimeSpan MinInterval { get; set; }
+  prop System.String Model { get; set; }
+  prop System.String Provider { get; set; }
+  prop System.Boolean RawKey { get; set; }
+  prop System.Int32 RetryAttempts { get; set; }
+  prop System.TimeSpan RetryBackoff { get; set; }
+  prop System.Boolean StreamUsage { get; set; }
+  prop System.Nullable<System.Double> Temperature { get; set; }
+  prop System.TimeSpan Timeout { get; set; }
+  method Reactifact.AI.LLMSpec <Clone>$()
+  method Reactifact.AI.ILLMProvider Build(System.Net.Http.HttpClient, System.Action<Reactifact.AI.ProviderBuildError>, System.Func<System.String, System.String>)
+  method Reactifact.AI.ILLMProvider BuildRequired(System.Net.Http.HttpClient, System.Action<Reactifact.AI.ProviderBuildError>, System.Func<System.String, System.String>)
+  method Reactifact.AI.LLMProviderDescription Describe(System.Func<System.String, System.String>)
+  method static Reactifact.AI.LLMSpec DetectEnvironment(System.Func<System.String, System.String>)
+  method System.Boolean Equals(Reactifact.AI.LLMSpec)
+  method virtual System.Boolean Equals(System.Object)
+  method static Reactifact.AI.LLMSpec FromEnvironment(System.String, System.Func<System.String, System.String>)
+  method static Reactifact.AI.LLMSpec FromMapping(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.String)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.LLMSpec, Reactifact.AI.LLMSpec)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMSpec, Reactifact.AI.LLMSpec)
+type Reactifact.AI.LLMStepExtensions : System.Object
+  method static Reactifact.NodeHandle<TOut> AddLLMStep<TInput, TOut>(Reactifact.Flow, System.String, Reactifact.Port<TInput>, System.Func<TInput, System.String>, Reactifact.AI.LLMStepOptions)
+type Reactifact.AI.LLMStepOptions : System.Object
+  ctor ()
+  prop System.String Instructions { get; set; }
+  prop System.Int32 MaxAttempts { get; set; }
+  prop System.Nullable<System.Int32> MaxOutputTokens { get; set; }
+  prop System.String Model { get; set; }
+  prop System.Int32 Priority { get; set; }
+  prop Reactifact.AI.PromptTemplate Prompt { get; set; }
+  prop System.String SystemPrompt { get; set; }
+  prop System.Nullable<System.Double> Temperature { get; set; }
+type Reactifact.AI.LLMStreamEvent : System.Object | System.IEquatable<Reactifact.AI.LLMStreamEvent>
+  ctor (System.String, Reactifact.AI.LLMToolCall, Reactifact.AI.LLMUsage, System.Boolean, System.String, System.Nullable<System.Int32>, System.String, System.String, System.String)
+  prop System.String ArgumentsDelta { get; set; }
+  prop System.Boolean Completed { get; set; }
+  prop System.String FinishReason { get; set; }
+  prop System.String Model { get; set; }
+  prop System.String Reasoning { get; set; }
+  prop System.String Text { get; set; }
+  prop Reactifact.AI.LLMToolCall ToolCall { get; set; }
+  prop System.Nullable<System.Int32> ToolCallIndex { get; set; }
+  prop Reactifact.AI.LLMUsage Usage { get; set; }
+  method Reactifact.AI.LLMStreamEvent <Clone>$()
+  method System.Void Deconstruct(System.String&, Reactifact.AI.LLMToolCall&, Reactifact.AI.LLMUsage&, System.Boolean&, System.String&, System.Nullable`1[[System.Int32, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.String&, System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.LLMStreamEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.LLMStreamEvent, Reactifact.AI.LLMStreamEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMStreamEvent, Reactifact.AI.LLMStreamEvent)
+type Reactifact.AI.LLMStructuredOutputException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, System.Exception)
+  prop System.String RawText { get; }
+type Reactifact.AI.LLMTool : System.Object
+  ctor ()
+  prop System.String Description { get; set; }
+  prop System.Boolean Destructive { get; set; }
+  prop System.String Group { get; set; }
+  prop System.Func<System.String, Reactifact.AI.ToolInvocationContext, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Object>> Handler { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Keywords { get; set; }
+  prop System.Boolean Mutating { get; set; }
+  prop System.String Name { get; set; }
+  prop System.String ParametersSchema { get; set; }
+  prop System.Boolean RequiresApproval { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Tags { get; set; }
+  prop System.String Title { get; set; }
+  prop System.String WhenToUse { get; set; }
+type Reactifact.AI.LLMToolCall : System.Object | System.IEquatable<Reactifact.AI.LLMToolCall>
+  ctor (System.String, System.String, System.String)
+  prop System.String ArgumentsJson { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String Name { get; set; }
+  method Reactifact.AI.LLMToolCall <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.LLMToolCall)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.LLMToolCall, Reactifact.AI.LLMToolCall)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMToolCall, Reactifact.AI.LLMToolCall)
+type Reactifact.AI.LLMToolCatalog : System.Object
+  ctor (System.Collections.Generic.IEnumerable<Reactifact.AI.LLMTool>, Reactifact.AI.IToolApprovalGate)
+  ctor (System.Collections.Generic.IEnumerable<Reactifact.AI.LLMTool>, System.Collections.Generic.IEnumerable<Reactifact.AI.DeferredToolGroup>, Reactifact.AI.IToolApprovalGate, System.Boolean, System.Boolean, System.Func<System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>>, System.Func<System.String, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Reactifact.AI.LLMTool>>)
+  prop Reactifact.AI.IToolApprovalGate Approval { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.DeferredToolGroup> DeferredGroups { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Groups { get; }
+  prop System.Boolean InvokeEnabled { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> LoadedGroupIds { get; }
+  prop System.Boolean SearchEnabled { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> Tools { get; }
+  method Reactifact.AI.LLMTool Find(System.String)
+  method Reactifact.AI.LLMToolCatalog Fork(System.Collections.Generic.IEnumerable<Reactifact.AI.LLMTool>)
+  method static Reactifact.AI.LLMToolCatalog FromObject(System.Object, Reactifact.RuntimeResources, Reactifact.AI.IToolApprovalGate)
+  method System.Threading.Tasks.Task<System.Object> InvokeAsync(System.String, System.String, Reactifact.RuntimeResources, System.Threading.CancellationToken)
+  method System.Boolean IsLoaded(System.String)
+  method System.Collections.Generic.IReadOnlyList<System.String> KnownNames()
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>> LoadGroupAsync(System.String, System.Collections.Generic.IEnumerable<System.String>, System.Threading.CancellationToken)
+  method Reactifact.AI.LLMTool Peek(System.String)
+  method System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> Search(System.String, System.String, System.String, System.Boolean)
+  method System.Collections.Generic.IReadOnlyList<System.Collections.Generic.Dictionary<System.String, System.Object>> SearchResult(System.String, System.String, System.Collections.Generic.IReadOnlyList<System.String>, System.Boolean, System.Int32)
+  method System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> Select(System.Collections.Generic.IEnumerable<System.String>)
+  method System.String UnknownToolMessage(System.String)
+  method System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> VisibleTools()
+type Reactifact.AI.LLMTools : System.Object
+  method static System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> FromObject(System.Object, Reactifact.RuntimeResources)
+  method static Reactifact.AI.LLMTool Function(System.Delegate, System.String, System.String, System.String, System.Boolean, System.Boolean)
+type Reactifact.AI.LLMTracingExtensions : System.Object
+  method static Reactifact.AI.ILLMProvider WithTracing(Reactifact.AI.ILLMProvider)
+type Reactifact.AI.LLMUsage : System.Object | System.IEquatable<Reactifact.AI.LLMUsage>
+  ctor (System.Nullable<System.Int64>, System.Nullable<System.Int64>, System.Nullable<System.Int64>)
+  prop System.Nullable<System.Int64> CachedTokens { get; set; }
+  prop System.Nullable<System.Int64> CompletionTokens { get; set; }
+  prop System.Nullable<System.Int64> PromptTokens { get; set; }
+  prop System.Nullable<System.Int64> TotalTokens { get; }
+  method Reactifact.AI.LLMUsage <Clone>$()
+  method System.Void Deconstruct(System.Nullable`1[[System.Int64, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Nullable`1[[System.Int64, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Nullable`1[[System.Int64, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.AI.LLMUsage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.LLMUsage, Reactifact.AI.LLMUsage)
+  method static System.Boolean op_Inequality(Reactifact.AI.LLMUsage, Reactifact.AI.LLMUsage)
+type Reactifact.AI.LumaVideoProvider : Reactifact.AI.VideoProvider
+  ctor (System.String, System.String, System.String, System.Double, System.String, System.String, System.Int32, System.Net.Http.HttpClient)
+  method virtual System.Threading.Tasks.ValueTask<Reactifact.AI.VideoResult> FetchAsync(System.String, System.Threading.CancellationToken)
+  method virtual System.Threading.Tasks.ValueTask<System.String> GenerateAsync(System.String, System.String, System.Nullable<System.Double>, System.String, System.String, System.String, System.Nullable<System.Int32>, System.Nullable<System.Int32>, System.String, System.Nullable<System.Double>, System.Threading.CancellationToken)
+type Reactifact.AI.MediaProviders : System.Object
+  method static Reactifact.AI.OpenAICompatibleImageProvider ImageFromEnvironment(System.String, System.String, System.String)
+  method static Reactifact.AI.OpenAICompatibleSpeechProvider SpeechFromEnvironment(System.String, System.String, System.String, System.String)
+  method static Reactifact.AI.OpenAICompatibleTranscriber TranscriberFromEnvironment(System.String, System.String, System.String)
+  method static Reactifact.AI.VideoProvider VideoFromEnvironment(System.String, System.String, System.String, System.String)
+type Reactifact.AI.ObservationStoreCompactor : System.Object
+  ctor (Reactifact.AI.IObservationStore, System.Int32, System.String, System.Func<Reactifact.AI.ToolObservation, System.String>, System.Boolean)
+  prop System.Int32 KeepRecent { get; }
+  prop System.String Prefix { get; }
+  prop System.Boolean SaveAll { get; }
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>> CompactAsync(System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>, System.Collections.Generic.IReadOnlyList<Reactifact.AI.ToolObservation>, System.Int32, System.Threading.CancellationToken)
+type Reactifact.AI.ObservationToolFactory : System.Object
+  method static Reactifact.AI.LLMTool CreateReadTool(Reactifact.AI.IObservationStore, System.String, System.Int32, System.String)
+type Reactifact.AI.ObservationsFoldedEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ObservationsFoldedEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, System.Int32, System.Int32, System.Int32, System.Int32, System.Collections.Generic.IReadOnlyList<System.String>)
+  prop System.Int32 CharsAfter { get; set; }
+  prop System.Int32 CharsBefore { get; set; }
+  prop System.Int32 Folded { get; set; }
+  prop System.Int32 Kept { get; set; }
+  prop System.String Kind { get; }
+  prop System.Int32 Round { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Tools { get; set; }
+  method virtual Reactifact.AI.ObservationsFoldedEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.Int32&, System.Int32&, System.Int32&, System.Int32&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.AI.ObservationsFoldedEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ObservationsFoldedEvent, Reactifact.AI.ObservationsFoldedEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ObservationsFoldedEvent, Reactifact.AI.ObservationsFoldedEvent)
+type Reactifact.AI.OllamaLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (System.Net.Http.HttpClient, System.String, System.String, System.String, Reactifact.AI.LLMHttpOptions)
+  prop System.String ApiKey { get; }
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.OpenAICompatibleEmbedder : System.Object | Reactifact.AI.IEmbedder
+  ctor (System.Net.Http.HttpClient, System.String, System.String, System.String, Reactifact.AI.LLMHttpOptions)
+  prop System.String ApiKey { get; }
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.EmbeddingResponse> EmbedAsync(Reactifact.AI.EmbeddingRequest, System.Threading.CancellationToken)
+type Reactifact.AI.OpenAICompatibleImageProvider : System.Object | Reactifact.AI.IImageProvider
+  ctor (System.String, System.String, System.String, System.Double, System.String, System.String, System.Int32, System.String, System.String, System.Int32, System.Net.Http.HttpClient)
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  prop System.Int32 N { get; }
+  prop System.String Quality { get; }
+  prop System.Int32 RetryAttempts { get; }
+  prop System.String Size { get; }
+  method System.Threading.Tasks.ValueTask<System.Byte[]> GenerateAsync(System.String, System.String, System.Nullable<System.Int32>, System.String, System.String, System.String, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.OpenAICompatibleLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (System.Net.Http.HttpClient, System.String, System.String, System.String, Reactifact.AI.LLMHttpOptions)
+  prop System.String ApiKey { get; }
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.OpenAICompatibleSpeechProvider : System.Object | Reactifact.AI.ISpeechProvider
+  ctor (System.String, System.String, System.String, System.String, System.Double, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Int32, System.Net.Http.HttpClient)
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  prop System.Int32 RetryAttempts { get; }
+  prop System.String Voice { get; }
+  method System.Threading.Tasks.ValueTask<System.Byte[]> SynthesizeAsync(System.String, System.String, System.String, System.String, System.Nullable<System.Double>, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.OpenAICompatibleTranscriber : System.Object | Reactifact.AI.ITranscriberProvider
+  ctor (System.String, System.String, System.String, System.Double, System.String, System.String, System.String, System.String, System.Int32, System.Net.Http.HttpClient)
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  prop System.Int32 RetryAttempts { get; }
+  method System.Threading.Tasks.ValueTask<System.String> TranscribeAsync(System.Byte[], System.String, System.String, System.String, System.String, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.OpenRouterVideoProvider : Reactifact.AI.VideoProvider
+  ctor (System.String, System.String, System.String, System.Double, System.String, System.String, System.Int32, System.Net.Http.HttpClient)
+  method virtual System.Threading.Tasks.ValueTask<Reactifact.AI.VideoResult> FetchAsync(System.String, System.Threading.CancellationToken)
+  method virtual System.Threading.Tasks.ValueTask<System.String> GenerateAsync(System.String, System.String, System.Nullable<System.Double>, System.String, System.String, System.String, System.Nullable<System.Int32>, System.Nullable<System.Int32>, System.String, System.Nullable<System.Double>, System.Threading.CancellationToken)
+type Reactifact.AI.PromptTemplate : System.Object
+  prop System.String Template { get; }
+  method static Reactifact.AI.PromptTemplate Parse(System.String)
+  method System.String Render(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
+  method System.String Render(System.Object)
+type Reactifact.AI.ProviderBuildError : System.Object | System.IEquatable<Reactifact.AI.ProviderBuildError>
+  ctor (System.String, System.Exception)
+  prop System.Exception Exception { get; set; }
+  prop System.String Reason { get; set; }
+  method Reactifact.AI.ProviderBuildError <Clone>$()
+  method System.Void Deconstruct(System.String&, System.Exception&)
+  method System.Boolean Equals(Reactifact.AI.ProviderBuildError)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ProviderBuildError, Reactifact.AI.ProviderBuildError)
+  method static System.Boolean op_Inequality(Reactifact.AI.ProviderBuildError, Reactifact.AI.ProviderBuildError)
+type Reactifact.AI.ProviderConfigException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, System.String, System.Exception)
+  prop System.String Model { get; }
+  prop System.String Provider { get; }
+  prop System.String Reason { get; }
+type Reactifact.AI.ProviderErrorReasons : System.Object
+  field static System.String BuildError
+  field static System.String MissingBaseUrl
+  field static System.String MissingKey
+  field static System.String UnknownProvider
+type Reactifact.AI.ReasoningDeltaEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ReasoningDeltaEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, System.String)
+  prop System.String Kind { get; }
+  prop System.String Reasoning { get; set; }
+  prop System.Int32 Round { get; set; }
+  method virtual Reactifact.AI.ReasoningDeltaEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ReasoningDeltaEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ReasoningDeltaEvent, Reactifact.AI.ReasoningDeltaEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ReasoningDeltaEvent, Reactifact.AI.ReasoningDeltaEvent)
+type Reactifact.AI.ResilientEmbedder : System.Object | Reactifact.AI.IEmbedder
+  ctor (Reactifact.AI.IEmbedder, System.TimeSpan, System.Int32, System.TimeSpan, System.TimeSpan)
+  prop Reactifact.AI.IEmbedder Inner { get; }
+  prop System.TimeSpan MinInterval { get; }
+  prop System.Int32 RetryAttempts { get; }
+  prop System.TimeSpan RetryBackoff { get; }
+  prop System.TimeSpan Timeout { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.EmbeddingResponse> EmbedAsync(Reactifact.AI.EmbeddingRequest, System.Threading.CancellationToken)
+type Reactifact.AI.ResilientLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (Reactifact.AI.ILLMProvider, System.TimeSpan, System.Int32, System.TimeSpan, System.TimeSpan)
+  prop Reactifact.AI.ILLMProvider Inner { get; }
+  prop System.TimeSpan MinInterval { get; }
+  prop System.Int32 RetryAttempts { get; }
+  prop System.TimeSpan RetryBackoff { get; }
+  prop System.TimeSpan Timeout { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.RoundEndedEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.RoundEndedEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, System.String, System.String, System.Collections.Generic.IReadOnlyList<System.String>)
+  prop System.String FinishReason { get; set; }
+  prop System.String Kind { get; }
+  prop System.Int32 Round { get; set; }
+  prop System.String Text { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> ToolCalls { get; set; }
+  method virtual Reactifact.AI.RoundEndedEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.String&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.AI.RoundEndedEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.RoundEndedEvent, Reactifact.AI.RoundEndedEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.RoundEndedEvent, Reactifact.AI.RoundEndedEvent)
+type Reactifact.AI.RoundStartedEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.RoundStartedEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32)
+  prop System.String Kind { get; }
+  prop System.Int32 Round { get; set; }
+  method virtual Reactifact.AI.RoundStartedEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&)
+  method System.Boolean Equals(Reactifact.AI.RoundStartedEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.RoundStartedEvent, Reactifact.AI.RoundStartedEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.RoundStartedEvent, Reactifact.AI.RoundStartedEvent)
+type Reactifact.AI.RunwayVideoProvider : Reactifact.AI.VideoProvider
+  ctor (System.String, System.String, System.String, System.Double, System.String, System.String, System.Int32, System.Net.Http.HttpClient)
+  method virtual System.Threading.Tasks.ValueTask<Reactifact.AI.VideoResult> FetchAsync(System.String, System.Threading.CancellationToken)
+  method virtual System.Threading.Tasks.ValueTask<System.String> GenerateAsync(System.String, System.String, System.Nullable<System.Double>, System.String, System.String, System.String, System.Nullable<System.Int32>, System.Nullable<System.Int32>, System.String, System.Nullable<System.Double>, System.Threading.CancellationToken)
+type Reactifact.AI.SoraVideoProvider : Reactifact.AI.VideoProvider
+  ctor (System.String, System.String, System.String, System.Double, System.String, System.String, System.Int32, System.Net.Http.HttpClient)
+  method virtual System.Threading.Tasks.ValueTask<Reactifact.AI.VideoResult> FetchAsync(System.String, System.Threading.CancellationToken)
+  method virtual System.Threading.Tasks.ValueTask<System.String> GenerateAsync(System.String, System.String, System.Nullable<System.Double>, System.String, System.String, System.String, System.Nullable<System.Int32>, System.Nullable<System.Int32>, System.String, System.Nullable<System.Double>, System.Threading.CancellationToken)
+type Reactifact.AI.StructuredLLM : System.Object
+  method static System.Threading.Tasks.ValueTask<T> CompleteAsync<T>(Reactifact.AI.ILLMProvider, Reactifact.AI.LLMRequest, System.String, System.Int32, System.Threading.CancellationToken)
+  method static T Parse<T>(System.String)
+type Reactifact.AI.TextDeltaEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.TextDeltaEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, System.String)
+  prop System.String Kind { get; }
+  prop System.Int32 Round { get; set; }
+  prop System.String Text { get; set; }
+  method virtual Reactifact.AI.TextDeltaEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.TextDeltaEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.TextDeltaEvent, Reactifact.AI.TextDeltaEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.TextDeltaEvent, Reactifact.AI.TextDeltaEvent)
+type Reactifact.AI.ToolAgentFlowExtensions : System.Object
+  method static Reactifact.NodeHandle<Reactifact.AI.ToolAgentReply> AddToolAgent<TSource>(Reactifact.Flow, System.String, Reactifact.Port<TSource>, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, System.Func<TSource, System.String>, Reactifact.AI.ToolAgentOptions)
+type Reactifact.AI.ToolAgentOptions : System.Object
+  ctor ()
+  prop Reactifact.AI.IToolApprovalGate ApprovalGate { get; set; }
+  prop Reactifact.Budget Budget { get; set; }
+  prop Reactifact.AI.ToolLoopFinalAnswerMode FinalAnswerOnBudget { get; set; }
+  prop System.Boolean Hitl { get; set; }
+  prop System.Nullable<System.Int32> KeepRecentObservations { get; set; }
+  prop System.Int32 MaxAsks { get; set; }
+  prop System.Int32 MaxIterations { get; set; }
+  prop System.Nullable<System.Int32> MaxObservationChars { get; set; }
+  prop System.Nullable<System.Int32> MaxOutputTokens { get; set; }
+  prop System.Int32 MaxToolCalls { get; set; }
+  prop System.String Model { get; set; }
+  prop System.Action<Reactifact.AI.ToolLoopEvent> OnEvent { get; set; }
+  prop Reactifact.Pricer Pricer { get; set; }
+  prop System.Int32 Priority { get; set; }
+  prop Reactifact.AI.ILLMProvider Provider { get; set; }
+  prop System.Func<Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.String> QuestionText { get; set; }
+  prop System.String QuotaKey { get; set; }
+  prop System.Func<System.String, System.String> ResumeAnnounce { get; set; }
+  prop System.Boolean Stream { get; set; }
+  prop System.String SystemPrompt { get; set; }
+  prop System.Nullable<System.Double> Temperature { get; set; }
+  prop Reactifact.AI.IToolPolicy ToolPolicy { get; set; }
+type Reactifact.AI.ToolAgentReply : System.Object | System.IEquatable<Reactifact.AI.ToolAgentReply>
+  ctor (Reactifact.AI.ToolLoopStatus, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>, System.Int32, System.Int32)
+  prop System.Nullable<Reactifact.AI.ToolLoopBudgetSource> BudgetSource { get; set; }
+  prop System.Int64 CompletionTokens { get; set; }
+  prop System.Double Cost { get; set; }
+  prop System.Int32 Iterations { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage> Messages { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.ToolObservation> Observations { get; set; }
+  prop System.Int64 PromptTokens { get; set; }
+  prop Reactifact.AI.ToolLoopStatus Status { get; set; }
+  prop System.String StopReason { get; set; }
+  prop System.String Text { get; set; }
+  prop System.Int32 ToolCallsExecuted { get; set; }
+  prop System.Int64 TotalTokens { get; }
+  method Reactifact.AI.ToolAgentReply <Clone>$()
+  method System.Void Deconstruct(Reactifact.AI.ToolLoopStatus&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.LLMMessage, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Int32&, System.Int32&)
+  method System.Boolean Equals(Reactifact.AI.ToolAgentReply)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolAgentReply, Reactifact.AI.ToolAgentReply)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolAgentReply, Reactifact.AI.ToolAgentReply)
+type Reactifact.AI.ToolApprovalAnswer : System.Object | System.IEquatable<Reactifact.AI.ToolApprovalAnswer>
+  ctor (System.Boolean, System.String)
+  prop System.Boolean Approved { get; set; }
+  prop System.String Comment { get; set; }
+  method Reactifact.AI.ToolApprovalAnswer <Clone>$()
+  method System.Void Deconstruct(System.Boolean&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ToolApprovalAnswer)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolApprovalAnswer, Reactifact.AI.ToolApprovalAnswer)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolApprovalAnswer, Reactifact.AI.ToolApprovalAnswer)
+type Reactifact.AI.ToolApprovalDeniedException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  prop System.String ToolName { get; }
+type Reactifact.AI.ToolApprovalOutcome : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Approved
+  enum-value Denied
+  enum-value Pending
+type Reactifact.AI.ToolAttribute : System.Attribute
+  ctor ()
+  prop System.String Description { get; set; }
+  prop System.Boolean Destructive { get; set; }
+  prop System.String Group { get; set; }
+  prop System.String[] Keywords { get; set; }
+  prop System.Boolean Mutating { get; set; }
+  prop System.String Name { get; set; }
+  prop System.Boolean RequiresApproval { get; set; }
+  prop System.String[] Tags { get; set; }
+  prop System.String Title { get; set; }
+  prop System.String WhenToUse { get; set; }
+type Reactifact.AI.ToolCallDeltaEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ToolCallDeltaEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, System.Int32, System.String, Reactifact.AI.LLMToolCall, System.String)
+  prop System.String ArgumentsDelta { get; set; }
+  prop Reactifact.AI.LLMToolCall Call { get; set; }
+  prop System.String CallId { get; set; }
+  prop System.Int32 Index { get; set; }
+  prop System.String Kind { get; }
+  prop System.Int32 Round { get; set; }
+  method virtual Reactifact.AI.ToolCallDeltaEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.Int32&, System.String&, Reactifact.AI.LLMToolCall&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ToolCallDeltaEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolCallDeltaEvent, Reactifact.AI.ToolCallDeltaEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolCallDeltaEvent, Reactifact.AI.ToolCallDeltaEvent)
+type Reactifact.AI.ToolCallStartedEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ToolCallStartedEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, Reactifact.AI.LLMToolCall, System.String)
+  prop Reactifact.AI.LLMToolCall Call { get; set; }
+  prop System.String Kind { get; }
+  prop System.Int32 Round { get; set; }
+  prop System.String Tool { get; set; }
+  method virtual Reactifact.AI.ToolCallStartedEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, Reactifact.AI.LLMToolCall&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ToolCallStartedEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolCallStartedEvent, Reactifact.AI.ToolCallStartedEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolCallStartedEvent, Reactifact.AI.ToolCallStartedEvent)
+type Reactifact.AI.ToolCallsReadyEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ToolCallsReadyEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  ctor (System.Int32, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMToolCall>)
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMToolCall> Calls { get; set; }
+  prop System.String Kind { get; }
+  prop System.Int32 Round { get; set; }
+  method virtual Reactifact.AI.ToolCallsReadyEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.LLMToolCall, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Boolean Equals(Reactifact.AI.ToolCallsReadyEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolCallsReadyEvent, Reactifact.AI.ToolCallsReadyEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolCallsReadyEvent, Reactifact.AI.ToolCallsReadyEvent)
+type Reactifact.AI.ToolClarifyAnswer : System.Object | System.IEquatable<Reactifact.AI.ToolClarifyAnswer>
+  ctor (System.String)
+  prop System.String Answer { get; set; }
+  method Reactifact.AI.ToolClarifyAnswer <Clone>$()
+  method System.Void Deconstruct(System.String&)
+  method System.Boolean Equals(Reactifact.AI.ToolClarifyAnswer)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolClarifyAnswer, Reactifact.AI.ToolClarifyAnswer)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolClarifyAnswer, Reactifact.AI.ToolClarifyAnswer)
+type Reactifact.AI.ToolInvocationContext : System.Object | System.IEquatable<Reactifact.AI.ToolInvocationContext>
+  ctor (Reactifact.RuntimeResources, System.String)
+  prop Reactifact.RuntimeResources Resources { get; set; }
+  prop System.String ToolCallId { get; set; }
+  method Reactifact.AI.ToolInvocationContext <Clone>$()
+  method System.Void Deconstruct(Reactifact.RuntimeResources&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ToolInvocationContext)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolInvocationContext, Reactifact.AI.ToolInvocationContext)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolInvocationContext, Reactifact.AI.ToolInvocationContext)
+type Reactifact.AI.ToolLoop : System.Object
+  method static System.Threading.Tasks.Task<Reactifact.AI.ToolLoopResult> ResumeAsync(Reactifact.AI.ILLMProvider, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, Reactifact.AI.ToolLoopState, Reactifact.AI.ToolApprovalOutcome, Reactifact.AI.ToolLoopOptions, Reactifact.AI.IToolApprovalGate, Reactifact.RuntimeResources, System.Threading.CancellationToken, System.Action<System.String, Reactifact.ProgressKind, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>>, System.Action<Reactifact.AI.ToolLoopEvent>)
+  method static System.Threading.Tasks.Task<Reactifact.AI.ToolLoopResult> ResumeClarificationAsync(Reactifact.AI.ILLMProvider, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, Reactifact.AI.ToolLoopState, System.String, Reactifact.AI.ToolLoopOptions, Reactifact.AI.IToolApprovalGate, Reactifact.RuntimeResources, System.Threading.CancellationToken, System.Action<System.String, Reactifact.ProgressKind, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>>, System.Action<Reactifact.AI.ToolLoopEvent>)
+  method static System.Threading.Tasks.Task<Reactifact.AI.ToolLoopResult> RunAsync(Reactifact.AI.ILLMProvider, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, Reactifact.AI.ToolLoopOptions, Reactifact.AI.IToolApprovalGate, Reactifact.RuntimeResources, System.Threading.CancellationToken, System.Action<System.String, Reactifact.ProgressKind, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>>, System.Action<Reactifact.AI.ToolLoopEvent>)
+  method static System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.ToolLoopEvent> RunEventsAsync(Reactifact.AI.ILLMProvider, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, Reactifact.AI.ToolLoopOptions, Reactifact.AI.IToolApprovalGate, Reactifact.RuntimeResources, System.Threading.CancellationToken)
+type Reactifact.AI.ToolLoopBudgetSource : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value None
+  enum-value ToolCalls
+  enum-value Seconds
+  enum-value Tokens
+  enum-value Cost
+type Reactifact.AI.ToolLoopEvent : System.Object | System.IEquatable<Reactifact.AI.ToolLoopEvent>
+  prop System.String Kind { get; }
+  method abstract Reactifact.AI.ToolLoopEvent <Clone>$()
+  method virtual System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
+  method abstract System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolLoopEvent, Reactifact.AI.ToolLoopEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolLoopEvent, Reactifact.AI.ToolLoopEvent)
+type Reactifact.AI.ToolLoopFinalAnswerMode : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Always
+  enum-value Never
+  enum-value LastText
+type Reactifact.AI.ToolLoopOptions : System.Object
+  ctor ()
+  prop System.Boolean AllowClarify { get; set; }
+  prop Reactifact.Budget Budget { get; set; }
+  prop Reactifact.AI.LLMToolCatalog Catalog { get; set; }
+  prop System.Func<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>, System.Collections.Generic.IReadOnlyList<Reactifact.AI.ToolObservation>, System.Int32, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>>> CompactHistory { get; set; }
+  prop System.Func<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>, System.String, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.String>> Fallback { get; set; }
+  prop Reactifact.AI.ToolLoopFinalAnswerMode FinalAnswerOnBudget { get; set; }
+  prop System.Func<Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.String>> GuardTool { get; set; }
+  prop System.Nullable<System.Int32> KeepRecentObservations { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> MandatoryTools { get; set; }
+  prop System.Int32 MaxAsks { get; set; }
+  prop System.Int32 MaxIterations { get; set; }
+  prop System.Nullable<System.Int32> MaxObservationChars { get; set; }
+  prop System.Nullable<System.Int32> MaxOutputTokens { get; set; }
+  prop System.Int32 MaxToolCalls { get; set; }
+  prop System.String Model { get; set; }
+  prop System.Action<Reactifact.AI.ToolLoopEvent> OnEvent { get; set; }
+  prop System.Action<Reactifact.AI.ToolObservation> OnToolResult { get; set; }
+  prop Reactifact.Pricer Pricer { get; set; }
+  prop System.String QuotaKey { get; set; }
+  prop System.Func<Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.String, System.String> RedactToolOutput { get; set; }
+  prop System.Nullable<System.Text.Json.JsonElement> ResponseFormat { get; set; }
+  prop System.Boolean RetryToolErrors { get; set; }
+  prop System.Boolean Stream { get; set; }
+  prop System.String SystemPrompt { get; set; }
+  prop System.Nullable<System.Double> Temperature { get; set; }
+  prop Reactifact.AI.IToolPolicy ToolPolicy { get; set; }
+  prop System.Int32 ToolRetryAttempts { get; set; }
+  prop System.TimeSpan ToolRetryDelay { get; set; }
+  prop System.Func<Reactifact.AI.ToolSelectionContext, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>>> ToolSelector { get; set; }
+type Reactifact.AI.ToolLoopResult : System.Object
+  ctor ()
+  prop System.Nullable<Reactifact.AI.ToolLoopBudgetSource> BudgetSource { get; set; }
+  prop System.Int64 CompletionTokens { get; }
+  prop System.Double Cost { get; }
+  prop System.String Error { get; set; }
+  prop System.String FinalAnswer { get; set; }
+  prop System.String FinalText { get; }
+  prop System.String LastAssistantText { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.ToolObservation> Observations { get; set; }
+  prop Reactifact.AI.LLMToolCall PendingCall { get; }
+  prop System.String PendingQuestion { get; }
+  prop System.Int64 PromptTokens { get; }
+  prop Reactifact.AI.ToolLoopState State { get; set; }
+  prop Reactifact.AI.ToolLoopStatus Status { get; set; }
+  prop System.String StopReason { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> ToolsUsed { get; }
+  prop System.Int64 TotalTokens { get; }
+type Reactifact.AI.ToolLoopState : System.Object | System.IEquatable<Reactifact.AI.ToolLoopState>
+  ctor ()
+  prop System.Int32 Asks { get; set; }
+  prop System.Int64 CompletionTokens { get; set; }
+  prop System.Double Cost { get; set; }
+  prop System.Int32 Iterations { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage> Messages { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.ToolObservation> Observations { get; set; }
+  prop Reactifact.AI.LLMToolCall PendingCall { get; set; }
+  prop System.String PendingQuestionText { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMToolCall> PendingRemaining { get; set; }
+  prop System.Int64 PromptTokens { get; set; }
+  prop System.Int32 ToolCallsExecuted { get; set; }
+  prop System.Int64 TotalTokens { get; }
+  method Reactifact.AI.ToolLoopState <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.ToolLoopState)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolLoopState, Reactifact.AI.ToolLoopState)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolLoopState, Reactifact.AI.ToolLoopState)
+type Reactifact.AI.ToolLoopStatus : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Completed
+  enum-value WaitingForApproval
+  enum-value WaitingForClarification
+  enum-value MaxIterationsExceeded
+  enum-value MaxToolCallsExceeded
+  enum-value BudgetExceeded
+type Reactifact.AI.ToolObservation : System.Object | System.IEquatable<Reactifact.AI.ToolObservation>
+  ctor ()
+  prop System.Int32 Attempts { get; set; }
+  prop Reactifact.AI.LLMToolCall Call { get; set; }
+  prop System.String Error { get; set; }
+  prop System.String ModelOutput { get; set; }
+  prop System.Boolean Ok { get; }
+  prop System.String Output { get; set; }
+  prop System.String Tool { get; }
+  method Reactifact.AI.ToolObservation <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.ToolObservation)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolObservation, Reactifact.AI.ToolObservation)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolObservation, Reactifact.AI.ToolObservation)
+type Reactifact.AI.ToolPolicyAction : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Allow
+  enum-value Deny
+  enum-value Approve
+type Reactifact.AI.ToolPolicyDecision : System.Object | System.IEquatable<Reactifact.AI.ToolPolicyDecision>
+  ctor (Reactifact.AI.ToolPolicyAction, System.String, System.String, System.String)
+  prop Reactifact.AI.ToolPolicyAction Action { get; set; }
+  prop System.Boolean Allowed { get; }
+  prop System.String Code { get; set; }
+  prop System.String Policy { get; set; }
+  prop System.String Reason { get; set; }
+  method Reactifact.AI.ToolPolicyDecision <Clone>$()
+  method System.Void Deconstruct(Reactifact.AI.ToolPolicyAction&, System.String&, System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ToolPolicyDecision)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolPolicyDecision, Reactifact.AI.ToolPolicyDecision)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolPolicyDecision, Reactifact.AI.ToolPolicyDecision)
+type Reactifact.AI.ToolResultReadyEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ToolLoopEvent>, System.IEquatable<Reactifact.AI.ToolResultReadyEvent>
+  ctor (System.Int32, System.String, System.String, System.Boolean, System.Int32, System.String)
+  prop System.String CallId { get; set; }
+  prop System.Int32 Chars { get; set; }
+  prop System.String Error { get; set; }
+  prop System.String Kind { get; }
+  prop System.Boolean Ok { get; set; }
+  prop System.Int32 Round { get; set; }
+  prop System.String Tool { get; set; }
+  method virtual Reactifact.AI.ToolResultReadyEvent <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.String&, System.String&, System.Boolean&, System.Int32&, System.String&)
+  method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
+  method System.Boolean Equals(Reactifact.AI.ToolResultReadyEvent)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ToPayload()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolResultReadyEvent, Reactifact.AI.ToolResultReadyEvent)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolResultReadyEvent, Reactifact.AI.ToolResultReadyEvent)
+type Reactifact.AI.ToolSelectionContext : System.Object | System.IEquatable<Reactifact.AI.ToolSelectionContext>
+  ctor (System.Int32, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AI.ToolObservation>, System.Collections.Generic.IReadOnlyList<System.String>)
+  prop System.Collections.Generic.IReadOnlyList<System.String> AvailableTools { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.ToolObservation> Observations { get; set; }
+  prop System.String Query { get; set; }
+  prop System.Int32 Round { get; set; }
+  method Reactifact.AI.ToolSelectionContext <Clone>$()
+  method System.Void Deconstruct(System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.ToolObservation, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Boolean Equals(Reactifact.AI.ToolSelectionContext)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.ToolSelectionContext, Reactifact.AI.ToolSelectionContext)
+  method static System.Boolean op_Inequality(Reactifact.AI.ToolSelectionContext, Reactifact.AI.ToolSelectionContext)
+type Reactifact.AI.TracingLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (Reactifact.AI.ILLMProvider)
+  prop Reactifact.AI.ILLMProvider Inner { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+type Reactifact.AI.VideoProvider : System.Object
+  prop System.String BaseUrl { get; }
+  prop System.String Model { get; }
+  prop System.Int32 RetryAttempts { get; }
+  prop System.Double Timeout { get; }
+  method System.Threading.Tasks.ValueTask<System.Byte[]> DownloadAsync(Reactifact.AI.VideoResult, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.AI.VideoResult> FetchAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.String> GenerateAsync(System.String, System.String, System.Nullable<System.Double>, System.String, System.String, System.String, System.Nullable<System.Int32>, System.Nullable<System.Int32>, System.String, System.Nullable<System.Double>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.Task<Reactifact.AI.VideoResult> PollAsync(System.String, System.Nullable<System.TimeSpan>, System.Nullable<System.TimeSpan>, System.Threading.CancellationToken)
+type Reactifact.AI.VideoResult : System.Object | System.IEquatable<Reactifact.AI.VideoResult>
+  ctor ()
+  prop System.Byte[] Data { get; set; }
+  prop System.String Error { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Extra { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String Status { get; set; }
+  prop System.String Url { get; set; }
+  method Reactifact.AI.VideoResult <Clone>$()
+  method System.Boolean Equals(Reactifact.AI.VideoResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.AI.VideoResult, Reactifact.AI.VideoResult)
+  method static System.Boolean op_Inequality(Reactifact.AI.VideoResult, Reactifact.AI.VideoResult)

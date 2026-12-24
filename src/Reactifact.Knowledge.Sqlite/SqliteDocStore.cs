@@ -1,24 +1,18 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Reactifact.Internal;
 
 namespace Reactifact.Knowledge;
 
 /// <summary>SQLite-backed incremental doc store with run history.</summary>
 public sealed class SqliteDocStore : IDocStore
 {
-    private readonly object _gate = new();
-    private readonly string _path;
+    private const string MigrationComponent = "knowledge.docstore";
 
-    /// <summary>Creates a SQLite doc store.</summary>
-    public SqliteDocStore(string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        _path = System.IO.Path.GetFullPath(path);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
-        lock (_gate)
-        {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
+    private static readonly SqliteMigration[] SchemaMigrations =
+    [
+        new(1, "doc store baseline",
+            (connection, transaction) => SqliteSchemaMigrations.Execute(connection, transaction, """
                 CREATE TABLE IF NOT EXISTS sources (
                     source_id TEXT PRIMARY KEY,
                     signature TEXT NOT NULL
@@ -47,8 +41,22 @@ public sealed class SqliteDocStore : IDocStore
                     embed_cache_misses INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS idx_runs_source ON runs(source_id, id DESC);
-                """;
-            command.ExecuteNonQuery();
+                """)),
+    ];
+
+    private readonly object _gate = new();
+    private readonly string _path;
+
+    /// <summary>Creates a SQLite doc store.</summary>
+    public SqliteDocStore(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        _path = System.IO.Path.GetFullPath(path);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
+        lock (_gate)
+        {
+            using var connection = Open();
+            SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
         }
     }
 

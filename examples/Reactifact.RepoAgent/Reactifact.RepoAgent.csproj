@@ -2,7 +2,6 @@
   <PropertyGroup>
     <AssemblyName>Reactifact.RepoAgent</AssemblyName>
     <RootNamespace>Reactifact.RepoAgentExample</RootNamespace>
-    <Version>0.53.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />

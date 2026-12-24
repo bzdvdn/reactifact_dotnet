@@ -20,12 +20,12 @@
 Перед pull request выполните:
 
 ```bash
-dotnet build Reactifact.sln
-dotnet format Reactifact.sln --verify-no-changes --no-restore
+dotnet build Reactifact.slnx
+dotnet format Reactifact.slnx --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-Для применения форматирования: `dotnet format Reactifact.sln --no-restore`.
+Для применения форматирования: `dotnet format Reactifact.slnx --no-restore`.
 
 ### Снимок публичного API
 

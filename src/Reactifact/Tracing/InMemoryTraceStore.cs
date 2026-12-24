@@ -1,7 +1,7 @@
 namespace Reactifact;
 
 /// <summary>Thread-safe in-memory trace store with reviewer tags, useful for tests and local dashboards.</summary>
-public sealed class InMemoryTraceStore : ITraceQueryStore, ITraceReviewStore
+public sealed class InMemoryTraceStore : IAsyncTraceStore, ITraceQueryStore, ITraceReviewStore
 {
     private readonly object _gate = new();
     private readonly List<RunTrace> _traces = [];
@@ -40,6 +40,14 @@ public sealed class InMemoryTraceStore : ITraceQueryStore, ITraceReviewStore
                 _traces.RemoveRange(0, remove);
             }
         }
+    }
+
+    /// <inheritdoc />
+    public ValueTask SaveAsync(RunTrace trace, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Save(trace);
+        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />
