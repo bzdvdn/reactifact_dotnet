@@ -50,6 +50,11 @@ package boundaries.
   `ReflectionLoop` and `Swarm` flow recipes; `Reactifact.Sandbox` package
   (fake and Docker/Podman backends, `SandboxTool`); examples `Crew`, `Tour`,
   `MedicLab`, `Repair`, `CodeReview`, `ForkLab` and `Workspaces`.
+- **Audit hardening (v0.48.1):** `Audit.BuildReport` receipts with provenance,
+  per-artifact hashes, source locators and `CodeVersion`/`ModelId`/
+  `PromptVersion`/`Metadata` markers (JSON/Markdown); hardened Support example
+  with business-keyed refund ids, approval decision-hash binding + TTL and
+  stale/expired approval rejection; SQLite trace store runs in WAL mode.
 - **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
   trace columns, tags/annotations, comparison/export, trace redaction, canonical
   chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.

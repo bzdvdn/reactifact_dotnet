@@ -114,6 +114,36 @@ var result = await scenario.RunAsync();
 `Fault<T>` uses `DispatchProxy` (interfaces only), expectations aggregate into
 `ScenarioAssertionException`, and golden snapshots are deterministic JSON.
 
+## Audit receipts and context hashing
+
+`Audit.BuildReport(context, answer)` turns a finished run into a portable
+receipt (`AuditReport`, JSON or Markdown): the answer content hash, the
+provenance chain with per-artifact hashes, relation edges, source locators and
+`ContextSha256`.
+
+`ContextHashing.ContextHash(context)` covers canonical **state**: context
+version, every artifact's id/type/version and canonical content hash, plus
+relations. Timestamps are excluded, so identical state hashes identically. It
+is not a hash of code, model or prompt: different prose changes the answer's
+content hash, while a semantically identical state produced by another model,
+prompt or code version hashes the same.
+
+Receipts therefore record those version markers alongside the hash:
+`AuditReport.CodeVersion` (`REACTIFACT_CODE_VERSION` when set, otherwise the
+package version), `ModelId` (explicit `model_id` resource extra, a registered
+provider's `Model`, or provider type name), `PromptVersion` and `Metadata` (for
+example a domain `policy_version`).
+
+```csharp
+var report = Audit.BuildReport(
+    result.Context,
+    result.Require<Reply>(),
+    sessionId: "support-1",
+    promptVersion: "support:v2",
+    metadata: new Dictionary<string, string> { ["policy_version"] = policyVersion });
+Console.WriteLine(Audit.ReportToMarkdown(report));
+```
+
 ## Offline evaluation
 
 - `Metrics`: `Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`,

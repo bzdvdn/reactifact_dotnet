@@ -43,7 +43,7 @@ Reactifact для .NET — идиоматичный порт Python-фреймв
 
 | Область | Точки входа |
 | --- | --- |
-| Ядро | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch`, `Budget`, `QuotaTracker`, `EvalRunner`, `PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm` |
+| Ядро | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch`, `Budget`, `QuotaTracker`, `EvalRunner`, `Audit`, `PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm` |
 | AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `AccountedLLMProvider`, `LLMJudge`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
 | Песочница | `Reactifact.Sandbox` — `ISandboxBackend`, `SandboxPolicy`, `FakeSandboxBackend`, `DockerSandboxBackend`, `SandboxTool` |
 | Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, шаблоны trace UI |

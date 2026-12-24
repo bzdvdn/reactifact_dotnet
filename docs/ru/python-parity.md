@@ -51,6 +51,11 @@ Reactifact для .NET — порт Python-фреймворка
   `MapReduce`, `ReflectionLoop` и `Swarm`; пакет `Reactifact.Sandbox`
   (fake- и Docker/Podman-бэкенды, `SandboxTool`); примеры `Crew`, `Tour`,
   `MedicLab`, `Repair`, `CodeReview`, `ForkLab` и `Workspaces`.
+- **Audit hardening (v0.48.1):** отчёты `Audit.BuildReport` с провенансом,
+  хешами артефактов, локаторами источников и маркерами `CodeVersion`/`ModelId`/
+  `PromptVersion`/`Metadata` (JSON/Markdown); усиленный Support-пример со
+  стабильными business-id/refund key, привязкой approval к хешу решения и TTL,
+  отклонением устаревших approval; SQLite trace store в режиме WAL.
 - **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
   колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
   канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval

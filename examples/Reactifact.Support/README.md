@@ -42,6 +42,25 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
 | `data/` | `orders.json`, `policy.json`, `policy.md` fixtures. |
 | `web/index.html` | Static chat UI. |
 
+## Audit and integrity
+
+- **The model does not compute money.** `decide` is deterministic; the model may
+  only rephrase the reply and a response that drops the order id or changes the
+  amount is ignored (the deterministic reply is used).
+- **Idempotency is business-keyed.** `Order`, `Policy` and `Decision` use
+  stable order-scoped ids; `Decision.RefundKey` is
+  `refund:{order_id}:{policy_version}` (`PolicyVersion` is the hash of the
+  refund rules in `policy.json`). The same order asked about in two sessions
+  yields the same external refund idempotency key instead of two credits.
+- **Approval is bound to the decision and expires.** The manager approval
+  `PendingQuestion` records the exact `Decision` content hash, policy version,
+  refund key and `approval_ttl_seconds` from `policy.json`; `finalize` refuses a
+  stale or expired approval with an escalated reply instead of applying a
+  recomputed amount.
+- **Audit receipts.** Build a portable receipt with `Audit.BuildReport(context,
+  reply)` (JSON or Markdown); set `REACTIFACT_CODE_VERSION` to the deployment
+  git SHA and pass `metadata` such as `policy_version`.
+
 ## Configuration
 
 Copy `.env.example` to `.env` and set a provider key for optional LLM prose.

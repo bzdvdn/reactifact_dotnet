@@ -114,6 +114,36 @@ var result = await scenario.RunAsync();
 агрегируются в `ScenarioAssertionException`, golden-снимки — детерминированный
 JSON.
 
+## Аудируемые отчёты и хеширование контекста
+
+`Audit.BuildReport(context, answer)` превращает завершённый запуск в
+переносимый отчёт (`AuditReport`, JSON или Markdown): хеш содержимого ответа,
+цепочку провенанса с хешами артефактов, рёбра связей, локаторы источников и
+`ContextSha256`.
+
+`ContextHashing.ContextHash(context)` покрывает каноническое **состояние**:
+версию контекста, id/тип/версию и канонический хеш содержимого каждого
+артефакта, а также связи. Таймстемпы исключены, поэтому одинаковое состояние
+хешируется одинаково. Это не хеш кода, модели или промпта: другой текст меняет
+хеш содержимого ответа, но семантически то же состояние, полученное другой
+моделью, промптом или версией кода, даст тот же хеш.
+
+Поэтому отчёты записывают версии рядом с хешем: `AuditReport.CodeVersion`
+(`REACTIFACT_CODE_VERSION`, иначе версия пакета), `ModelId` (явный ресурс
+`model_id`, свойство `Model` зарегистрированного провайдера или имя типа
+провайдера), `PromptVersion` и `Metadata` (например, доменный
+`policy_version`).
+
+```csharp
+var report = Audit.BuildReport(
+    result.Context,
+    result.Require<Reply>(),
+    sessionId: "support-1",
+    promptVersion: "support:v2",
+    metadata: new Dictionary<string, string> { ["policy_version"] = policyVersion });
+Console.WriteLine(Audit.ReportToMarkdown(report));
+```
+
 ## Офлайн-оценка
 
 - `Metrics`: `Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`,
