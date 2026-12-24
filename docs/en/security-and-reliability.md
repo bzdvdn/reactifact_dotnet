@@ -75,6 +75,13 @@ loopback, private/link-local/metadata IP ranges, disables automatic redirects
 and re-validates every redirect hop. The default HTTP client resolves and pins
 validated addresses during connection.
 
+## Stress and concurrency checks
+
+`dotnet test --filter Category=Stress` runs the bounded stress suite: parallel
+runs on a shared application, parallel chat sessions and same-session turns,
+first-save races across InMemory/File/SQLite stores, retention under concurrent
+trace writes and concurrent HTTP `/run` requests.
+
 ## Session and trace ownership
 
 - Stores implementing `ISessionOwnerStore` (`InMemory`, `File`, `Sqlite`,

@@ -72,6 +72,13 @@ HTTP-клиент валидирует и пиннит адреса при по�
 key) применяется только к записываемому тексту трасс, не к живому контексту.
 Настраивается через `RuntimeResources.Redactor`.
 
+## Stress- и concurrency-проверки
+
+`dotnet test --filter Category=Stress` запускает ограниченный stress-набор:
+параллельные запуски на общем application, параллельные чат-сессии и ходы
+одной сессии, гонки первого сохранения для InMemory/File/SQLite stores,
+retention при конкурентной записи трасс и конкурентные HTTP `/run` запросы.
+
 ## Владение сессиями и трассами
 
 - Stores, реализующие `ISessionOwnerStore` (`InMemory`, `File`, `Sqlite`,
