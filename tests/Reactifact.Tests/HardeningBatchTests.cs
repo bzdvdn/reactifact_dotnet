@@ -170,6 +170,87 @@ public class HardeningBatchTests
     }
 
     [Fact]
+    public async Task Trace_Query_Store_Supports_Filters_Pagination_And_Owner_Visibility()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "reactifact-query-" + Guid.NewGuid().ToString("N"));
+        var database = Path.Combine(temp, "traces.db");
+        try
+        {
+            var stores = new ITraceQueryStore[]
+            {
+                new InMemoryTraceStore(),
+                new SqliteTraceStore(database),
+            };
+            foreach (var store in stores)
+            {
+                store.Save(new RunTrace
+                {
+                    Id = "t1",
+                    Flow = "f",
+                    OwnerId = "alice",
+                    SessionId = "s1",
+                    Outcome = RunOutcome.Completed,
+                    Errors = 0,
+                });
+                store.Save(new RunTrace
+                {
+                    Id = "t2",
+                    Flow = "f",
+                    OwnerId = "alice",
+                    SessionId = "s1",
+                    Outcome = RunOutcome.Completed,
+                    Errors = 1,
+                });
+                store.Save(new RunTrace
+                {
+                    Id = "t3",
+                    Flow = "f",
+                    OwnerId = "bob",
+                    SessionId = "s2",
+                    Outcome = RunOutcome.Completed,
+                    Errors = 0,
+                });
+                store.Save(new RunTrace
+                {
+                    Id = "t4",
+                    Flow = "f",
+                    OwnerId = "",
+                    SessionId = "s3",
+                    Outcome = RunOutcome.Completed,
+                    Errors = 0,
+                });
+
+                var alice = store.Query(new TraceQuery { OwnerId = "alice", Limit = 1, Offset = 0 });
+                Assert.Equal(2, alice.Total);
+                Assert.Equal("t2", Assert.Single(alice.Items).Id);
+                var page2 = store.Query(new TraceQuery { OwnerId = "alice", Limit = 1, Offset = 1 });
+                Assert.Equal("t1", Assert.Single(page2.Items).Id);
+                var withUnowned = store.Query(new TraceQuery
+                {
+                    OwnerId = "alice",
+                    IncludeUnowned = true,
+                    Limit = 10,
+                    NewestFirst = false,
+                });
+                Assert.Equal(3, withUnowned.Total);
+                Assert.Equal(["t1", "t2", "t4"], withUnowned.Items.Select(trace => trace.Id).ToArray());
+                var session = store.Query(new TraceQuery { SessionId = "s1", HasErrors = true, Limit = 10 });
+                Assert.Equal("t2", Assert.Single(session.Items).Id);
+                Assert.Equal(1, store.Query(new TraceQuery { Search = "bob", Limit = 10 }).Total);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(temp))
+            {
+                Directory.Delete(temp, recursive: true);
+            }
+        }
+        await Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task Http_Chat_Returns_409_On_Session_Concurrency_Conflict()
     {
         var builder = WebApplication.CreateBuilder();

@@ -17,7 +17,9 @@ Reactifact пока не полностью готов к NativeAOT/trimming. В
   `ArtifactTypes.Register<T>()`. Перед восстановлением snapshot в
   trimmed/AOT-процессе зарегистрируйте все типы payload.
 
-Рекомендуемый smoke-тест перед заявлением AOT-поддержки: опубликовать минимальный
-flow с `PublishAot=true`, зарегистрировать все типы артефактов и прогнать flow
-плюс один round-trip snapshot. До этого считайте WebAssembly/AOT trimming
+Минимальный smoke-пример находится в `examples/Reactifact.AotSmoke`; CI
+публикует его с `-r linux-x64` и запускает нативный бинарник. Перед заявлением
+AOT-поддержки для host-приложения опубликуйте минимальный flow с
+`PublishAot=true`, зарегистрируйте все типы артефактов и прогоните flow плюс
+один round-trip snapshot. До этого считайте WebAssembly/AOT trimming
 экспериментальным, а для production используйте обычную .NET 10 публикацию.

@@ -9,6 +9,7 @@ namespace Reactifact.AspNetCore;
 internal sealed class UiTraceService
 {
     private readonly ITraceStore _store;
+    private readonly ITraceQueryStore? _query;
     private readonly ITraceReviewStore? _review;
     private readonly IReadOnlyList<TraceColumn> _columns;
     private readonly object _gate = new();
@@ -20,6 +21,7 @@ internal sealed class UiTraceService
     public UiTraceService(ITraceStore store, IReadOnlyList<TraceColumn>? columns = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _query = store as ITraceQueryStore;
         _review = store as ITraceReviewStore;
         _columns = columns ?? [];
     }
@@ -51,7 +53,22 @@ internal sealed class UiTraceService
     public IReadOnlyList<RunTrace> AllTraces()
     {
         var byId = new Dictionary<string, RunTrace>(StringComparer.Ordinal);
-        foreach (var trace in _store.List())
+        IEnumerable<RunTrace> source;
+        if (_query is not null && TraceAccessScope.OwnerId is { } owner)
+        {
+            source = _query.Query(new TraceQuery
+            {
+                OwnerId = owner,
+                IncludeUnowned = true,
+                Limit = int.MaxValue,
+                NewestFirst = false,
+            }).Items;
+        }
+        else
+        {
+            source = _store.List();
+        }
+        foreach (var trace in source)
         {
             if (!_deleted.Contains(trace.Id) && TraceAccessScope.CanSee(trace))
             {

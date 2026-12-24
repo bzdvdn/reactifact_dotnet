@@ -113,6 +113,10 @@ trace writes and concurrent HTTP `/run` requests.
   (`System.Diagnostics.Metrics`).
 - `SqliteTraceStore` supports `maxTraces` retention; `PostgresTraceStore` has
   the equivalent `maxTraces` option.
+- `ITraceQueryStore` (`TraceQuery`/`TracePage`) provides store-side filtered and
+  paginated trace queries; `InMemoryTraceStore`, `SqliteTraceStore` and
+  `PostgresTraceStore` implement it, and the trace dashboard uses owner-pushed
+  queries when available.
 
 ## Operational limits
 

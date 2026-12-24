@@ -428,7 +428,7 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
         }
         builder.AppendLine("        }");
         builder.AppendLine();
-        builder.AppendLine("        private static void Register(global::System.Type type, string methodName, global::System.Reflection.BindingFlags flags, global::System.Type[] parameters, global::Reactifact.NodeBinderFactory factory)");
+        builder.AppendLine("        private static void Register([global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods | global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicMethods)] global::System.Type type, string methodName, global::System.Reflection.BindingFlags flags, global::System.Type[] parameters, global::Reactifact.NodeBinderFactory factory)");
         builder.AppendLine("        {");
         builder.AppendLine("            var method = type.GetMethod(methodName, flags, null, parameters, null);");
         builder.AppendLine("            if (method is not null) global::Reactifact.NodeMethodRegistry.Register(method, factory);");

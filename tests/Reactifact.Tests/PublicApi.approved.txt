@@ -1204,6 +1204,8 @@ type Reactifact.ISource : void
   method abstract System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method virtual System.Threading.Tasks.ValueTask<Reactifact.ResolvedSource> ResolveCapturedAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method virtual System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
+type Reactifact.ITraceQueryStore : void | Reactifact.ITraceStore
+  method abstract Reactifact.TracePage Query(Reactifact.TraceQuery)
 type Reactifact.ITraceReviewStore : void
   method abstract System.Collections.Generic.IReadOnlyList<Reactifact.TraceTagAssignment> Annotations(System.String)
   method abstract System.Void DeleteTag(System.String)
@@ -1255,7 +1257,7 @@ type Reactifact.InMemorySessionStore : System.Object | Reactifact.IAsyncConcurre
   method System.Threading.Tasks.ValueTask<System.Boolean> TryClaimOwnerAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Boolean TrySave(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Int64&)
   method System.Threading.Tasks.ValueTask<System.ValueTuple<System.Boolean, System.Int64>> TrySaveAsync(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Threading.CancellationToken)
-type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceReviewStore, Reactifact.ITraceStore
+type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceQueryStore, Reactifact.ITraceReviewStore, Reactifact.ITraceStore
   ctor (System.Nullable<System.Int32>)
   prop System.Nullable<System.Int32> MaxTraces { get; }
   method System.Collections.Generic.IReadOnlyList<Reactifact.TraceTagAssignment> Annotations(System.String)
@@ -1265,6 +1267,7 @@ type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceReviewStor
   method Reactifact.RunTrace Latest()
   method System.Collections.Generic.IReadOnlyList<Reactifact.RunTrace> List()
   method System.Collections.Generic.IReadOnlyList<Reactifact.TraceTag> ListTags()
+  method Reactifact.TracePage Query(Reactifact.TraceQuery)
   method System.Void RenameTag(System.String, System.String, System.String)
   method System.Void Save(Reactifact.RunTrace)
   method System.Void SetTagColor(System.String, System.String)
@@ -2836,6 +2839,39 @@ type Reactifact.TraceEvent : System.Object | System.IEquatable<Reactifact.TraceE
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.TraceEvent, Reactifact.TraceEvent)
   method static System.Boolean op_Inequality(Reactifact.TraceEvent, Reactifact.TraceEvent)
+type Reactifact.TracePage : System.Object | System.IEquatable<Reactifact.TracePage>
+  ctor (System.Collections.Generic.IReadOnlyList<Reactifact.RunTrace>, System.Int32)
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.RunTrace> Items { get; set; }
+  prop System.Int32 Total { get; set; }
+  method Reactifact.TracePage <Clone>$()
+  method System.Void Deconstruct(System.Collections.Generic.IReadOnlyList`1[[Reactifact.RunTrace, Reactifact, Version=0.53.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Int32&)
+  method System.Boolean Equals(Reactifact.TracePage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.TracePage, Reactifact.TracePage)
+  method static System.Boolean op_Inequality(Reactifact.TracePage, Reactifact.TracePage)
+type Reactifact.TraceQuery : System.Object | System.IEquatable<Reactifact.TraceQuery>
+  ctor ()
+  prop System.String Branch { get; set; }
+  prop System.Nullable<System.Boolean> HasErrors { get; set; }
+  prop System.Boolean IncludeUnowned { get; set; }
+  prop System.Int32 Limit { get; set; }
+  prop System.Boolean NewestFirst { get; set; }
+  prop System.Int32 Offset { get; set; }
+  prop System.String Outcome { get; set; }
+  prop System.String OwnerId { get; set; }
+  prop System.String ParentRunId { get; set; }
+  prop System.String Scope { get; set; }
+  prop System.String Search { get; set; }
+  prop System.String SessionId { get; set; }
+  method Reactifact.TraceQuery <Clone>$()
+  method System.Boolean Equals(Reactifact.TraceQuery)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.TraceQuery, Reactifact.TraceQuery)
+  method static System.Boolean op_Inequality(Reactifact.TraceQuery, Reactifact.TraceQuery)
 type Reactifact.TraceRelation : System.Object | System.IEquatable<Reactifact.TraceRelation>
   ctor (System.String, System.String, System.String, System.String, System.String)
   prop System.String Relation { get; set; }

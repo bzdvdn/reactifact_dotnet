@@ -1,7 +1,7 @@
 namespace Reactifact;
 
 /// <summary>Thread-safe in-memory trace store with reviewer tags, useful for tests and local dashboards.</summary>
-public sealed class InMemoryTraceStore : ITraceStore, ITraceReviewStore
+public sealed class InMemoryTraceStore : ITraceQueryStore, ITraceReviewStore
 {
     private readonly object _gate = new();
     private readonly List<RunTrace> _traces = [];
@@ -40,6 +40,77 @@ public sealed class InMemoryTraceStore : ITraceStore, ITraceReviewStore
                 _traces.RemoveRange(0, remove);
             }
         }
+    }
+
+    /// <inheritdoc />
+    public TracePage Query(TraceQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var limit = Math.Max(0, query.Limit);
+        var offset = Math.Max(0, query.Offset);
+        List<RunTrace> snapshot;
+        lock (_gate)
+        {
+            snapshot = [.. _traces];
+        }
+        if (query.NewestFirst)
+        {
+            snapshot.Reverse();
+        }
+        var matches = snapshot.Where(trace => Matches(trace, query)).ToList();
+        return new TracePage(matches.Skip(offset).Take(limit).ToArray(), matches.Count);
+    }
+
+    private static bool Matches(RunTrace trace, TraceQuery query)
+    {
+        if (!string.IsNullOrEmpty(query.SessionId) &&
+            !string.Equals(trace.SessionId, query.SessionId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (!string.IsNullOrEmpty(query.OwnerId))
+        {
+            var ownerMatch = string.Equals(trace.OwnerId, query.OwnerId, StringComparison.Ordinal);
+            var unownedMatch = query.IncludeUnowned && string.IsNullOrEmpty(trace.OwnerId);
+            if (!ownerMatch && !unownedMatch)
+            {
+                return false;
+            }
+        }
+        if (!string.IsNullOrEmpty(query.Outcome) &&
+            !string.Equals(trace.Outcome.ToString(), query.Outcome, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (!string.IsNullOrEmpty(query.Scope) &&
+            !string.Equals(trace.Scope, query.Scope, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (!string.IsNullOrEmpty(query.Branch) &&
+            !string.Equals(trace.Branch, query.Branch, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (!string.IsNullOrEmpty(query.ParentRunId) &&
+            !string.Equals(trace.ParentRunId, query.ParentRunId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (query.HasErrors is { } hasErrors &&
+            (trace.Errors > 0 || trace.Spans.Any(span => !span.Succeeded)) != hasErrors)
+        {
+            return false;
+        }
+        if (!string.IsNullOrEmpty(query.Search))
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(trace, JsonDefaults.Options);
+            if (!json.Contains(query.Search, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <inheritdoc />

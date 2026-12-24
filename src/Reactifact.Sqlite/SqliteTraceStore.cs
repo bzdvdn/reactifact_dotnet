@@ -8,7 +8,7 @@ namespace Reactifact.Sqlite;
 /// SQLite-backed run trace store preserving save order and durable reviewer
 /// tags/annotations (<c>reactifact_tags</c>, <c>reactifact_run_tags</c>).
 /// </summary>
-public sealed class SqliteTraceStore : ITraceStore, ITraceReviewStore
+public sealed class SqliteTraceStore : ITraceQueryStore, ITraceReviewStore
 {
     private readonly object _gate = new();
     private readonly string _connectionString;
@@ -78,6 +78,84 @@ public sealed class SqliteTraceStore : ITraceStore, ITraceReviewStore
                 prune.ExecuteNonQuery();
             }
             transaction.Commit();
+        }
+    }
+
+    /// <inheritdoc />
+    public TracePage Query(TraceQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var limit = Math.Max(0, query.Limit);
+        var offset = Math.Max(0, query.Offset);
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            var where = new List<string> { "1=1" };
+            void Add(string clause, string name, object? value)
+            {
+                if (value is null)
+                {
+                    return;
+                }
+                where.Add(clause);
+                command.Parameters.AddWithValue(name, value);
+            }
+            Add("json_extract(json, '$.sessionId') = $session", "$session",
+                string.IsNullOrEmpty(query.SessionId) ? null : query.SessionId);
+            if (!string.IsNullOrEmpty(query.OwnerId))
+            {
+                if (query.IncludeUnowned)
+                {
+                    where.Add("(json_extract(json, '$.ownerId') = $owner OR json_extract(json, '$.ownerId') IS NULL OR json_extract(json, '$.ownerId') = '')");
+                }
+                else
+                {
+                    where.Add("json_extract(json, '$.ownerId') = $owner");
+                }
+                command.Parameters.AddWithValue("$owner", query.OwnerId);
+            }
+            Add("LOWER(json_extract(json, '$.outcome')) = LOWER($outcome)", "$outcome",
+                string.IsNullOrEmpty(query.Outcome) ? null : query.Outcome);
+            Add("json_extract(json, '$.scope') = $scope", "$scope",
+                string.IsNullOrEmpty(query.Scope) ? null : query.Scope);
+            Add("json_extract(json, '$.branch') = $branch", "$branch",
+                string.IsNullOrEmpty(query.Branch) ? null : query.Branch);
+            Add("json_extract(json, '$.parentRunId') = $parent", "$parent",
+                string.IsNullOrEmpty(query.ParentRunId) ? null : query.ParentRunId);
+            if (query.HasErrors is { } hasErrors)
+            {
+                where.Add(hasErrors
+                    ? "CAST(json_extract(json, '$.errors') AS INTEGER) > 0"
+                    : "COALESCE(CAST(json_extract(json, '$.errors') AS INTEGER), 0) = 0");
+            }
+            Add("json LIKE '%' || $search || '%'", "$search",
+                string.IsNullOrEmpty(query.Search) ? null : query.Search);
+            var whereSql = string.Join(" AND ", where);
+            using (var count = connection.CreateCommand())
+            {
+                count.CommandText = $"SELECT COUNT(*) FROM reactifact_traces WHERE {whereSql};";
+                foreach (System.Data.IDataParameter parameter in command.Parameters)
+                {
+                    count.Parameters.AddWithValue(parameter.ParameterName, parameter.Value);
+                }
+                var total = Convert.ToInt32(count.ExecuteScalar());
+                command.CommandText = $"""
+                    SELECT json FROM reactifact_traces
+                    WHERE {whereSql}
+                    ORDER BY seq {(query.NewestFirst ? "DESC" : "ASC")}
+                    LIMIT $limit OFFSET $offset;
+                    """;
+                command.Parameters.AddWithValue("$limit", limit);
+                command.Parameters.AddWithValue("$offset", offset);
+                using var reader = command.ExecuteReader();
+                var traces = new List<RunTrace>();
+                while (reader.Read())
+                {
+                    traces.Add(Deserialize(reader.GetString(0)));
+                }
+                return new TracePage(traces, total);
+            }
         }
     }
 

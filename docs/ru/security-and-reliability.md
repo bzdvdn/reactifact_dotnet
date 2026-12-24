@@ -111,6 +111,9 @@ retention при конкурентной записи трасс и конку�
   `ReactifactTelemetry.Meter` (`System.Diagnostics.Metrics`).
 - `SqliteTraceStore` поддерживает retention `maxTraces`; у `PostgresTraceStore`
   есть аналогичный `maxTraces`.
+- `ITraceQueryStore` (`TraceQuery`/`TracePage`) предоставляет store-side фильтрацию и
+  пагинацию трасс; его реализуют `InMemoryTraceStore`, `SqliteTraceStore` и
+  `PostgresTraceStore`, а дашборд использует owner-pushed запросы при наличии.
 
 ## Эксплуатационные лимиты
 
