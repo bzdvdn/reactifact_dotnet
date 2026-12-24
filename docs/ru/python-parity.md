@@ -29,7 +29,7 @@ Reactifact для .NET — порт Python-фреймворка
 | Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
 
-## Завершённый паритет (v0.46)
+## Завершённый паритет (v0.47)
 
 - **Ядро runtime:** типизированные артефакты/контекст/патчи/коммиты, optimistic
   concurrency, канонический JSON/хеши, provenance/`Why`/`Sources`, реактивные
@@ -42,6 +42,11 @@ Reactifact для .NET — порт Python-фреймворка
   deferred groups, компакция наблюдений, structured output, `LLMSpec`/
   `EmbeddingSpec`/`DotEnv`, resilient-обёртки, `AddToolAgent` HITL, legacy-мост
   Microsoft.Extensions.AI, маскирование промптов.
+- **AI production hardening (v0.47):** `Pricer`/`Pricing`/`UsageTracker`,
+  `Quota`/`QuotaTracker`/`IQuotaStore`, лимиты токенов/стоимости и исходы в
+  runtime и `ToolLoop`, `AccountedLLMProvider`, async `OnlineEvalMetric`,
+  `LLMJudge`, параллельный `EvalRunner` и загрузка JSON/JSONL через
+  `EvalDatasetJson`.
 - **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
   колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
   канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval
@@ -58,8 +63,11 @@ Reactifact для .NET — порт Python-фреймворка
   инкрементальное состояние, MMR/max-per-doc/ACL.
 - **DevOps/Support/Knowledge примеры:** портированные flow, HITL, guardrails/
   authz, память, tools, чат/веб, колонки трасс, online evaluation, branches
-  demo. Также `Reactifact.Outbox` (кейсы идемпотентной доставки) и
-  `Reactifact.Masking` (маскирование свободного текста/типизированного отчёта).
+  demo. Также `Reactifact.Outbox` (кейсы идемпотентной доставки),
+  `Reactifact.Masking` (маскирование свободного текста/типизированного
+  отчёта), `Reactifact.CodeReview` (ревью diff), `Reactifact.ForkLab`
+  (ветвление/merge в исследовании) и `Reactifact.Workspaces` (несколько
+  приложений с раздельными trace-дашбордами).
 
 ## Отличия дизайна
 
@@ -89,15 +97,17 @@ Reactifact для .NET — порт Python-фреймворка
 
 ## Известные пробелы
 
-- Не все Python-примеры (`repair`, `forklab`, `medic_lab`, `tour` и др.)
-  портированы; в репозитории — Demo, Support, DevOps, Knowledge, KB и
-  KnowledgeFormats.
-- Python-рецепты `plan_execute`, `map_reduce`, `reflection`, `swarm`, `sandbox`,
-  `forklab`, `workspaces` не оформлены как отдельные .NET-рецепты; доступны
-  рецепты source search/materialize, ingest, LLM step, prompt, approval и
-  tool-agent.
-- Нет pricing/quota token-учёта, media-провайдеров (image/speech), A2A и
-  части eval с LLM-судьями.
+- Не все Python-примеры (`repair`, `medic_lab`, `tour`, `crew` и др.)
+  портированы; в репозитории — Demo, Support, DevOps, Knowledge,
+  KnowledgeFormats, KnowledgeBase, Outbox, Masking, CodeReview, ForkLab и
+  Workspaces.
+- Python-рецепты `plan_execute`, `map_reduce`, `reflection`, `swarm` и
+  `sandbox` не оформлены как отдельные .NET-рецепты; ForkLab/Workspaces
+  показаны как примеры, а рецепты source search/materialize, ingest, LLM step,
+  prompt, approval и tool-agent доступны.
+- Media-провайдеры (image/speech), A2A и часть продвинутых Python-eval
+  возможностей ещё не реализованы; учёт токенов/стоимости, квоты и метрики с
+  LLM-судьёй доступны.
 - Нет побайтово совместимого с Python канонического JSON; сохранённые контексты
   нельзя напрямую переносить между языками.
 - HTTP-адаптеры делегируют auth/CORS/rate limiting/OpenAPI хосту; SSE

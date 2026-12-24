@@ -121,6 +121,13 @@ JSON.
 - `EvalCase<TInput, TExpected>`, `EvalDataset<TInput, TExpected>`,
   `EvalRunner`, `EvalReport` (`ToJson()`, `EnsurePassed()`),
   `EvalFailedException`.
+- `EvalRunner.RunAsync(..., maxConcurrency, onResult, ct)` выполняет кейсы с
+  ограниченным параллелизмом, сохраняя порядок результатов по датасету и
+  вызывая `onResult` по завершении кейса; `maxConcurrency: 1` — последовательно.
+- `EvalDatasetJson` загружает/сохраняет типизированные датасеты в JSON
+  (`{"name","cases"}` или совместимый с Python `{"name","examples"}`, плюс
+  алиасы `id`/`input`/`expected`) или JSONL (`.jsonl`/`.ndjson`, по кейсу на
+  строку).
 - Retrieval-оценка: `RetrievalCase`, `RetrievalMetrics`, `RetrievalEvaluator`,
   `RetrievalReport`, `KnowledgeEval.EvaluatePipelineAsync`.
 
@@ -137,6 +144,7 @@ var evaluator = new OnlineEvaluator(traceStore, new OnlineEvalConfig
         OnlineMetrics.OutputPresent("answer"),
         OnlineMetrics.NoErrors(),
         OnlineMetrics.TrajectoryMatch("superset", steps: "agents"),
+        LLMJudge.Correctness(provider), // асинхронная метрика
     ],
     SampleRate = 0.5,
     Strategy = "random",
@@ -153,8 +161,17 @@ var report = await evaluator.RunOnceAsync();
 - `OnlineEvalConfig` фильтрует по session/outcome/tags, выбирает `head` или
   seeded `random` сэмплирование, опционально даёт `ContextProvider` (полный
   текст) и `ReferenceProvider` (эталонная траектория/поля).
-- `OnlineEvalInput` содержит `Trace`, опциональный `Context`, `Outputs`
-  (`answer`, `sources` или `artifacts`) и `ReferenceOutputs`.
+- `OnlineEvalInput` содержит `Trace`, опциональный `Context`, `Inputs`,
+  `Outputs` (`answer`, `sources` или `artifacts`) и `ReferenceOutputs`.
+- `OnlineEvalMetric` имеет sync- и async-конструкторы и
+  `ScoreAsync(input, cancellationToken)`; `OnlineEvaluator` его ожидает.
+  Синхронное свойство `Evaluate` оставлено для совместимости и бросает
+  исключение у асинхронных метрик.
+- `LLMJudge` строит асинхронные online-метрики (`Correctness`, `Relevance`,
+  `Faithfulness`, `Metric`, `ScoreAsync`) со строгим JSON-промптом и терпимым
+  парсингом (`Parse`): bool, continuous-оценки, явные `choices`, частичный JSON
+  и fallback по тексту. Рубрики: `CorrectnessInstructions`,
+  `RelevanceInstructions`, `FaithfulnessInstructions`.
 - `OnlineMetrics`: `OutputPresent`, `NoErrors`, `TrajectoryMatch`
   (`strict`/`unordered`/`subset`/`superset`; шаги `agents`/`events`/`reads`/
   `writes`).
@@ -168,9 +185,7 @@ var report = await evaluator.RunOnceAsync();
 
 ## Ограничения
 
-- Встроенные детерминированные метрики без LLM-судьи; `Text` — точное
-  сравнение после нормализации пробелов.
-- `EvalRunner` выполняет кейсы последовательно; загрузка датасетов из JSON — на
-  стороне пользователя.
+- Детерминированные текстовые метрики сравнивают точно после нормализации
+  пробелов; для семантической оценки используйте метрики `LLMJudge`.
 - Нет встроенного OTLP-exporter и retention-политик трасс, кроме лимитов
   хранилищ; подключите OpenTelemetry к `ActivitySource`.

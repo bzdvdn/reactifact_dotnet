@@ -39,7 +39,10 @@ app.Run();
 
 `ReactifactApiOptions` includes `SeedType` (used when the flow has multiple
 input types), `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`,
-`TemplateDirectory` and `TraceColumns`.
+`TemplateDirectory` and `TraceColumns`. `PathPrefix` lets one host mount
+several independent applications (for example `/research` and `/ops`);
+`Reactifact.Workspaces` combines this with `ScopedTraceStore` views to isolate
+each workspace's dashboards and contracts.
 
 ## Chat engine and canonical endpoints
 

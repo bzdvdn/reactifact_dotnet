@@ -19,16 +19,16 @@ full English documentation. A complete Russian translation lives in
 ## Guides
 
 - [Agents and AI](agents-and-ai.md) — providers, `LLMSpec`, tool loop,
-  `[Tool]`, `AddToolAgent`, structured output, resilience and the
-  Microsoft.Extensions.AI bridge.
+  `[Tool]`, `AddToolAgent`, structured output, pricing/quota/token accounting,
+  LLM judge, resilience and the Microsoft.Extensions.AI bridge.
 - [Knowledge and RAG](knowledge.md) — pipeline, connectors, extractors,
   chunkers, embedders, indexes, retrieval, job ledger, bridge sources, skills
   and evaluation.
 - [Persistence](persistence.md) — context serialization, sessions, checkpoints,
   SQLite and PostgreSQL stores, replay and trace tags.
 - [Observability and evaluation](observability.md) — traces, spans, trace UI,
-  trace columns, redaction, structured logging, `ScenarioLab`, eval and online
-  evaluation.
+  trace columns, redaction, structured logging, `ScenarioLab`, parallel eval,
+  JSON/JSONL datasets, online evaluation and LLM judge.
 - [Web and ASP.NET Core](web-and-aspnet.md) — `MapReactifact`, chat engine,
   SSE, canonical API endpoints, dashboard routes and host integration.
 - [Security and reliability](security-and-reliability.md) — guardrails,
@@ -43,8 +43,8 @@ full English documentation. A complete Russian translation lives in
 
 | Area | Entry points |
 | --- | --- |
-| Core | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch` |
-| AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
+| Core | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch`, `Budget`, `QuotaTracker`, `EvalRunner` |
+| AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `AccountedLLMProvider`, `LLMJudge`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
 | Web | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, trace UI templates |
 | Persistence | `Reactifact.Sqlite`, `Reactifact.Postgres` |
 | Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |

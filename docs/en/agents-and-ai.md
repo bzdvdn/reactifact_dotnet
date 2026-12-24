@@ -15,6 +15,9 @@ schema generation, structured output and resilient wrappers; an optional
 - `AnthropicLLMProvider`, `GeminiLLMProvider`, `OllamaLLMProvider`.
 - `TracingLLMProvider` / `WithTracing()` — records LLM calls into the active
   run trace (messages, response, reasoning, tool calls, token usage).
+- `AccountedLLMProvider` — wraps any provider and records token usage, computed
+  cost and call counts into `RuntimeResources.UsageTracker`, `Quota` and its own
+  `Usage` totals (complete and streaming calls).
 - `FakeLLMProvider` — deterministic scripted responses for tests and examples.
 - `ResilientLLMProvider` / `ResilientEmbedder` — timeout, retries with
   exponential backoff for 429/5xx/network failures and pacing (`min_interval`).
@@ -84,6 +87,60 @@ Capabilities:
 - Native reasoning fields, structured output (`StructuredLLM`), prompt
   templates (`PromptTemplate`) and `AddLLMStep` flow recipes are included.
 - `ToolLoopBudgetSource` connects runtime budgets to token/tool budgets.
+- `ToolLoopOptions` accepts `Budget`, `Pricer` and `QuotaKey` (also forwarded by
+  `ToolAgentOptions`). Each response is accounted into a local usage tracker,
+  `RuntimeResources.UsageTracker` and `RuntimeResources.Quota`; `ToolLoopResult`
+  exposes `PromptTokens`, `CompletionTokens`, `TotalTokens` and `Cost`.
+
+### Pricing, quota and token accounting
+
+Core (`Reactifact`) defines accounting primitives without depending on AI:
+
+```csharp
+var quota = new QuotaTracker(new Quota
+{
+    MaxTokens = 100_000,
+    MaxCost = 5.0,
+    MaxCalls = 200,
+    Window = TimeSpan.FromHours(1),
+});
+var resources = new RuntimeResources
+{
+    Principal = new Principal("tenant-a"),
+    Pricer = (model, prompt, completion) => (prompt + completion) * 0.000001,
+    Quota = quota,
+};
+
+var loop = await ToolLoop.RunAsync(
+    provider,
+    [LLMMessage.User("Investigate the alert")],
+    tools,
+    new ToolLoopOptions
+    {
+        Budget = new Budget { MaxTokens = 4_000, MaxCost = 0.05 },
+        FinalAnswerOnBudget = ToolLoopFinalAnswerMode.LastText,
+    },
+    resources: resources);
+```
+
+- `Pricer` is `(model, promptTokens, completionTokens) => double`; `Pricing.CostOf`
+  applies it and rejects NaN/infinite costs. `UsageTracker` aggregates prompt,
+  completion, total tokens, calls and cost.
+- `Quota` limits `MaxTokens`, `MaxCost` and `MaxCalls` per key over an optional
+  `Window`; `QuotaTracker` checks `Exceeded`/`EnsureWithinQuota`, records usage
+  and resets windows. `IQuotaStore`/`InMemoryQuotaStore` hold shared window state
+  across processes; violations raise `QuotaExceededException`.
+- `Budget` adds `MaxTokens` and `MaxCost` to the existing run/iteration/time
+  limits. Runtime exposes per-turn totals on `RunResult` (`PromptTokens`,
+  `CompletionTokens`, `TotalTokens`, `Cost`) and outcomes
+  `BudgetTokensExceeded`, `BudgetCostExceeded` and `QuotaExceeded` (checked at
+  turn start and while a budget is exhausted). A token/cost limit is observed
+  after the in-flight model call completes. `MaxCost` without a pricer is inert
+  and logs a warning.
+- `RuntimeResources` carries `Pricer`, `Quota`, per-turn `Budget` and
+  `UsageTracker`; `RuntimeResources.QuotaKey()` uses the principal id (or
+  `default`). `AccountedLLMProvider` uses these for provider calls made outside
+  `ToolLoop`.
 
 ### Flow recipe: `AddToolAgent`
 
@@ -104,6 +161,34 @@ approval requests become `PendingQuestion` artifacts (`QuestionKind.Clarify` /
 `QuestionKind.Approval`); resolving them in the chat UI resumes the loop on the
 next run. The DevOps example uses this for clarify and destructive restart
 approval.
+
+## LLM judge
+
+`Reactifact.AI.LLMJudge` turns a provider into an async `OnlineEvalMetric` that
+asks for strict JSON (`{"score": ..., "comment": "..."}`) and grades a trace or
+context:
+
+```csharp
+var correctness = LLMJudge.Correctness(provider);           // reference-based
+var relevance = LLMJudge.Relevance(provider, continuous: true); // 0..1 score
+var metricResult = await correctness.ScoreAsync(evalInput);
+
+var parsed = LLMJudge.Parse("""{"score": true, "comment": "equivalent"}""");
+var custom = LLMJudge.Metric(provider, "Is the answer concise?",
+    key: "concise", parse: text => LLMJudge.Parse(text, continuous: true));
+```
+
+- Rubrics are exposed as `CorrectnessInstructions`, `RelevanceInstructions` and
+  `FaithfulnessInstructions`; `ScoreAsync` handles custom instructions, model,
+  temperature, max tokens and `JudgeParser` callbacks, and includes `Inputs`,
+  `Outputs` and (for correctness) `ReferenceOutputs` in the prompt.
+- `LLMJudge.Parse` tolerates surrounding prose and partial JSON, accepts
+  `score`/`value` and `comment`/`reason`, booleans, numbers, continuous scores,
+  snapping to explicit `choices`, and true/yes text fallback.
+- `OnlineEvalMetric` now supports sync and async constructors with
+  `ScoreAsync(input, cancellationToken)`; `OnlineEvaluator` awaits it. The
+  legacy `Evaluate` delegate stays for API compatibility and throws when called
+  on an async metric.
 
 ## `[Tool]` attribute and schema generation
 

@@ -29,7 +29,7 @@ package boundaries.
 | Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
 
-## Completed parity (v0.46)
+## Completed parity (v0.47)
 
 - **Core runtime:** typed artifacts/context/patches/commits, optimistic
   concurrency, canonical JSON/hashes, provenance/`Why`/`Sources`, reactive flows
@@ -42,6 +42,10 @@ package boundaries.
   observations compaction, structured output, `LLMSpec`/`EmbeddingSpec`/`DotEnv`,
   resilient wrappers, `AddToolAgent` HITL, legacy Microsoft.Extensions.AI bridge,
   prompt masking.
+- **AI production hardening (v0.47):** `Pricer`/`Pricing`/`UsageTracker`,
+  `Quota`/`QuotaTracker`/`IQuotaStore`, token/cost budgets and outcomes on
+  runtime and `ToolLoop`, `AccountedLLMProvider`, async `OnlineEvalMetric`,
+  `LLMJudge`, parallel `EvalRunner` and JSON/JSONL `EvalDatasetJson` loading.
 - **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
   trace columns, tags/annotations, comparison/export, trace redaction, canonical
   chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.
@@ -57,8 +61,10 @@ package boundaries.
   trace tags, incremental state, MMR/max-per-doc/ACL.
 - **DevOps/Support/Knowledge examples:** ported flows, HITL, guardrails/authz,
   memory, tools, chat/web, trace columns, online evaluation, branches demo.
-  Also `Reactifact.Outbox` (idempotent dispatch cases) and `Reactifact.Masking`
-  (prompt masking free-text/typed report).
+  Also `Reactifact.Outbox` (idempotent dispatch cases), `Reactifact.Masking`
+  (prompt masking free-text/typed report), `Reactifact.CodeReview` (diff
+  review), `Reactifact.ForkLab` (branch/merge research) and
+  `Reactifact.Workspaces` (multi-app scoped trace dashboards).
 
 ## Design differences
 
@@ -88,15 +94,17 @@ package boundaries.
 
 ## Known gaps / limitations
 
-- Python-only examples (`repair`, `forklab`, `medic_lab`, `tour`, etc.) are not
-  all ported; repository examples focus on Demo, Support, DevOps, Knowledge, KB
-  and KnowledgeFormats.
-- Python recipes such as `plan_execute`, `map_reduce`, `reflection`, `swarm`,
-  `sandbox`, `forklab`, `workspaces` demos are not all packaged as .NET
-  recipes; source search/materialize, ingest, LLM step, prompt, approval and
-  tool-agent recipes are available.
-- Price/quota token accounting, media providers (image/speech), A2A and some
-  eval LLM-judge features are not yet implemented.
+- Some Python-only examples (`repair`, `medic_lab`, `tour`, `crew`, etc.) are
+  not all ported; repository examples cover Demo, Support, DevOps, Knowledge,
+  KnowledgeFormats, KnowledgeBase, Outbox, Masking, CodeReview, ForkLab and
+  Workspaces.
+- Python recipes such as `plan_execute`, `map_reduce`, `reflection`, `swarm`
+  and `sandbox` are not all packaged as .NET recipes; ForkLab/Workspaces are
+  demonstrated as examples, while source search/materialize, ingest, LLM step,
+  prompt, approval and tool-agent recipes are available.
+- Media providers (image/speech), A2A and some advanced Python eval features
+  are not yet implemented; token/cost accounting, quota and LLM-judge metrics
+  are available.
 - No Python-byte-identical canonical JSON hashing; cross-language persisted
   contexts are not directly interchangeable.
 - HTTP adapters rely on the host for auth/CORS/rate limiting/OpenAPI; SSE is

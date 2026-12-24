@@ -121,6 +121,12 @@ var result = await scenario.RunAsync();
 - `EvalCase<TInput, TExpected>`, `EvalDataset<TInput, TExpected>`,
   `EvalRunner` (runs cases as scenarios), `EvalReport` (`ToJson()`,
   `EnsurePassed()`), `EvalFailedException`.
+- `EvalRunner.RunAsync(..., maxConcurrency, onResult, ct)` runs cases with
+  bounded parallelism while keeping results in dataset order and invoking
+  `onResult` on completion; `maxConcurrency: 1` stays sequential.
+- `EvalDatasetJson` loads/saves typed datasets as JSON (`{"name","cases"}` or
+  `{"name","examples"}` for Python compatibility, plus `id`/`input`/`expected`
+  aliases) or JSONL (`.jsonl`/`.ndjson`, one case per line).
 - Retrieval evaluation: `RetrievalCase`, `RetrievalMetrics`,
   `RetrievalEvaluator`, `RetrievalReport`, `KnowledgeEval.EvaluatePipelineAsync`.
 
@@ -137,6 +143,7 @@ var evaluator = new OnlineEvaluator(traceStore, new OnlineEvalConfig
         OnlineMetrics.OutputPresent("answer"),
         OnlineMetrics.NoErrors(),
         OnlineMetrics.TrajectoryMatch("superset", steps: "agents"),
+        LLMJudge.Correctness(provider), // async metric
     ],
     SampleRate = 0.5,
     Strategy = "random",
@@ -153,8 +160,17 @@ var report = await evaluator.RunOnceAsync();
 - `OnlineEvalConfig` filters by session/outcome/tags, selects `head` or seeded
   `random` sampling, optionally supplies `ContextProvider` (full text scoring)
   and `ReferenceProvider` (ground truth trajectory/fields).
-- `OnlineEvalInput` exposes `Trace`, optional `Context`, `Outputs` (`answer`,
-  `sources` or `artifacts`), and `ReferenceOutputs`.
+- `OnlineEvalInput` exposes `Trace`, optional `Context`, `Inputs`, `Outputs`
+  (`answer`, `sources` or `artifacts`), and `ReferenceOutputs`.
+- `OnlineEvalMetric` has sync and async constructors plus
+  `ScoreAsync(input, cancellationToken)`; `OnlineEvaluator` awaits it. The
+  sync `Evaluate` property is kept for compatibility and throws on async
+  metrics.
+- `LLMJudge` builds async online metrics (`Correctness`, `Relevance`,
+  `Faithfulness`, `Metric`, `ScoreAsync`) with strict-JSON prompts and tolerant
+  parsing (`Parse`): booleans, continuous scores, explicit `choices`, partial
+  JSON and prose fallback. Rubrics are exposed as `CorrectnessInstructions`,
+  `RelevanceInstructions` and `FaithfulnessInstructions`.
 - `OnlineMetrics`: `OutputPresent`, `NoErrors`, `TrajectoryMatch`
   (`strict`/`unordered`/`subset`/`superset`; steps `agents`/`events`/`reads`/
   `writes`).
@@ -168,9 +184,7 @@ var report = await evaluator.RunOnceAsync();
 
 ## Known limitations
 
-- Built-in deterministic metrics have no LLM judge; `Text` is exact after
-  whitespace normalization.
-- `EvalRunner` runs cases sequentially; dataset loading from JSON is left to
-  the caller.
+- Deterministic text metrics use exact comparison after whitespace
+  normalization; use `LLMJudge` metrics when semantic grading is needed.
 - No built-in OTLP exporter or trace retention policy besides store-specific
   caps; connect OpenTelemetry to the `ActivitySource`.

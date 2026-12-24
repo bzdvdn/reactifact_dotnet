@@ -99,8 +99,11 @@ flow.Output(enriched);
 2. Узлы выполняются детерминированными генерациями. `MaxConcurrency` включает
    реальный параллелизм, но коммиты применяются последовательно в стабильном
    порядке приоритета/работы, поэтому хеш не зависит от порядка завершения.
-3. `Budget` ограничивает запуски, итерации и время; исходы: `Completed`,
-   `BudgetRunsExceeded`, `BudgetTimeExceeded`, `IterationsExhausted`.
+3. `Budget` ограничивает запуски, итерации, время, суммарные LLM-токены и
+   стоимость; исходы: `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`,
+   `IterationsExhausted`, `BudgetTokensExceeded`, `BudgetCostExceeded`,
+   `QuotaExceeded`. `RunResult` отдаёт итоги токенов и стоимость; квота
+   проверяется по принципалу через `RuntimeResources.Quota`.
 4. `IsolateErrors` фиксирует ошибки узлов и продолжает; fail-loud отменяет
    соседей через связанный cancellation token.
 5. `RunConfig` управляет трассами (`Traces`, `TraceStore`), progress-sink,
@@ -141,8 +144,10 @@ flow.Output(enriched);
   ожиданиями (`Expect`, `ExpectAbsent`, `ExpectRelation`, `ExpectOutcome`,
   `ExpectGolden`, …) и агрегацией ошибок.
 - `EvalRunner` прогоняет `EvalDataset<TInput, TExpected>` через сценарии с
-  `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`, `Citations`) и
-  выдаёт `EvalReport` в JSON.
-- `OnlineEvaluator` оценивает живые трассы из `ITraceStore`, ставит теги
-  прохождения/провала и агрегирует отчёт — см.
-  [Наблюдаемость и оценка](observability.md).
+  `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`, `Citations`),
+  выдаёт `EvalReport` в JSON и поддерживает параллельное выполнение с
+  ограничением конкурентности и callback завершения. `EvalDatasetJson` читает и
+  сохраняет типизированные JSON/JSONL-датасеты.
+- `OnlineEvaluator` оценивает живые трассы из `ITraceStore`, ожидая sync/async
+  `OnlineEvalMetric` (например `LLMJudge`), ставит теги прохождения/провала и
+  агрегирует отчёт — см. [Наблюдаемость и оценка](observability.md).

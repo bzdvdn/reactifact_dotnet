@@ -39,7 +39,10 @@ app.Run();
 
 `ReactifactApiOptions`: `SeedType` (если у flow несколько входных типов),
 `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `TemplateDirectory`
-и `TraceColumns`.
+и `TraceColumns`. `PathPrefix` позволяет одному хосту монтировать несколько
+независимых приложений (например `/research` и `/ops`); `Reactifact.Workspaces`
+использует это вместе с view `ScopedTraceStore`, изолируя дашборды и контракты
+каждого workspace.
 
 ## Chat engine и канонические эндпоинты
 

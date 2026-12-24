@@ -61,15 +61,26 @@ commit:
 
 ## Budgets, cancellation and error isolation
 
-- `Budget { MaxRuns, MaxIterations, MaxDuration }` stops runaway loops with
-  explicit outcomes; CLI returns exit code 3 for non-completed runs.
+- `Budget { MaxRuns, MaxIterations, MaxDuration, MaxTokens, MaxCost }` stops
+  runaway loops with explicit outcomes (`BudgetRunsExceeded`,
+  `BudgetTimeExceeded`, `IterationsExhausted`, `BudgetTokensExceeded`,
+  `BudgetCostExceeded`, `QuotaExceeded`); CLI returns exit code 3 for
+  non-completed runs. Token/cost limits are observed after the in-flight model
+  call finishes, and `MaxCost` without a `Pricer` is inert with a warning.
+- `Quota` + `QuotaTracker` enforce per-key (principal/tenant) cross-turn limits
+  on tokens, cost and calls over an optional rolling `Window`, backed by
+  `IQuotaStore`/`InMemoryQuotaStore`; violations raise
+  `QuotaExceededException`. Runtime checks quota at turn start, `ToolLoop` and
+  `AccountedLLMProvider` record usage.
 - `CancellationToken` flows through nodes, tools, providers, knowledge
   ingestion and job runners. Job ledgers support cooperative cancellation via
   `CancelAsync` and polling.
 - `IsolateErrors` captures failures in spans and continues; fail-loud cancels
   neighbour nodes through a linked token and raises `NodeExecutionException`.
-- `ToolLoop` bounds iterations/tool calls and `ToolPolicy` restricts tools per
-  round; `ObservationStore` compacts long observations.
+- `ToolLoop` bounds iterations/tool calls, enforces `Budget`/`Pricer`/`QuotaKey`
+  accounting (`ToolLoopStatus.BudgetExceeded` with token/cost/time/tool source)
+  and `ToolPolicy` restricts tools per round; `ObservationStore` compacts long
+  observations.
 
 ## MCP
 

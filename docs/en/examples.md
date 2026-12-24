@@ -122,10 +122,58 @@ dotnet run --project examples/Reactifact.Masking -- --json
 dotnet run --project examples/Reactifact.Masking -- --live # configured provider
 ```
 
+## Reactifact.CodeReview
+
+Unified-diff review agent: `parse_diff` creates one `ChangedFile` per path,
+`review_file` combines deterministic rules (`eval`/`exec`, `shell=True`,
+hardcoded secrets, bare `except`, `TODO`/`FIXME`, debug `print`) with optional
+LLM findings, and `build_report` links the rendered Markdown `ReviewReport` to
+every reviewed file.
+
+```bash
+dotnet run --project examples/Reactifact.CodeReview -- --demo
+dotnet run --project examples/Reactifact.CodeReview -- --demo --json
+git diff | dotnet run --project examples/Reactifact.CodeReview
+dotnet run --project examples/Reactifact.CodeReview -- --diff changes.diff --instructions "focus on security"
+dotnet run --project examples/Reactifact.CodeReview -- --demo --llm
+```
+
+## Reactifact.ForkLab
+
+Branching research: the same question runs depth (1 strong finding) and breadth
+(3 findings) investigation strategies on separate `Context.Branch` forks, then
+merges three-way (with an optional explicit conflict policy) and evaluates the
+merged evidence into a synthesized `Answer` linked `supported_by` to all
+findings.
+
+```bash
+dotnet run --project examples/Reactifact.ForkLab
+dotnet run --project examples/Reactifact.ForkLab -- --conflict
+dotnet run --project examples/Reactifact.ForkLab -- --question "Why?" --json
+dotnet run --project examples/Reactifact.ForkLab -- --llm
+```
+
+## Reactifact.Workspaces
+
+Two independent applications (`research` and `ops`) in one ASP.NET Core
+process sharing one trace store, with workspace-scoped dashboards and chats via
+`ScopedTraceStore` and `MapReactifact`/`MapReactifactChat` path prefixes.
+
+```bash
+dotnet run --project examples/Reactifact.Workspaces
+dotnet run --project examples/Reactifact.Workspaces -- web          # :5083
+dotnet run --project examples/Reactifact.Workspaces -- web --url=http://127.0.0.1:5090 --data=.workspaces
+```
+
+Routes: `/` (landing), `/research/`, `/ops/`, scoped `/research/traces`,
+`/ops/traces`, `/research/contracts`, `/ops/contracts`, `/research/api/chat`,
+`/ops/api/chat` and `/health`.
+
 ## Launch profiles
 
 Web/chat examples include `Properties/launchSettings.json` profiles (`Demo`,
-`Web`, `Chat`, `Eval`, `Branches`, `OnlineEval`). Use them from IDEs or:
+`Web`, `Chat`, `Eval`, `Branches`, `OnlineEval`; CodeReview/ForkLab/Workspaces
+ship `Demo` plus `Conflict`/`Web`). Use them from IDEs or:
 
 ```bash
 dotnet run --project examples/Reactifact.DevOps --launch-profile Web

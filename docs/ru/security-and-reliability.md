@@ -61,14 +61,26 @@ key) применяется только к записываемому текс�
 
 ## Бюджеты, отмена и изоляция ошибок
 
-- `Budget { MaxRuns, MaxIterations, MaxDuration }` останавливает зацикливание с
-  явным исходом; CLI возвращает код 3 для незавершённых запусков.
+- `Budget { MaxRuns, MaxIterations, MaxDuration, MaxTokens, MaxCost }`
+  останавливает зацикливание с явными исходами (`BudgetRunsExceeded`,
+  `BudgetTimeExceeded`, `IterationsExhausted`, `BudgetTokensExceeded`,
+  `BudgetCostExceeded`, `QuotaExceeded`); CLI возвращает код 3 для
+  незавершённых запусков. Лимиты токенов/стоимости проверяются после
+  завершения текущего вызова модели, а `MaxCost` без `Pricer` неактивен и
+  пишет warning.
+- `Quota` + `QuotaTracker` задают межходовые лимиты на ключ (принципал/тенант)
+  по токенам, стоимости и числу вызовов за опциональное скользящее `Window`
+  поверх `IQuotaStore`/`InMemoryQuotaStore`; нарушения бросают
+  `QuotaExceededException`. Runtime проверяет квоту в начале хода, а
+  `ToolLoop` и `AccountedLLMProvider` записывают расход.
 - `CancellationToken` проходит через узлы, инструменты, провайдеры, knowledge-
   инжест и job runner-ы. Ledger поддерживает кооперативную отмену через
   `CancelAsync` и polling.
 - `IsolateErrors` фиксирует ошибки в спанах и продолжает; fail-loud отменяет
   соседние узлы связанным токеном и бросает `NodeExecutionException`.
-- `ToolLoop` ограничивает итерации/вызовы инструментов, `ToolPolicy` —
+- `ToolLoop` ограничивает итерации/вызовы инструментов, применяет
+  `Budget`/`Pricer`/`QuotaKey` (`ToolLoopStatus.BudgetExceeded` с источником
+  токенов/стоимости/времени/вызовов инструментов), а `ToolPolicy` —
   доступные инструменты; `ObservationStore` сворачивает длинные наблюдения.
 
 ## MCP

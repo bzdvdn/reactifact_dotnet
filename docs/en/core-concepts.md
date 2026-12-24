@@ -98,9 +98,11 @@ in the web UI.
 2. Nodes run in deterministic generations. `MaxConcurrency` permits real
    parallel node execution, while commits apply sequentially in stable
    priority/work order so hashes do not depend on completion order.
-3. `Budget` limits runs, iterations and wall time; outcomes include
-   `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded` and
-   `IterationsExhausted`.
+3. `Budget` limits runs, iterations, wall time, total LLM tokens and cost;
+   outcomes include `Completed`, `BudgetRunsExceeded`, `BudgetTimeExceeded`,
+   `IterationsExhausted`, `BudgetTokensExceeded`, `BudgetCostExceeded` and
+   `QuotaExceeded`. `RunResult` exposes token totals and cost; quota is checked
+   per principal through `RuntimeResources.Quota`.
 4. `IsolateErrors` captures node failures as isolated errors; fail-loud cancels
    neighbours via a linked cancellation token.
 5. `RunConfig` controls traces (`Traces`, `TraceStore`), progress sinks,
@@ -143,8 +145,11 @@ in the web UI.
   expectations (`Expect`, `ExpectAbsent`, `ExpectRelation`, `ExpectOutcome`,
   `ExpectGolden`, …) and scenario assertion aggregation.
 - `EvalRunner` runs `EvalDataset<TInput, TExpected>` cases through scenarios
-  with `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`, `Citations`)
-  and produces `EvalReport` JSON.
+  with `Metrics` (`Exact`, `Text`, `Numeric`, `Contains`, `Json`, `Citations`),
+  produces `EvalReport` JSON and supports bounded parallel execution with
+  completion callbacks. `EvalDatasetJson` loads/saves typed JSON and JSONL
+  datasets.
 - `OnlineEvaluator` scores live runs from an `ITraceStore` with trace-level or
-  context-rehydrated evaluators, tags passes/failures and aggregates reports.
+  context-rehydrated evaluators, awaiting sync/async `OnlineEvalMetric`s (for
+  example `LLMJudge`), tags passes/failures and aggregates reports.
   See [Observability and evaluation](observability.md).

@@ -112,6 +112,15 @@ dotnet run --project examples/Reactifact.Knowledge -- web
 
 # мультиформатный knowledge ingest + журнал задач
 dotnet run --project examples/Reactifact.KnowledgeFormats
+
+# два приложения (research + ops) с общим trace-хранилищем на :5083
+dotnet run --project examples/Reactifact.Workspaces -- web
+
+# ревью diff, исследование с ветвлением и демо outbox/masking
+dotnet run --project examples/Reactifact.CodeReview -- --demo
+dotnet run --project examples/Reactifact.ForkLab
+dotnet run --project examples/Reactifact.Outbox
+dotnet run --project examples/Reactifact.Masking
 ```
 
 Подробности по режимам, эндпоинтам и настройкам — в [Примерах](examples.md).

@@ -123,10 +123,58 @@ dotnet run --project examples/Reactifact.Masking -- --json
 dotnet run --project examples/Reactifact.Masking -- --live # настроенный провайдер
 ```
 
+## Reactifact.CodeReview
+
+Агент ревью unified diff: `parse_diff` создаёт по `ChangedFile` на путь,
+`review_file` объединяет детерминированные правила (`eval`/`exec`,
+`shell=True`, захардкоженные секреты, голый `except`, `TODO`/`FIXME`, debug
+`print`) с опциональными находками LLM, а `build_report` связывает
+Markdown-отчёт `ReviewReport` со всеми проверенными файлами.
+
+```bash
+dotnet run --project examples/Reactifact.CodeReview -- --demo
+dotnet run --project examples/Reactifact.CodeReview -- --demo --json
+git diff | dotnet run --project examples/Reactifact.CodeReview
+dotnet run --project examples/Reactifact.CodeReview -- --diff changes.diff --instructions "focus on security"
+dotnet run --project examples/Reactifact.CodeReview -- --demo --llm
+```
+
+## Reactifact.ForkLab
+
+Исследование с ветвлением: один вопрос выполняется стратегиями depth (1
+сильная находка) и breadth (3 находки) на отдельных ветках `Context.Branch`,
+затем трёхсторонний merge (с опциональной явной политикой конфликтов) и
+оценка объединённых доказательств в синтезированный `Answer` со связями
+`supported_by` ко всем находкам.
+
+```bash
+dotnet run --project examples/Reactifact.ForkLab
+dotnet run --project examples/Reactifact.ForkLab -- --conflict
+dotnet run --project examples/Reactifact.ForkLab -- --question "Why?" --json
+dotnet run --project examples/Reactifact.ForkLab -- --llm
+```
+
+## Reactifact.Workspaces
+
+Два независимых приложения (`research` и `ops`) в одном процессе ASP.NET Core
+с общим trace-хранилищем и раздельными дашбордами/чатами через
+`ScopedTraceStore` и префиксы `MapReactifact`/`MapReactifactChat`.
+
+```bash
+dotnet run --project examples/Reactifact.Workspaces
+dotnet run --project examples/Reactifact.Workspaces -- web          # :5083
+dotnet run --project examples/Reactifact.Workspaces -- web --url=http://127.0.0.1:5090 --data=.workspaces
+```
+
+Маршруты: `/` (лендинг), `/research/`, `/ops/`, `/research/traces`,
+`/ops/traces`, `/research/contracts`, `/ops/contracts`, `/research/api/chat`,
+`/ops/api/chat` и `/health`.
+
 ## Профили запуска
 
 Web/chat-примеры содержат `Properties/launchSettings.json` с профилями (`Demo`,
-`Web`, `Chat`, `Eval`, `Branches`, `OnlineEval`). Используйте их в IDE или:
+`Web`, `Chat`, `Eval`, `Branches`, `OnlineEval`; CodeReview/ForkLab/Workspaces
+содержат `Demo` плюс `Conflict`/`Web`). Используйте их в IDE или:
 
 ```bash
 dotnet run --project examples/Reactifact.DevOps --launch-profile Web

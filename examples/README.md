@@ -15,6 +15,9 @@ open and start in Visual Studio, Rider, VS Code and `dotnet run` the same way.
 | [KnowledgeFormats](Reactifact.KnowledgeFormats/README.md) | `examples/Reactifact.KnowledgeFormats` | Multi-format corpus (Markdown, CSV, JSON, XML, XLSX, DOCX, PPTX, PDF) ingested through `KnowledgeJobRunner` + `SqliteJobLedger` and queried with hybrid RRF. |
 | [Outbox](Reactifact.Outbox/README.md) | `examples/Reactifact.Outbox` | Exactly-once side effects recorded as state: commit/dispatch, re-derivation, duplicate producers, branch merges, replay, failure retry and app-owned retry. |
 | [Masking](Reactifact.Masking/README.md) | `examples/Reactifact.Masking` | Prompt masking over an employee directory: placeholders on the wire, restored free-text answer and typed `StructuredLLM` report. |
+| [Workspaces](Reactifact.Workspaces/README.md) | `examples/Reactifact.Workspaces` | Two independent apps (research + DevOps ops) in one process, one shared trace store and scope-isolated dashboards/chats. |
+| [CodeReview](Reactifact.CodeReview/README.md) | `examples/Reactifact.CodeReview` | Unified-diff review agent: parse into `ChangedFile` artifacts, deterministic rules plus optional LLM findings, linked report (Markdown/JSON). |
+| [ForkLab](Reactifact.ForkLab/README.md) | `examples/Reactifact.ForkLab` | Branching research: depth vs breadth investigation on `Context.Branch`, three-way merge/conflict policy, evaluation and synthesis. |
 
 ## Run
 
@@ -27,6 +30,10 @@ dotnet run --project examples/Reactifact.KnowledgeFormats
 dotnet run --project examples/Reactifact.Outbox
 dotnet run --project examples/Reactifact.Masking
 dotnet run --project examples/Reactifact.Masking -- --json
+dotnet run --project examples/Reactifact.Workspaces
+dotnet run --project examples/Reactifact.Workspaces -- web
+dotnet run --project examples/Reactifact.CodeReview -- --demo
+dotnet run --project examples/Reactifact.ForkLab
 dotnet run --project examples/Reactifact.KnowledgeBase -- --docs ./docs --query "refunds"
 ```
 
@@ -36,6 +43,7 @@ Use a launch profile for the web examples when your IDE/`dotnet run` supports it
 dotnet run --project examples/Reactifact.DevOps --launch-profile Web
 dotnet run --project examples/Reactifact.Knowledge --launch-profile Web
 dotnet run --project examples/Reactifact.Support --launch-profile Web
+dotnet run --project examples/Reactifact.Workspaces --launch-profile Web
 ```
 
 ## Configuration

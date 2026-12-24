@@ -111,6 +111,15 @@ dotnet run --project examples/Reactifact.Knowledge -- web
 
 # multi-format knowledge ingestion + job ledger
 dotnet run --project examples/Reactifact.KnowledgeFormats
+
+# two scoped apps (research + ops) sharing one trace store on :5083
+dotnet run --project examples/Reactifact.Workspaces -- web
+
+# diff review, branch/merge research and outbox/masking walkthroughs
+dotnet run --project examples/Reactifact.CodeReview -- --demo
+dotnet run --project examples/Reactifact.ForkLab
+dotnet run --project examples/Reactifact.Outbox
+dotnet run --project examples/Reactifact.Masking
 ```
 
 See [Examples](examples.md) for endpoints, modes and configuration.

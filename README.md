@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.46.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-364%20passing-15803d)](tests/Reactifact.Tests)
+[![Version](https://img.shields.io/badge/version-v0.47.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Tests](https://img.shields.io/badge/tests-377%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -37,8 +37,8 @@ AI dependency.
 
 | Package | Description |
 | --- | --- |
-| `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, provenance, hashing, HITL, budgets, scenarios, eval, `Source` APIs, online evaluation and `WebSource`. |
-| `Reactifact.AI` | Own AI layer: `ILLMProvider`, OpenAI-compatible/Anthropic/Gemini/Ollama providers, `ToolLoop`, `AddToolAgent`, `[Tool]`, structured output, resilience. |
+| `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, provenance, hashing, HITL, token/cost budgets, pricing/quota tracking, scenarios, eval JSON/JSONL datasets, parallel eval, `Source` APIs and `WebSource`. |
+| `Reactifact.AI` | Own AI layer: `ILLMProvider`, OpenAI-compatible/Anthropic/Gemini/Ollama providers, `ToolLoop` with token/cost/quota accounting, `AccountedLLMProvider`, `AddToolAgent`, `[Tool]`, structured output, LLM judge, resilience. |
 | `Reactifact.AI.Microsoft` | Optional bridge to `Microsoft.Extensions.AI` (`IChatClient`, `AgentTools`). |
 | `Reactifact.AspNetCore` | Minimal API endpoints: `/run`, `/stream` (SSE), contracts, trace/session/HITL dashboard, canonical chat engine and online-eval endpoints. |
 | `Reactifact.Sqlite` | SQLite session and trace stores. |
@@ -107,6 +107,9 @@ dotnet test
 | `Reactifact.KnowledgeBase` | — | `dotnet run --project examples/Reactifact.KnowledgeBase -- --help` | Minimal KB ingest/query CLI |
 | `Reactifact.Outbox` | — | `dotnet run --project examples/Reactifact.Outbox` | Seven outbox cases: exactly-once send across retries, merges and replay |
 | `Reactifact.Masking` | — | `dotnet run --project examples/Reactifact.Masking` | Prompt masking: placeholders on the wire, restored free-text/typed report |
+| `Reactifact.Workspaces` | 5083 | `dotnet run --project examples/Reactifact.Workspaces -- web` | Two apps, one process, shared trace store, scoped dashboards/chats |
+| `Reactifact.CodeReview` | — | `dotnet run --project examples/Reactifact.CodeReview -- --demo` | Unified-diff review: parse, deterministic rules + optional LLM findings, linked report |
+| `Reactifact.ForkLab` | — | `dotnet run --project examples/Reactifact.ForkLab` | Branching research: depth/breadth strategies, three-way merge/conflict policy, synthesis |
 
 Every example is a regular .NET project with `appsettings.json`, optional
 `Properties/launchSettings.json` profiles and its own README — see
@@ -175,9 +178,9 @@ dotnet format Reactifact.sln --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 364 tests including public API approval, trace UI, CLI,
-examples, knowledge/SQLite/Postgres integration hooks, online eval and DevOps
-demo scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
+The test suite covers 377 tests including public API approval, trace UI, CLI,
+examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
+LLM judge, token/cost/quota accounting and DevOps demo scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
 all packages plus the `reactifact` tool. Update the approved public API intentionally with:
 
 ```bash
@@ -199,11 +202,13 @@ docs/adr/            architecture decision records
 
 ## Python parity and status
 
-Reactifact for .NET tracks the Python v0.46 feature set: typed runtime,
-provenance/replay, AI tool loop and HITL, ASP.NET Core web/SSE/traces,
-persistence/logging/masking/MCP, knowledge pipeline with job ledger,
-PostgreSQL/pgvector, GitLab/Confluence/cloud connectors, PDF/Office extractors,
-Qdrant/Chroma adapters, online evaluation and branch/merge demo.
+Reactifact for .NET tracks the Python v0.46 feature set with v0.47 AI
+production hardening: typed runtime, provenance/replay, AI tool loop/HITL,
+token/cost/quota accounting and LLM judge, parallel eval with JSON/JSONL
+datasets, ASP.NET Core web/SSE/traces, persistence/logging/masking/MCP,
+knowledge pipeline with job ledger, PostgreSQL/pgvector, GitLab/Confluence/cloud
+connectors, PDF/Office extractors, Qdrant/Chroma adapters, online evaluation,
+branch/merge and workspace-scoped hosts.
 
 See [Python parity](docs/en/python-parity.md) for the mapping table, design
 differences and remaining known gaps.
