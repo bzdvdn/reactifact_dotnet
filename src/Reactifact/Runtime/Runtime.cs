@@ -466,7 +466,18 @@ internal sealed class Runtime(
                 break;
             }
             state.Iterations++;
-            await RunGenerationAsync(state, context, stage.Nodes, events).ConfigureAwait(false);
+            try
+            {
+                await RunGenerationAsync(state, context, stage.Nodes, events).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is AmbiguousJoinError or
+                                       NodeExecutionException { InnerException: AmbiguousJoinError })
+            {
+                // Restore events consumed from the context so a same-Context
+                // retry with an explicit duplicate policy can replay the stage.
+                context.ReplaceEvents(pending.Concat(context.PendingEvents));
+                throw;
+            }
         }
     }
 
