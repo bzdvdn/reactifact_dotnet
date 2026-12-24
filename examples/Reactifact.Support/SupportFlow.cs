@@ -183,17 +183,20 @@ public static class SupportFlow
                 var questionArtifact = questionId.Length > 0
                     ? ctx.Context.Get<PendingQuestion>(questionId)
                     : null;
-                var (state, problem) = questionArtifact is null
-                    ? (ApprovalState.Stale, "the approval question is no longer available")
+                var (state, problem, verifiedWith) = questionArtifact is null
+                    ? (ApprovalState.Stale, "the approval question is no longer available", "")
                     : ApprovalProblem(questionArtifact, decisionArtifact);
                 if (problem.Length > 0)
                 {
                     ctx.Progress("The approval no longer matches the decision…");
+                    var prefix = state == ApprovalState.Unverifiable
+                        ? "I couldn't verify that approval"
+                        : "I couldn't apply that approval";
                     var invalid = new Reply
                     {
                         OrderId = decisionArtifact.Data.OrderId,
                         QueryId = decisionArtifact.Data.QueryId,
-                        Text = $"I couldn't apply that approval: {problem}.",
+                        Text = $"{prefix}: {problem}.",
                         Amount = decisionArtifact.Data.Amount,
                         Currency = decisionArtifact.Data.Currency,
                         Approved = false,
@@ -201,6 +204,7 @@ public static class SupportFlow
                         Citations = policyArtifact.Data.Citations,
                         Escalated = true,
                         ApprovalState = state,
+                        ApprovalHashCanonicalization = verifiedWith,
                     };
                     return NodeOutput.Create(
                         invalid,
@@ -216,7 +220,8 @@ public static class SupportFlow
                 return NodeOutput.Create(
                     BuildReply(decisionArtifact.Data, policyArtifact.Data, text, escalated: true,
                         approvedOverride: answer.Allows,
-                        approvalState: state ?? (answer.Allows ? ApprovalState.Approved : ApprovalState.Rejected)),
+                        approvalState: state ?? (answer.Allows ? ApprovalState.Approved : ApprovalState.Rejected),
+                        approvalHashCanonicalization: verifiedWith),
                     id: $"reply:{decisionArtifact.Id}");
             },
             Inputs.Of(
@@ -286,8 +291,10 @@ public static class SupportFlow
     public static string RefundKey(string orderId) => $"refund:{orderId}";
 
     /// <summary>
-    /// <see cref="ApprovalState.Stale"/> or <see cref="ApprovalState.Expired"/>
-    /// when an approval cannot be applied; null when valid.
+    /// <see cref="ApprovalState.Stale"/>, <see cref="ApprovalState.Expired"/> or
+    /// <see cref="ApprovalState.Unverifiable"/> when an approval cannot be
+    /// applied; <see cref="ApprovalState.Legacy"/> for a valid untagged legacy
+    /// binding; null for a valid current-scheme approval.
     /// </summary>
     public static ApprovalState? GetApprovalState(
         Artifact<PendingQuestion> question,
@@ -306,7 +313,7 @@ public static class SupportFlow
         DateTimeOffset? now = null) =>
         ApprovalProblem(question, decision, now).Problem;
 
-    private static (ApprovalState? State, string Problem) ApprovalProblem(
+    private static (ApprovalState? State, string Problem, string VerifiedCanonicalization) ApprovalProblem(
         Artifact<PendingQuestion> question,
         Artifact<Decision> decision,
         DateTimeOffset? now = null)
@@ -316,69 +323,83 @@ public static class SupportFlow
         var data = question.Data;
         if (data.Status != QuestionStatus.Answered)
         {
-            return (ApprovalState.Stale, "the approval question is no longer available");
+            return (ApprovalState.Stale, "the approval question is no longer available", "");
         }
         var notes = data.Notes;
-        if (notes is null || !string.Equals(ReadNote(notes, "decision_id"), decision.Id, StringComparison.Ordinal))
+        var decisionId = notes is null ? "" : ReadNote(notes, "decision_id");
+        if (string.IsNullOrEmpty(decisionId))
         {
-            return (ApprovalState.Stale, "this approval was issued for a different decision");
+            return (ApprovalState.Unverifiable,
+                "the approval is missing its decision binding; please re-ask or drain it", "");
         }
-        var algorithm = ReadNote(notes, "decision_hash_algorithm");
-        var canonicalization = ReadNote(notes, "decision_hash_canonicalization");
+        if (!string.Equals(decisionId, decision.Id, StringComparison.Ordinal))
+        {
+            return (ApprovalState.Stale, "this approval was issued for a different decision", "");
+        }
+        var recordedHash = notes is null ? "" : ReadNote(notes, "decision_hash");
+        if (string.IsNullOrEmpty(recordedHash))
+        {
+            return (ApprovalState.Unverifiable,
+                "the approval is missing its decision hash; please re-ask or drain it", "");
+        }
+        var algorithm = ReadNote(notes!, "decision_hash_algorithm");
+        var canonicalization = ReadNote(notes!, "decision_hash_canonicalization");
         var legacy = string.IsNullOrEmpty(algorithm) && string.IsNullOrEmpty(canonicalization);
         if (legacy)
         {
-            // Pre-0.46 questions had no hash tags; verify with the .NET legacy
-            // default canonicalizer and report LEGACY instead of mass STALE.
-            canonicalization = Audit.CanonicalizationVersion;
+            // Pre-tag questions had no hash tags; verify with the frozen
+            // canonicalizer and surface LEGACY instead of mass STALE.
+            canonicalization = LegacyCanonicalJsonV1.CanonicalizationVersion;
         }
         else
         {
             if (string.IsNullOrEmpty(algorithm))
             {
-                return (ApprovalState.Stale,
-                    "the approval is missing its hash algorithm; please confirm again");
+                return (ApprovalState.Unverifiable,
+                    "the approval is missing its hash algorithm; please re-ask or drain it", "");
             }
             if (!string.Equals(algorithm, Audit.HashAlgorithm, StringComparison.Ordinal))
             {
-                return (ApprovalState.Stale,
-                    "the approval was bound to a different hash algorithm; please confirm again");
+                return (ApprovalState.Unverifiable,
+                    "the approval was bound to a different hash algorithm; please re-ask or drain it", "");
             }
             if (string.IsNullOrEmpty(canonicalization))
             {
-                return (ApprovalState.Stale,
-                    "the approval is missing its hash canonicalization; please confirm again");
+                return (ApprovalState.Unverifiable,
+                    "the approval is missing its hash canonicalization; please re-ask or drain it", "");
             }
         }
         string expectedHash;
         try
         {
-            expectedHash = Audit.DataHash(decision.Data, canonicalization);
+            expectedHash = legacy
+                ? LegacyCanonicalJsonV1.DataHash(decision.Data)
+                : Audit.DataHash(decision.Data, canonicalization);
         }
         catch (ArgumentException)
         {
-            return (ApprovalState.Stale,
-                "the approval was bound to an unsupported hash canonicalization; please confirm again");
+            return (ApprovalState.Unverifiable,
+                "the approval was bound to an unsupported hash canonicalization; please re-ask or drain it", "");
         }
-        var recordedHash = ReadNote(notes, "decision_hash");
-        if (string.IsNullOrEmpty(recordedHash) ||
-            !string.Equals(recordedHash, expectedHash, StringComparison.Ordinal))
+        if (!string.Equals(recordedHash, expectedHash, StringComparison.Ordinal))
         {
             return (ApprovalState.Stale,
-                "the refund decision changed while waiting for approval; please confirm the updated amount");
+                "the refund decision changed while waiting for approval; please confirm the updated amount",
+                canonicalization);
         }
-        var ttl = ReadDouble(notes, "ttl_seconds");
+        var ttl = ReadDouble(notes!, "ttl_seconds");
         if (ttl is > 0)
         {
-            var requestedAt = ReadRequestedAt(notes) ?? question.CreatedAt;
+            var requestedAt = ReadRequestedAt(notes!) ?? question.CreatedAt;
             var current = now ?? DateTimeOffset.UtcNow;
             if ((current - requestedAt).TotalSeconds > ttl.Value)
             {
                 return (ApprovalState.Expired,
-                    "the approval request expired; please start a new refund request");
+                    "the approval request expired; please start a new refund request",
+                    canonicalization);
             }
         }
-        return (legacy ? ApprovalState.Legacy : null, "");
+        return (legacy ? ApprovalState.Legacy : null, "", canonicalization);
     }
 
     private static string QuestionIdOf(string answerArtifactId)
@@ -552,7 +573,8 @@ public static class SupportFlow
         string text,
         bool escalated,
         bool? approvedOverride = null,
-        ApprovalState? approvalState = null) => new()
+        ApprovalState? approvalState = null,
+        string approvalHashCanonicalization = "") => new()
         {
             OrderId = decision.OrderId,
             QueryId = decision.QueryId,
@@ -564,5 +586,6 @@ public static class SupportFlow
             Citations = policy.Citations,
             Escalated = escalated,
             ApprovalState = approvalState,
+            ApprovalHashCanonicalization = approvalHashCanonicalization,
         };
 }

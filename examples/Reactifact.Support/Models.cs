@@ -48,8 +48,10 @@ public enum ApprovalState
     Rejected,
     Stale,
     Expired,
-    /// <summary>Valid pre-0.46 approval verified with the legacy canonicalizer.</summary>
+    /// <summary>Valid pre-tag approval verified with the frozen legacy canonicalizer.</summary>
     Legacy,
+    /// <summary>Binding/hash metadata is absent or uses an unsupported verifier.</summary>
+    Unverifiable,
 }
 
 public sealed record Reply
@@ -65,6 +67,8 @@ public sealed record Reply
     public bool Escalated { get; init; }
     /// <summary>Outcome of applying a human approval; null for replies without HITL.</summary>
     public ApprovalState? ApprovalState { get; init; }
+    /// <summary>Canonicalization tag that verified the approval hash, if verification ran.</summary>
+    public string ApprovalHashCanonicalization { get; init; } = "";
 }
 
 public sealed record ApprovalDecision(bool Approved, string? Reason = null)

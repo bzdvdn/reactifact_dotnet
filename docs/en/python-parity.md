@@ -82,7 +82,8 @@ package boundaries.
   canonicalizers; `FixtureCase`/`FixtureManifest`/`CalibrationReport`/
   `CalibrateExtractorAsync`; FinTechAudit captures; hardened Support example
   (`refund:{order_id}`, decision-hash algorithm/canonicalization tags,
-  `ApprovalState`, strict numeric/currency token validation).
+  `ApprovalState` incl. `Legacy`/`Unverifiable`, `ApprovalHashCanonicalization`,
+  frozen legacy canonicalizer vector, strict numeric/currency token validation).
 - **Join ambiguity and replay provenance (v0.53):** duplicate artifact-type
   rejection in `Flow.Join`; fail-loud `AmbiguousJoinError` before commit with
   candidates/node/event/run/generation/context hash and `ToDictionary()`;

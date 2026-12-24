@@ -23,7 +23,8 @@ LLM только перефразирует проверенные факты (�
 токены приводят к fallback); approval привязан к точному хешу решения с тегами
 алгоритма/канонизации и TTL, использует business-key `refund:{order_id}` и
 возобновляется через чат с `Reply.ApprovalState`
-(approved/rejected/stale/expired).
+(approved/rejected/stale/expired/legacy/unverifiable) и
+`Reply.ApprovalHashCanonicalization` с тегом проверки.
 
 ```bash
 dotnet run --project examples/Reactifact.Support              # CLI-сценарии

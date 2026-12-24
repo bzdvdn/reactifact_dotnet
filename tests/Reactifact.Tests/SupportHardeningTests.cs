@@ -83,20 +83,33 @@ public class SupportHardeningTests
             ["decision_hash_canonicalization"] = "future-v9",
         };
         var foreign = context.Update(pending, pending.Data with { Notes = foreignNotes });
-        Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(foreign, decisionArtifact));
+        Assert.Equal(ApprovalState.Unverifiable, SupportFlow.GetApprovalState(foreign, decisionArtifact));
         Assert.Contains("canonicalization", SupportFlow.ApprovalRejection(foreign, decisionArtifact));
+
+        var missingBinding = context.Update(
+            pending,
+            pending.Data with { Notes = new Dictionary<string, object?>() });
+        Assert.Equal(ApprovalState.Unverifiable, SupportFlow.GetApprovalState(missingBinding, decisionArtifact));
+        Assert.Contains("decision binding", SupportFlow.ApprovalRejection(missingBinding, decisionArtifact));
+
+        var missingHashNotes = new Dictionary<string, object?>(notes);
+        missingHashNotes.Remove("decision_hash");
+        var missingHash = context.Update(pending, pending.Data with { Notes = missingHashNotes });
+        Assert.Equal(ApprovalState.Unverifiable, SupportFlow.GetApprovalState(missingHash, decisionArtifact));
+        Assert.Contains("decision hash", SupportFlow.ApprovalRejection(missingHash, decisionArtifact));
 
         var missingAlgorithmNotes = new Dictionary<string, object?>(notes);
         missingAlgorithmNotes.Remove("decision_hash_algorithm");
         var missingAlgorithm = context.Update(pending, pending.Data with { Notes = missingAlgorithmNotes });
-        Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(missingAlgorithm, decisionArtifact));
+        Assert.Equal(ApprovalState.Unverifiable, SupportFlow.GetApprovalState(missingAlgorithm, decisionArtifact));
         Assert.Contains("missing its hash algorithm", SupportFlow.ApprovalRejection(missingAlgorithm, decisionArtifact));
+        Assert.Contains("re-ask or drain", SupportFlow.ApprovalRejection(missingAlgorithm, decisionArtifact));
 
         var missingCanonicalizationNotes = new Dictionary<string, object?>(notes);
         missingCanonicalizationNotes.Remove("decision_hash_canonicalization");
         var missingCanonicalization = context.Update(pending,
             pending.Data with { Notes = missingCanonicalizationNotes });
-        Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(missingCanonicalization, decisionArtifact));
+        Assert.Equal(ApprovalState.Unverifiable, SupportFlow.GetApprovalState(missingCanonicalization, decisionArtifact));
         Assert.Contains("missing its hash canonicalization",
             SupportFlow.ApprovalRejection(missingCanonicalization, decisionArtifact));
 
@@ -130,8 +143,32 @@ public class SupportHardeningTests
 
         var reply = result.Require<Reply>().Data;
         Assert.Equal(ApprovalState.Legacy, reply.ApprovalState);
+        Assert.Equal(LegacyCanonicalJsonV1.CanonicalizationVersion, reply.ApprovalHashCanonicalization);
         Assert.True(reply.Approved);
         Assert.Contains("manager approved", reply.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Support_Finalize_Records_Unverifiable_Approval_Without_Auto_Apply()
+    {
+        var app = SupportFlow.BuildApplication(traces: true);
+        var context = new Context();
+        context.Create(new SupportQuestion("I'd like a refund for ORD-2087.", "ORD-2087"), "q-unverifiable");
+        var waiting = await app.RunAsync(context);
+        var pending = Assert.Single(waiting.Context.PendingQuestions());
+        var unsignedNotes = new Dictionary<string, object?>(pending.Data.Notes!);
+        unsignedNotes.Remove("decision_hash");
+        waiting.Context.Update(pending, pending.Data with { Notes = unsignedNotes });
+        waiting.Context.ResolveQuestion(pending.Id, new ApprovalDecision(true, "approve"));
+
+        var result = await app.RunAsync(waiting.Context);
+
+        var reply = result.Require<Reply>().Data;
+        Assert.Equal(ApprovalState.Unverifiable, reply.ApprovalState);
+        Assert.False(reply.Approved);
+        Assert.Contains("couldn't verify", reply.Text);
+        Assert.Contains("decision hash", reply.Text);
+        Assert.Equal("", reply.ApprovalHashCanonicalization);
     }
 
     [Fact]
@@ -150,6 +187,7 @@ public class SupportHardeningTests
 
         var reply = result.Require<Reply>().Data;
         Assert.Equal(ApprovalState.Stale, reply.ApprovalState);
+        Assert.Equal(Audit.CanonicalizationVersion, reply.ApprovalHashCanonicalization);
         Assert.False(reply.Approved);
         Assert.Contains("couldn't apply", reply.Text);
         Assert.Contains("changed", reply.Text);

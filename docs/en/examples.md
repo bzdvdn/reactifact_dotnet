@@ -22,7 +22,9 @@ retrieve-policy → Join → decide → reply/approval HITL → finalize`. Optio
 only rephrases verified facts (fabricated numeric/currency tokens fall back);
 approvals are bound to the exact decision hash with algorithm/canonicalization
 tags and a TTL, use the business-only `refund:{order_id}` key, and resume
-through chat with `Reply.ApprovalState` marking approved/rejected/stale/expired.
+through chat with `Reply.ApprovalState` marking
+approved/rejected/stale/expired/legacy/unverifiable and
+`Reply.ApprovalHashCanonicalization` recording the verifier tag.
 
 ```bash
 dotnet run --project examples/Reactifact.Support              # CLI scenarios

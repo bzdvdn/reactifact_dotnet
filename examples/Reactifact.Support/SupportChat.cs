@@ -119,6 +119,7 @@ public static class SupportChat
                 ["approved"] = last.Approved,
                 ["escalated"] = last.Escalated,
                 ["approval_state"] = last.ApprovalState?.ToString().ToLowerInvariant(),
+                ["approval_hash_canonicalization"] = last.ApprovalHashCanonicalization,
                 ["citations"] = last.Citations,
             };
         }
