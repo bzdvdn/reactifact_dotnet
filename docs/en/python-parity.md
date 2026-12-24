@@ -29,7 +29,7 @@ package boundaries.
 | Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
 
-## Completed parity (v0.50)
+## Completed parity (v0.51)
 
 - **Core runtime:** typed artifacts/context/patches/commits, optimistic
   concurrency, canonical JSON/hashes, provenance/`Why`/`Sources`, reactive flows
@@ -66,6 +66,9 @@ package boundaries.
   `ISpeechProvider`/`OpenAICompatibleSpeechProvider`,
   `ITranscriberProvider`/`OpenAICompatibleTranscriber` plus environment
   factories.
+- **Video and small examples (v0.51):** `VideoProvider` (Sora, Runway, Luma,
+  OpenRouter; submit/poll/download + env factory) and examples
+  `FlowQuickstart`, `ApprovalGate`, `ChatExample`, `ToolLoopPolicy`.
 - **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
   trace columns, tags/annotations, comparison/export, trace redaction, canonical
   chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.
@@ -114,16 +117,14 @@ package boundaries.
 
 ## Known gaps / limitations
 
-- Some smaller Python examples (`quickstart`, `approval_gate`, `chat`,
-  `flow_quickstart`, `tool_loop_policy`) are not all ported as standalone .NET
-  projects; repository examples cover Demo, Support, DevOps, Knowledge,
-  KnowledgeFormats, KnowledgeBase, Outbox, Masking, CodeReview, ForkLab,
-  Workspaces, Crew, Tour, MedicLab, Repair, FinTechAudit, SandboxExample,
-  StarterApp and RepoAgent.
-- The video provider, some advanced Python eval features and the E2B sandbox
-  backend are not yet implemented; image/speech/transcription, A2A, token/cost
-  accounting, quota and LLM-judge metrics are available. `Reactifact.Sandbox`
-  provides the isolation boundary with fake and Docker/Podman backends.
+- The Python repository's E2B adapter is policy-only (no E2B SDK/adapter is
+  bundled there either); `Reactifact.Sandbox` ships fake and Docker/Podman
+  backends plus the `E2BSandboxPolicy` placeholder. Repository examples cover
+  the full ported set including the small quickstart/approval/chat/policy
+  examples.
+- Some advanced Python eval features and an E2B sandbox adapter (absent in the
+  Python package too) are not implemented; image/speech/transcription/video,
+  A2A, token/cost accounting, quota and LLM-judge metrics are available.
 - No Python-byte-identical canonical JSON hashing; cross-language persisted
   contexts are not directly interchangeable.
 - HTTP adapters rely on the host for auth/CORS/rate limiting/OpenAPI; SSE is

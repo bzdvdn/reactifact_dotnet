@@ -251,6 +251,11 @@ public sealed class K8sTools
   `TranscriberFromEnvironment` собирают провайдеры из `IMAGE_*`/`SPEECH_*`/
   `TRANSCRIBER_*` (fallback на `OPENROUTER_API_KEY`/`OPENAI_API_KEY`) и
   возвращают null без ключа.
+- `VideoProvider` (submit → poll → download) реализован
+  `SoraVideoProvider`, `RunwayVideoProvider`, `LumaVideoProvider` и
+  `OpenRouterVideoProvider`; `MediaProviders.VideoFromEnvironment` выбирает
+  провайдера по `VIDEO_PROVIDER` и ключам, а `PollAsync` переживает временные
+  ошибки fetch.
 
 ## A2A (Agent2Agent)
 

@@ -29,7 +29,7 @@ Reactifact для .NET — порт Python-фреймворка
 | Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
 
-## Завершённый паритет (v0.50)
+## Завершённый паритет (v0.51)
 
 - **Ядро runtime:** типизированные артефакты/контекст/патчи/коммиты, optimistic
   concurrency, канонический JSON/хеши, provenance/`Why`/`Sources`, реактивные
@@ -66,6 +66,9 @@ Reactifact для .NET — порт Python-фреймворка
   `IImageProvider`/`OpenAICompatibleImageProvider`,
   `ISpeechProvider`/`OpenAICompatibleSpeechProvider`,
   `ITranscriberProvider`/`OpenAICompatibleTranscriber` с env-фабриками.
+- **Видео и малые примеры (v0.51):** `VideoProvider` (Sora, Runway, Luma,
+  OpenRouter; submit/poll/download + env-фабрика) и примеры `FlowQuickstart`,
+  `ApprovalGate`, `ChatExample`, `ToolLoopPolicy`.
 - **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
   колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
   канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval
@@ -116,15 +119,13 @@ Reactifact для .NET — порт Python-фреймворка
 
 ## Известные пробелы
 
-- Некоторые небольшие Python-примеры (`quickstart`, `approval_gate`, `chat`,
-  `flow_quickstart`, `tool_loop_policy`) не оформлены отдельными .NET-проектами;
-  в репозитории — Demo, Support, DevOps, Knowledge, KnowledgeFormats,
-  KnowledgeBase, Outbox, Masking, CodeReview, ForkLab, Workspaces, Crew, Tour,
-  MedicLab, Repair, FinTechAudit, SandboxExample, StarterApp и RepoAgent.
-- Видео-провайдер, часть продвинутых Python-eval возможностей и E2B-бэкенд
-  песочницы ещё не реализованы; image/speech/transcription, A2A, учёт
-  токенов/стоимости, квоты и метрики с LLM-судьёй доступны. `Reactifact.Sandbox`
-  даёт границу изоляции с fake- и Docker/Podman-бэкендами.
+- В Python-репозитории E2B-адаптер тоже только в виде policy (SDK/адаптер не
+  поставляется); `Reactifact.Sandbox` содержит fake- и Docker/Podman-бэкенды и
+  `E2BSandboxPolicy`-заглушку. В .NET портирован весь набор примеров, включая
+  малые quickstart/approval/chat/policy.
+- Часть продвинутых Python-eval возможностей и E2B-адаптер песочницы (его нет
+  и в Python-пакете) не реализованы; image/speech/transcription/video, A2A,
+  учёт токенов/стоимости, квоты и метрики с LLM-судьёй доступны.
 - Нет побайтово совместимого с Python канонического JSON; сохранённые контексты
   нельзя напрямую переносить между языками.
 - HTTP-адаптеры делегируют auth/CORS/rate limiting/OpenAPI хосту; SSE

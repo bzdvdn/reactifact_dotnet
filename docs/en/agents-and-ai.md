@@ -252,6 +252,11 @@ interfaces with OpenAI-compatible HTTP implementations:
   `TranscriberFromEnvironment` build providers from `IMAGE_*`/`SPEECH_*`/
   `TRANSCRIBER_*` (falling back to `OPENROUTER_API_KEY`/`OPENAI_API_KEY`) and
   return null without a key.
+- `VideoProvider` (submit → poll → download) is implemented by
+  `SoraVideoProvider`, `RunwayVideoProvider`, `LumaVideoProvider` and
+  `OpenRouterVideoProvider`; `MediaProviders.VideoFromEnvironment` selects one
+  from `VIDEO_PROVIDER` and API keys, and `PollAsync` tolerates transient fetch
+  failures.
 
 ## A2A (Agent2Agent)
 

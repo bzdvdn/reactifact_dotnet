@@ -26,6 +26,10 @@ open and start in Visual Studio, Rider, VS Code and `dotnet run` the same way.
 | [SandboxExample](Reactifact.SandboxExample/README.md) | `examples/Reactifact.SandboxExample` | Isolated Python execution via fake or Docker/Podman sandbox backend with typed CodeResult. |
 | [StarterApp](Reactifact.StarterApp/README.md) | `examples/Reactifact.StarterApp` | Copy-pasteable ASP.NET Core app: structured agent, offline RAG, tools, chat and trace dashboard. |
 | [RepoAgent](Reactifact.RepoAgent/README.md) | `examples/Reactifact.RepoAgent` | Coding agent whose destructive git_commit pauses for ToolApprovalAnswer and runs only after approval. |
+| [FlowQuickstart](Reactifact.FlowQuickstart/README.md) | `examples/Reactifact.FlowQuickstart` | Clean node-first Flow API with typed callables and linked provenance. |
+| [ApprovalGate](Reactifact.ApprovalGate/README.md) | `examples/Reactifact.ApprovalGate` | Chat approval gate: free-text interpretation, clarification and deploy only on approval. |
+| [ChatExample](Reactifact.ChatExample/README.md) | `examples/Reactifact.ChatExample` | Offline echo chat with one message model and bounded ChatMemory. |
+| [ToolLoopPolicy](Reactifact.ToolLoopPolicy/README.md) | `examples/Reactifact.ToolLoopPolicy` | Guarded streamed ToolLoop with observation folding and typed events. |
 
 ## Run
 
@@ -50,6 +54,10 @@ dotnet run --project examples/Reactifact.FinTechAudit -- --brief
 dotnet run --project examples/Reactifact.SandboxExample
 dotnet run --project examples/Reactifact.RepoAgent
 dotnet run --project examples/Reactifact.StarterApp
+dotnet run --project examples/Reactifact.FlowQuickstart
+dotnet run --project examples/Reactifact.ApprovalGate
+dotnet run --project examples/Reactifact.ChatExample
+dotnet run --project examples/Reactifact.ToolLoopPolicy
 dotnet run --project examples/Reactifact.KnowledgeBase -- --docs ./docs --query "refunds"
 ```
 

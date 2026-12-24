@@ -266,6 +266,44 @@ dotnet run --project examples/Reactifact.RepoAgent -- --json
 dotnet run --project examples/Reactifact.RepoAgent -- --deny
 ```
 
+## Reactifact.FlowQuickstart
+
+Clean node-first Flow quickstart: typed callables `Ticket → check_policy →
+decide → draft_reply`, linked provenance and one application run.
+
+```bash
+dotnet run --project examples/Reactifact.FlowQuickstart
+```
+
+## Reactifact.ApprovalGate
+
+Approval gate in one chat session: free-text approval question interpreted by
+`ApprovalInterpreter`, unclear answers keep waiting, and deployment runs only
+when approval is explicit.
+
+```bash
+dotnet run --project examples/Reactifact.ApprovalGate
+```
+
+## Reactifact.ChatExample
+
+Minimal offline multi-turn echo chat: one `ConversationMessage` model shared by
+both sides, session persistence and `ChatMemory { Keep = 4 }` pruning.
+
+```bash
+dotnet run --project examples/Reactifact.ChatExample
+```
+
+## Reactifact.ToolLoopPolicy
+
+Guarded streamed tool loop: deterministic tool calls, `GuardTool` blocking a
+destructive delete, observation folding, `OnToolResult` progress and typed
+`OnEvent` lifecycle events.
+
+```bash
+dotnet run --project examples/Reactifact.ToolLoopPolicy
+```
+
 ## Launch profiles
 
 Web/chat examples include `Properties/launchSettings.json` profiles (`Demo`,

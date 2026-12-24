@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.50.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-406%20passing-15803d)](tests/Reactifact.Tests)
+[![Version](https://img.shields.io/badge/version-v0.51.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Tests](https://img.shields.io/badge/tests-408%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -120,6 +120,10 @@ dotnet test
 | `Reactifact.SandboxExample` | — | `dotnet run --project examples/Reactifact.SandboxExample` | Isolated Python execution via fake or Docker/Podman sandbox backend |
 | `Reactifact.StarterApp` | 5000 | `dotnet run --project examples/Reactifact.StarterApp` | One ASP.NET Core app: structured agent, offline RAG, tools, chat and traces |
 | `Reactifact.RepoAgent` | — | `dotnet run --project examples/Reactifact.RepoAgent` | Coding agent with destructive commit gated behind human approval |
+| `Reactifact.FlowQuickstart` | — | `dotnet run --project examples/Reactifact.FlowQuickstart` | Clean node-first Flow API with typed callables and linked provenance |
+| `Reactifact.ApprovalGate` | — | `dotnet run --project examples/Reactifact.ApprovalGate` | Chat approval gate: free-text interpretation, clarification, deploy only on approval |
+| `Reactifact.ChatExample` | — | `dotnet run --project examples/Reactifact.ChatExample` | Minimal offline multi-turn echo chat with bounded ChatMemory |
+| `Reactifact.ToolLoopPolicy` | — | `dotnet run --project examples/Reactifact.ToolLoopPolicy` | Guarded streamed ToolLoop, observation folding and typed lifecycle events |
 
 Every example is a regular .NET project with `appsettings.json`, optional
 `Properties/launchSettings.json` profiles and its own README — see
@@ -188,10 +192,10 @@ dotnet format Reactifact.sln --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 406 tests including public API approval, trace UI, CLI,
+The test suite covers 408 tests including public API approval, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit receipts, recipes, sandbox,
-A2A/media providers and DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
+A2A/media/video providers and DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
 all packages plus the `reactifact` tool. Update the approved public API intentionally with:
 
 ```bash
@@ -214,8 +218,8 @@ docs/adr/            architecture decision records
 ## Python parity and status
 
 Reactifact for .NET tracks the Python v0.46 feature set with v0.47 AI
-production hardening, v0.48 recipe/example parity, v0.49 remaining examples
-and v0.50 A2A/media providers: typed runtime,
+production hardening, v0.48 recipe/example parity, v0.49 remaining examples,
+v0.50 A2A/media providers and v0.51 video/small examples: typed runtime,
 provenance/replay, AI tool loop/HITL, token/cost/quota accounting, LLM judge,
 parallel eval with JSON/JSONL datasets, `PlanExecute`/`MapReduce`/
 `ReflectionLoop`/`Swarm` recipes, sandboxed tools, ASP.NET Core web/SSE/traces,
