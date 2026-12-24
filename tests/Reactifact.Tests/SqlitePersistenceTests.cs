@@ -52,6 +52,38 @@ public class SqlitePersistenceTests
     }
 
     [Fact]
+    public async Task SqliteSessionStore_Supports_Async_Contract_And_Revisions()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-sqlite-async", Guid.NewGuid().ToString("N"));
+        var database = Path.Combine(directory, "sessions.db");
+        try
+        {
+            var store = new SqliteSessionStore(database);
+            var context = new Context();
+            context.Create(new Seed("async"), "seed");
+            var (saved, revision) = await store.TrySaveAsync("s", context, null);
+            Assert.True(saved);
+            Assert.Equal(1, revision);
+            var (loaded, loadedRevision) = await store.LoadVersionedAsync("s");
+            Assert.NotNull(loaded);
+            Assert.Equal(1, loadedRevision);
+            Assert.Equal((false, 0L), await store.TrySaveAsync("s", context, 0));
+            Assert.Equal((true, 2L), await store.TrySaveAsync("s", context, 1));
+            Assert.Contains("s", await store.ListAsync());
+            Assert.True(await store.DeleteAsync("s"));
+            Assert.False(await store.DeleteAsync("s"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task SqliteTraceStore_Persists_Traces_In_Save_Order()
     {
         var directory = Path.Combine(Path.GetTempPath(), "reactifact-sqlite-tests", Guid.NewGuid().ToString("N"));

@@ -48,7 +48,8 @@ public static class ReactifactChatEndpointExtensions
         var group = endpoints.MapGroup(prefix.TrimEnd('/'));
         group.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, chat)));
         group.MapPost("/chat/stream", (Delegate)((HttpContext context) => HandleLegacyChatStreamAsync(context, chat)));
-        group.MapGet("/chat/history/{sessionId}", (string sessionId) => HandleLegacyHistory(options, sessionId));
+        group.MapGet("/chat/history/{sessionId}", (string sessionId, HttpContext context) =>
+            HandleLegacyHistoryAsync(options, sessionId, context.RequestAborted));
         group.MapPost("/api/chat/stream", (Delegate)((HttpContext context) => HandleCanonicalChatStreamAsync(context, chat)));
         group.MapPost("/api/chat", (Delegate)((HttpContext context) => HandleCanonicalChatAsync(context, chat)));
         group.MapGet("/api/runs/{sessionId}", (string sessionId, HttpContext context) =>
@@ -247,9 +248,12 @@ public static class ReactifactChatEndpointExtensions
         return Results.Json(new Dictionary<string, object?> { ["ok"] = true }, JsonDefaults.Options);
     }
 
-    private static IResult HandleLegacyHistory(ReactifactChatOptions options, string sessionId)
+    private static async Task<IResult> HandleLegacyHistoryAsync(
+        ReactifactChatOptions options, string sessionId, CancellationToken cancellationToken)
     {
-        var saved = options.Store.Load(sessionId);
+        var saved = options.Store is IAsyncSessionStore asyncStore
+            ? await asyncStore.LoadAsync(sessionId, cancellationToken).ConfigureAwait(false)
+            : options.Store.Load(sessionId);
         if (saved is null)
         {
             return Results.NotFound();

@@ -223,6 +223,109 @@ public class PersistenceHardeningTests
     }
 
     [Fact]
+    public async Task BuiltIn_Stores_Implement_Async_Contract()
+    {
+        var memory = new InMemorySessionStore();
+        var (context, _) = NewContext("memory");
+        Assert.Equal((true, 1L), await memory.TrySaveAsync("s", context, null));
+        var (loadedMemory, memoryRevision) = await memory.LoadVersionedAsync("s");
+        Assert.NotNull(loadedMemory);
+        Assert.Equal(1, memoryRevision);
+        Assert.Equal((false, 0L), await memory.TrySaveAsync("s", context, 0));
+        Assert.Contains("s", await memory.ListAsync());
+        Assert.True(await memory.DeleteAsync("s"));
+
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-async-file-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var files = new FileSessionStore(directory);
+            var (savedFile, fileRevision) = await files.TrySaveAsync("f", context, null);
+            Assert.True(savedFile);
+            Assert.NotEqual(0, fileRevision);
+            var (loadedFile, loadedFileRevision) = await files.LoadVersionedAsync("f");
+            Assert.NotNull(loadedFile);
+            Assert.Equal(fileRevision, loadedFileRevision);
+            Assert.Equal((false, 0L), await files.TrySaveAsync("f", context, 0));
+            Assert.Contains("f", await files.ListAsync());
+            Assert.True(await files.DeleteAsync("f"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Chat_Uses_Async_Store_Contract_When_Available()
+    {
+        var flow = new Flow("async-store-chat");
+        var seed = flow.Input<Prompt>();
+        var answer = flow.Node<Answer>(
+            "answer",
+            ctx => new Answer(ctx.Value<Prompt>(seed).Text.ToUpperInvariant()),
+            Inputs.Of(("seed", seed)));
+        flow.Output(answer);
+        var chat = new Chat(flow.BuildApplication(), new ChatConfig
+        {
+            Store = new AsyncOnlyStore(),
+            SeedFactory = (message, _) => new Prompt(message),
+            ReplyFactory = result => result.Require<Answer>().Data.Text,
+        });
+
+        var turn = await chat.InvokeAsync("hello", "async-1");
+        Assert.Equal("HELLO", turn.Reply);
+        var history = Assert.IsType<Dictionary<string, object?>>(await chat.HistoryAsync("async-1"));
+        Assert.Equal("async-1", history["sessionId"]);
+        Assert.True(await chat.DeleteSessionAsync("async-1"));
+    }
+
+    private sealed class AsyncOnlyStore : IAsyncConcurrentSessionStore
+    {
+        private readonly InMemorySessionStore _inner = new();
+
+        public ValueTask<Context?> LoadAsync(string sessionId, CancellationToken cancellationToken = default) =>
+            _inner.LoadAsync(sessionId, cancellationToken);
+
+        public ValueTask SaveAsync(string sessionId, Context context, CancellationToken cancellationToken = default) =>
+            _inner.SaveAsync(sessionId, context, cancellationToken);
+
+        public ValueTask<bool> DeleteAsync(string sessionId, CancellationToken cancellationToken = default) =>
+            _inner.DeleteAsync(sessionId, cancellationToken);
+
+        public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default) =>
+            _inner.ListAsync(cancellationToken);
+
+        public ValueTask<(Context? Context, long Revision)> LoadVersionedAsync(
+            string sessionId, CancellationToken cancellationToken = default) =>
+            _inner.LoadVersionedAsync(sessionId, cancellationToken);
+
+        public ValueTask<(bool Saved, long Revision)> TrySaveAsync(
+            string sessionId, Context context, long? expectedRevision, CancellationToken cancellationToken = default) =>
+            _inner.TrySaveAsync(sessionId, context, expectedRevision, cancellationToken);
+
+        public Context? LoadVersioned(string sessionId, out long revision) =>
+            throw new NotSupportedException("sync load must not be used");
+
+        public bool TrySave(string sessionId, Context context, long? expectedRevision, out long revision) =>
+            throw new NotSupportedException("sync save must not be used");
+
+        public void Save(string sessionId, Context context) =>
+            throw new NotSupportedException("sync save must not be used");
+
+        public Context? Load(string sessionId) =>
+            throw new NotSupportedException("sync load must not be used");
+
+        public bool Delete(string sessionId) =>
+            throw new NotSupportedException("sync delete must not be used");
+
+        public IReadOnlyList<string> List() =>
+            throw new NotSupportedException("sync list must not be used");
+    }
+
+    [Fact]
     public async Task Chat_Cleans_Up_Per_Session_Gates()
     {
         var flow = new Flow("cleanup");

@@ -13,11 +13,11 @@ namespace Reactifact.Postgres;
 /// Tables live in the <c>reactifact</c> schema by default; pass
 /// <c>schema: "public"</c> or <c>schema: null</c> for legacy/search_path tables.
 /// </summary>
-public sealed class PostgresSessionStore : IConcurrentSessionStore
+public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore
 {
     private const string Table = "reactifact_sessions";
     private const string LogTable = "reactifact_session_log";
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _connectionString;
     private readonly string? _schema;
     private readonly int? _compactEvery;
@@ -49,19 +49,33 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
     public int? CompactEvery => _compactEvery;
 
     /// <inheritdoc />
-    public void Save(string sessionId, Context context)
+    public void Save(string sessionId, Context context) =>
+        SaveAsync(sessionId, context).AsTask().GetAwaiter().GetResult();
+
+    /// <inheritdoc />
+    public async ValueTask SaveAsync(string sessionId, Context context,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(context);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             EnsureSchema();
-            using var connection = Open();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             using var transaction = connection.BeginTransaction();
-            AcquireSessionLock(connection, transaction, sessionId);
-            var (baseJson, baseRevision) = LoadBaseInfo(connection, transaction, sessionId);
-            SaveCore(connection, transaction, sessionId, context, baseJson, baseRevision);
-            transaction.Commit();
+            await AcquireSessionLockAsync(connection, transaction, sessionId, cancellationToken)
+                .ConfigureAwait(false);
+            var (baseJson, baseRevision) = await LoadBaseInfoAsync(connection, transaction, sessionId,
+                cancellationToken).ConfigureAwait(false);
+            await SaveCoreAsync(connection, transaction, sessionId, context, baseJson, baseRevision,
+                cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -71,20 +85,36 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
     /// <inheritdoc />
     public Context? LoadVersioned(string sessionId, out long revision)
     {
+        var (context, loadedRevision) = LoadVersionedAsync(sessionId).AsTask().GetAwaiter().GetResult();
+        revision = loadedRevision;
+        return context;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Context?> LoadAsync(string sessionId,
+        CancellationToken cancellationToken = default) =>
+        (await LoadVersionedAsync(sessionId, cancellationToken).ConfigureAwait(false)).Context;
+
+    /// <inheritdoc />
+    public async ValueTask<(Context? Context, long Revision)> LoadVersionedAsync(
+        string sessionId, CancellationToken cancellationToken = default)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             EnsureSchema();
-            using var connection = Open();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             using var transaction = connection.BeginTransaction();
-            var (baseJson, baseRevision) = LoadBaseInfo(connection, transaction, sessionId);
+            var (baseJson, baseRevision) = await LoadBaseInfoAsync(connection, transaction, sessionId,
+                cancellationToken).ConfigureAwait(false);
             if (baseJson is null)
             {
-                transaction.Commit();
-                revision = 0;
-                return null;
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return (null, 0);
             }
-            List<SessionDelta> deltas;
+            var deltas = new List<SessionDelta>();
             using (var command = connection.CreateCommand())
             {
                 command.Transaction = transaction;
@@ -93,9 +123,8 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
                     WHERE session_id = @id ORDER BY seq;
                     """;
                 command.Parameters.AddWithValue("id", sessionId);
-                using var reader = command.ExecuteReader();
-                deltas = [];
-                while (reader.Read())
+                using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
                     var delta = JsonSerializer.Deserialize<SessionDelta>(reader.GetString(0), JsonDefaults.Options);
                     if (delta is not null)
@@ -104,93 +133,139 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
                     }
                 }
             }
-            transaction.Commit();
-            revision = baseRevision;
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             var snapshot = deltas.Count == 0
                 ? ContextSerializer.FromJson(baseJson)
                 : ContextSerializer.FromJson(JsonSerializer.Serialize(Merge(baseJson, deltas), JsonDefaults.Options));
-            return snapshot;
+            return (snapshot, baseRevision);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
     public bool TrySave(string sessionId, Context context, long? expectedRevision, out long revision)
     {
+        var (saved, savedRevision) = TrySaveAsync(sessionId, context, expectedRevision)
+            .AsTask().GetAwaiter().GetResult();
+        revision = savedRevision;
+        return saved;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<(bool Saved, long Revision)> TrySaveAsync(
+        string sessionId,
+        Context context,
+        long? expectedRevision,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(context);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             EnsureSchema();
-            using var connection = Open();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             using var transaction = connection.BeginTransaction();
-            AcquireSessionLock(connection, transaction, sessionId);
-            var (baseJson, baseRevision) = LoadBaseInfo(connection, transaction, sessionId);
+            await AcquireSessionLockAsync(connection, transaction, sessionId, cancellationToken)
+                .ConfigureAwait(false);
+            var (baseJson, baseRevision) = await LoadBaseInfoAsync(connection, transaction, sessionId,
+                cancellationToken).ConfigureAwait(false);
             if (expectedRevision is null)
             {
                 if (baseJson is not null)
                 {
-                    transaction.Commit();
-                    revision = 0;
-                    return false;
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    return (false, 0);
                 }
-                revision = SaveCore(connection, transaction, sessionId, context, null, 0);
-                transaction.Commit();
-                return true;
+                var created = await SaveCoreAsync(connection, transaction, sessionId, context, null, 0,
+                    cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return (true, created);
             }
             if (baseJson is null || baseRevision != expectedRevision.Value)
             {
-                transaction.Commit();
-                revision = 0;
-                return false;
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return (false, 0);
             }
-            revision = SaveCore(connection, transaction, sessionId, context, baseJson, baseRevision);
-            transaction.Commit();
-            return true;
+            var savedRevision = await SaveCoreAsync(connection, transaction, sessionId, context, baseJson,
+                baseRevision, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return (true, savedRevision);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
-    public bool Delete(string sessionId)
+    public bool Delete(string sessionId) =>
+        DeleteAsync(sessionId).AsTask().GetAwaiter().GetResult();
+
+    /// <inheritdoc />
+    public async ValueTask<bool> DeleteAsync(string sessionId,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             EnsureSchema();
-            using var connection = Open();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             using var transaction = connection.BeginTransaction();
+            await AcquireSessionLockAsync(connection, transaction, sessionId, cancellationToken)
+                .ConfigureAwait(false);
             using (var log = connection.CreateCommand())
             {
                 log.Transaction = transaction;
                 log.CommandText = $"DELETE FROM {LogTableName()} WHERE session_id = @id;";
                 log.Parameters.AddWithValue("id", sessionId);
-                log.ExecuteNonQuery();
+                await log.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = $"DELETE FROM {TableName()} WHERE session_id = @id;";
             command.Parameters.AddWithValue("id", sessionId);
-            var removed = command.ExecuteNonQuery() > 0;
-            transaction.Commit();
+            var removed = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return removed;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> List()
+    public IReadOnlyList<string> List() => ListAsync().AsTask().GetAwaiter().GetResult();
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
     {
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             EnsureSchema();
-            using var connection = Open();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             using var command = connection.CreateCommand();
             command.CommandText = $"SELECT session_id FROM {TableName()} ORDER BY session_id;";
-            using var reader = command.ExecuteReader();
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             var ids = new List<string>();
-            while (reader.Read())
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 ids.Add(reader.GetString(0));
             }
             return ids;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -267,33 +342,50 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
         };
     }
 
-    private (string? Json, long Revision) LoadBaseInfo(NpgsqlConnection connection,
-        NpgsqlTransaction transaction, string sessionId)
+    private async ValueTask<(string? Json, long Revision)> LoadBaseInfoAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string sessionId,
+        CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = $"SELECT json::text, revision FROM {TableName()} WHERE session_id = @id;";
         command.Parameters.AddWithValue("id", sessionId);
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? (reader.GetString(0), reader.GetInt64(1)) : (null, 0);
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+            ? (reader.GetString(0), reader.GetInt64(1))
+            : (null, 0);
     }
 
-    private static void AcquireSessionLock(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId)
+    private static async ValueTask AcquireSessionLockAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string sessionId,
+        CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "SELECT pg_advisory_xact_lock(hashtextextended(@id::text, 0));";
         command.Parameters.AddWithValue("id", sessionId);
-        command.ExecuteNonQuery();
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private long SaveCore(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId,
-        Context context, string? baseJson, long baseRevision)
+    private async ValueTask<long> SaveCoreAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string sessionId,
+        Context context,
+        string? baseJson,
+        long baseRevision,
+        CancellationToken cancellationToken)
     {
         var baseSnapshot = baseJson is null
             ? null
             : JsonSerializer.Deserialize<ContextSnapshot>(baseJson, JsonDefaults.Options);
-        var entryCount = baseSnapshot is null ? 0 : CountLog(connection, transaction, sessionId);
+        var entryCount = baseSnapshot is null
+            ? 0
+            : await CountLogAsync(connection, transaction, sessionId, cancellationToken).ConfigureAwait(false);
         var needsSnapshot = baseSnapshot is null ||
                             context.Version < baseSnapshot.Version ||
                             (_compactEvery is { } every && entryCount + 1 >= every);
@@ -316,12 +408,12 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
             upsert.Parameters.AddWithValue("json", ContextSerializer.ToJson(context));
             upsert.Parameters.AddWithValue("at", DateTimeOffset.UtcNow);
             upsert.Parameters.AddWithValue("rev", nextRevision);
-            upsert.ExecuteNonQuery();
+            await upsert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             using var clear = connection.CreateCommand();
             clear.Transaction = transaction;
             clear.CommandText = $"DELETE FROM {LogTableName()} WHERE session_id = @id;";
             clear.Parameters.AddWithValue("id", sessionId);
-            clear.ExecuteNonQuery();
+            await clear.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -335,7 +427,7 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
                 """;
             append.Parameters.AddWithValue("id", sessionId);
             append.Parameters.AddWithValue("entry", JsonSerializer.Serialize(delta, JsonDefaults.Options));
-            append.ExecuteNonQuery();
+            await append.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             using var touch = connection.CreateCommand();
             touch.Transaction = transaction;
             touch.CommandText = $"""
@@ -344,18 +436,23 @@ public sealed class PostgresSessionStore : IConcurrentSessionStore
             touch.Parameters.AddWithValue("at", DateTimeOffset.UtcNow);
             touch.Parameters.AddWithValue("rev", nextRevision);
             touch.Parameters.AddWithValue("id", sessionId);
-            touch.ExecuteNonQuery();
+            await touch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         return nextRevision;
     }
 
-    private int CountLog(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId)
+    private async ValueTask<int> CountLogAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string sessionId,
+        CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = $"SELECT COUNT(*) FROM {LogTableName()} WHERE session_id = @id;";
         command.Parameters.AddWithValue("id", sessionId);
-        return Convert.ToInt32(command.ExecuteScalar());
+        var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToInt32(value);
     }
 
     private NpgsqlConnection Open()

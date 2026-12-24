@@ -108,7 +108,7 @@ public sealed class Chat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
-        var context = _options.Store.Load(sessionId);
+        var context = (await LoadSessionAsync(sessionId, cancellationToken).ConfigureAwait(false)).Context;
         if (context is null)
         {
             return new Dictionary<string, object?>
@@ -128,7 +128,9 @@ public sealed class Chat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
-        return _options.Store.Delete(sessionId);
+        return _options.Store is IAsyncSessionStore asyncStore
+            ? await asyncStore.DeleteAsync(sessionId, cancellationToken).ConfigureAwait(false)
+            : _options.Store.Delete(sessionId);
     }
 
     /// <summary>Deletes a persisted session synchronously; returns true when it existed.</summary>
@@ -177,11 +179,8 @@ public sealed class Chat
     {
         try
         {
-            var concurrent = _options.Store as IConcurrentSessionStore;
-            long revision = 0;
-            var existing = concurrent is not null
-                ? concurrent.LoadVersioned(sessionId, out revision)
-                : _options.Store.Load(sessionId);
+            var loaded = await LoadSessionAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            var existing = loaded.Context;
             var context = existing ?? new Context();
             var pending = context.LatestPendingQuestion();
             if (pending is not null)
@@ -220,17 +219,7 @@ public sealed class Chat
             {
                 await ApplyMemoryAsync(context, memory, cancellationToken).ConfigureAwait(false);
             }
-            if (concurrent is not null)
-            {
-                if (!concurrent.TrySave(sessionId, context, existing is null ? null : revision, out _))
-                {
-                    throw new SessionConcurrencyException(sessionId);
-                }
-            }
-            else
-            {
-                _options.Store.Save(sessionId, context);
-            }
+            await SaveSessionAsync(sessionId, context, loaded, cancellationToken).ConfigureAwait(false);
             var waiting = context.LatestPendingQuestion();
             var turn = new ChatTurnResult(
                 sessionId,
@@ -277,6 +266,65 @@ public sealed class Chat
         {
             writer.TryComplete();
         }
+    }
+
+    private async ValueTask<(Context? Context, long Revision, bool Concurrent)> LoadSessionAsync(
+        string sessionId, CancellationToken cancellationToken)
+    {
+        switch (_options.Store)
+        {
+            case IAsyncConcurrentSessionStore asyncConcurrent:
+                {
+                    var (context, revision) = await asyncConcurrent
+                        .LoadVersionedAsync(sessionId, cancellationToken).ConfigureAwait(false);
+                    return (context, revision, true);
+                }
+            case IConcurrentSessionStore concurrent:
+                {
+                    var context = concurrent.LoadVersioned(sessionId, out var revision);
+                    return (context, revision, true);
+                }
+            case IAsyncSessionStore asyncStore:
+                {
+                    var context = await asyncStore.LoadAsync(sessionId, cancellationToken).ConfigureAwait(false);
+                    return (context, 0, false);
+                }
+            default:
+                return (_options.Store.Load(sessionId), 0, false);
+        }
+    }
+
+    private async ValueTask SaveSessionAsync(
+        string sessionId,
+        Context context,
+        (Context? Context, long Revision, bool Concurrent) loaded,
+        CancellationToken cancellationToken)
+    {
+        var expectedRevision = loaded.Context is null ? (long?)null : loaded.Revision;
+        if (_options.Store is IAsyncConcurrentSessionStore asyncConcurrent)
+        {
+            var (saved, _) = await asyncConcurrent
+                .TrySaveAsync(sessionId, context, expectedRevision, cancellationToken).ConfigureAwait(false);
+            if (!saved)
+            {
+                throw new SessionConcurrencyException(sessionId);
+            }
+            return;
+        }
+        if (_options.Store is IConcurrentSessionStore concurrent)
+        {
+            if (!concurrent.TrySave(sessionId, context, expectedRevision, out _))
+            {
+                throw new SessionConcurrencyException(sessionId);
+            }
+            return;
+        }
+        if (_options.Store is IAsyncSessionStore asyncStore)
+        {
+            await asyncStore.SaveAsync(sessionId, context, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        _options.Store.Save(sessionId, context);
     }
 
     private ChatEvent? MapProgress(string sessionId, ProgressEvent progress)

@@ -6,12 +6,12 @@ namespace Reactifact;
 
 /// <summary>
 /// Session store that keeps one JSON snapshot file per session in a directory.
-/// Writes are atomic (temp file + move), and session ids are encoded so any
-/// string is a safe file name.
+/// Writes are atomic (temp file + move), session ids are encoded so any string
+/// is a safe file name, and optimistic revisions detect concurrent writers.
 /// </summary>
-public sealed class FileSessionStore : IConcurrentSessionStore
+public sealed class FileSessionStore : IAsyncConcurrentSessionStore
 {
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _directory;
 
     /// <summary>Creates a store in the given directory, creating it when missing.</summary>
@@ -26,15 +26,25 @@ public sealed class FileSessionStore : IConcurrentSessionStore
     public string DirectoryPath => _directory;
 
     /// <inheritdoc />
-    public void Save(string sessionId, Context context)
+    public void Save(string sessionId, Context context) =>
+        SaveAsync(sessionId, context).AsTask().GetAwaiter().GetResult();
+
+    /// <inheritdoc />
+    public async ValueTask SaveAsync(string sessionId, Context context,
+        CancellationToken cancellationToken = default)
     {
         ValidateSessionId(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            using var fileLock = AcquireLockFile(sessionId);
-            WriteAtomic(PathFor(sessionId), json);
+            using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            await WriteAtomicAsync(PathFor(sessionId), json, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -44,65 +54,103 @@ public sealed class FileSessionStore : IConcurrentSessionStore
     /// <inheritdoc />
     public Context? LoadVersioned(string sessionId, out long revision)
     {
+        var (context, loadedRevision) = LoadVersionedAsync(sessionId).AsTask().GetAwaiter().GetResult();
+        revision = loadedRevision;
+        return context;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Context?> LoadAsync(string sessionId,
+        CancellationToken cancellationToken = default) =>
+        (await LoadVersionedAsync(sessionId, cancellationToken).ConfigureAwait(false)).Context;
+
+    /// <inheritdoc />
+    public async ValueTask<(Context? Context, long Revision)> LoadVersionedAsync(
+        string sessionId, CancellationToken cancellationToken = default)
+    {
         ValidateSessionId(sessionId);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             var path = PathFor(sessionId);
             if (!File.Exists(path))
             {
-                revision = 0;
-                return null;
+                return (null, 0);
             }
-            var json = File.ReadAllText(path, Encoding.UTF8);
-            revision = RevisionOf(json);
-            return ContextSerializer.FromJson(json);
+            var json = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            return (ContextSerializer.FromJson(json), RevisionOf(json));
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
     public bool TrySave(string sessionId, Context context, long? expectedRevision, out long revision)
     {
+        var (saved, savedRevision) = TrySaveAsync(sessionId, context, expectedRevision)
+            .AsTask().GetAwaiter().GetResult();
+        revision = savedRevision;
+        return saved;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<(bool Saved, long Revision)> TrySaveAsync(
+        string sessionId,
+        Context context,
+        long? expectedRevision,
+        CancellationToken cancellationToken = default)
+    {
         ValidateSessionId(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            using var fileLock = AcquireLockFile(sessionId);
+            using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
             var path = PathFor(sessionId);
             var exists = File.Exists(path);
             if (expectedRevision is null)
             {
                 if (exists)
                 {
-                    revision = 0;
-                    return false;
+                    return (false, 0);
                 }
             }
             else
             {
                 if (!exists)
                 {
-                    revision = 0;
-                    return false;
+                    return (false, 0);
                 }
-                var existing = File.ReadAllText(path, Encoding.UTF8);
+                var existing = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken)
+                    .ConfigureAwait(false);
                 if (RevisionOf(existing) != expectedRevision.Value)
                 {
-                    revision = 0;
-                    return false;
+                    return (false, 0);
                 }
             }
-            WriteAtomic(path, json);
-            revision = RevisionOf(json);
-            return true;
+            await WriteAtomicAsync(path, json, cancellationToken).ConfigureAwait(false);
+            return (true, RevisionOf(json));
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
-    public bool Delete(string sessionId)
+    public bool Delete(string sessionId) =>
+        DeleteAsync(sessionId).AsTask().GetAwaiter().GetResult();
+
+    /// <inheritdoc />
+    public async ValueTask<bool> DeleteAsync(string sessionId,
+        CancellationToken cancellationToken = default)
     {
         ValidateSessionId(sessionId);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             var path = PathFor(sessionId);
             if (!File.Exists(path))
@@ -112,12 +160,20 @@ public sealed class FileSessionStore : IConcurrentSessionStore
             File.Delete(path);
             return true;
         }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> List()
+    public IReadOnlyList<string> List() => ListAsync().AsTask().GetAwaiter().GetResult();
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
     {
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             var result = new List<string>();
             foreach (var path in Directory.EnumerateFiles(_directory, "*.json"))
@@ -131,11 +187,15 @@ public sealed class FileSessionStore : IConcurrentSessionStore
             result.Sort(StringComparer.Ordinal);
             return result;
         }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     private string PathFor(string sessionId) => Path.Combine(_directory, Encode(sessionId) + ".json");
 
-    private FileStream AcquireLockFile(string sessionId)
+    private async ValueTask<FileStream> AcquireLockFileAsync(string sessionId, CancellationToken cancellationToken)
     {
         var path = Path.Combine(_directory, Encode(sessionId) + ".lock");
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
@@ -147,17 +207,18 @@ public sealed class FileSessionStore : IConcurrentSessionStore
             }
             catch (IOException) when (DateTime.UtcNow < deadline)
             {
-                Thread.Sleep(10);
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
-    private static void WriteAtomic(string path, string json)
+    private static async ValueTask WriteAtomicAsync(string path, string json, CancellationToken cancellationToken)
     {
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temp, json, new UTF8Encoding(false));
+            await File.WriteAllTextAsync(temp, json, new UTF8Encoding(false), cancellationToken)
+                .ConfigureAwait(false);
             File.Move(temp, path, overwrite: true);
         }
         finally

@@ -1,7 +1,7 @@
 namespace Reactifact;
 
 /// <summary>Thread-safe in-memory session store; saves serialized snapshots, not live references.</summary>
-public sealed class InMemorySessionStore : IConcurrentSessionStore
+public sealed class InMemorySessionStore : IAsyncConcurrentSessionStore
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, StoredSession> _sessions = new(StringComparer.Ordinal);
@@ -88,6 +88,57 @@ public sealed class InMemorySessionStore : IConcurrentSessionStore
         {
             return _sessions.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
+    }
+
+
+    /// <inheritdoc />
+    public ValueTask<Context?> LoadAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Load(sessionId));
+    }
+
+    /// <inheritdoc />
+    public ValueTask SaveAsync(string sessionId, Context context, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Save(sessionId, context);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Delete(sessionId));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(List());
+    }
+
+    /// <inheritdoc />
+    public ValueTask<(Context? Context, long Revision)> LoadVersionedAsync(
+        string sessionId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var context = LoadVersioned(sessionId, out var revision);
+        return ValueTask.FromResult((context, revision));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<(bool Saved, long Revision)> TrySaveAsync(
+        string sessionId,
+        Context context,
+        long? expectedRevision,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var saved = TrySave(sessionId, context, expectedRevision, out var revision);
+        return ValueTask.FromResult((saved, revision));
     }
 
     private sealed record StoredSession(string Json, long Revision);
