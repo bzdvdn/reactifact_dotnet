@@ -17,6 +17,10 @@ public static class Hashing
     public static string ContentHash(object? value) =>
         Sha256Hex(CanonicalJson.Serialize(value));
 
+    /// <summary>Returns the SHA-256 hex digest using the named canonicalization profile.</summary>
+    public static string ContentHash(object? value, string canonicalization) =>
+        Sha256Hex(CanonicalJson.Serialize(value, canonicalization));
+
     /// <summary>Returns the first <paramref name="length"/> characters of the content hash.</summary>
     public static string ShortHash(object? value, int length = 12)
     {

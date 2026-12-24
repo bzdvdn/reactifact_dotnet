@@ -169,13 +169,21 @@ type Reactifact.Attestation : System.Object | System.IEquatable<Reactifact.Attes
   method static System.Boolean op_Equality(Reactifact.Attestation, Reactifact.Attestation)
   method static System.Boolean op_Inequality(Reactifact.Attestation, Reactifact.Attestation)
 type Reactifact.Audit : System.Object
+  field static System.String CanonicalizationVersion
+  field static System.String ContextHashScope
+  field static System.String HashAlgorithm
   method static System.String ArtifactHash(Reactifact.IArtifact)
-  method static Reactifact.AuditReport BuildReport(Reactifact.Context, Reactifact.IArtifact, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
-  method static Reactifact.AuditReport BuildReport(Reactifact.Context, System.String, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
+  method static System.String ArtifactHash(Reactifact.IArtifact, System.String)
+  method static Reactifact.AuditReport BuildReport(Reactifact.Context, Reactifact.IArtifact, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Nullable<System.Boolean>, System.String)
+  method static Reactifact.AuditReport BuildReport(Reactifact.Context, System.String, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Nullable<System.Boolean>, System.String)
   method static System.String ContextHash(Reactifact.Context)
+  method static System.String ContextHash(Reactifact.Context, System.String)
   method static System.String DataHash(System.Object)
+  method static System.String DataHash(System.Object, System.String)
   method static System.String DefaultCodeVersion()
+  method static System.Nullable<System.Boolean> DefaultCodeVersionDirty()
   method static System.String DefaultModelId(Reactifact.Context)
+  method static System.Void RegisterCanonicalizer(System.String, System.Func<System.Object, System.String>)
   method static System.String ReportToJson(Reactifact.AuditReport, System.Boolean)
   method static System.String ReportToMarkdown(Reactifact.AuditReport)
 type Reactifact.AuditRelation : System.Object | System.IEquatable<Reactifact.AuditRelation>
@@ -194,14 +202,20 @@ type Reactifact.AuditRelation : System.Object | System.IEquatable<Reactifact.Aud
 type Reactifact.AuditReport : System.Object | System.IEquatable<Reactifact.AuditReport>
   ctor ()
   prop Reactifact.ProvenanceEntry Answer { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.CaptureReceipt> Captures { get; set; }
   prop System.String CodeVersion { get; set; }
+  prop System.Nullable<System.Boolean> CodeVersionDirty { get; set; }
   prop System.String ContextSha256 { get; set; }
   prop System.Int32 ContextVersion { get; set; }
+  prop System.String HashAlgorithm { get; set; }
+  prop System.String HashCanonicalization { get; set; }
+  prop System.String HashScope { get; set; }
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Metadata { get; set; }
   prop System.String ModelId { get; set; }
   prop System.String PromptVersion { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.ProvenanceEntry> Provenance { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.AuditRelation> Relations { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.ReplayRecord> Replays { get; set; }
   prop System.String SessionId { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> Sources { get; set; }
   method Reactifact.AuditReport <Clone>$()
@@ -254,7 +268,11 @@ type Reactifact.Budget : System.Object | System.IEquatable<Reactifact.Budget>
   method static System.Boolean op_Equality(Reactifact.Budget, Reactifact.Budget)
   method static System.Boolean op_Inequality(Reactifact.Budget, Reactifact.Budget)
 type Reactifact.CanonicalJson : System.Object
+  field static System.String DefaultVersion
+  method static System.Boolean IsCanonicalizationRegistered(System.String)
+  method static System.Void RegisterCanonicalizer(System.String, System.Func<System.Object, System.String>)
   method static System.String Serialize(System.Object)
+  method static System.String Serialize(System.Object, System.String)
   method static System.String Serialize(System.Text.Json.Nodes.JsonNode)
   method static System.Text.Json.Nodes.JsonNode ToNode(System.Object)
 type Reactifact.Capture : System.Object
@@ -268,6 +286,32 @@ type Reactifact.Capture : System.Object
   method static System.Boolean VerifyAttestation(Reactifact.Attestation, System.String, System.Func<Reactifact.Attestation, System.String, System.Boolean>)
   method static System.Boolean VerifyCaptureBytes(Reactifact.SourceCapture, System.Byte[])
   method static Reactifact.ExtractionCheck VerifyExtraction(Reactifact.SourceCapture, System.Byte[], System.String, System.Func<System.Byte[], System.Object>)
+type Reactifact.CaptureReceipt : System.Object | System.IEquatable<Reactifact.CaptureReceipt>
+  ctor ()
+  prop System.String ArtifactId { get; set; }
+  prop System.String ArtifactSha256 { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> AttestationKeyCollisions { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> AttestationOutputCollisions { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Attestation> Attestations { get; set; }
+  prop System.String ContentType { get; set; }
+  prop System.String Error { get; set; }
+  prop Reactifact.ExtractorIdentity Extractor { get; set; }
+  prop System.String Fragment { get; set; }
+  prop System.String Locator { get; set; }
+  prop System.Boolean RawArchived { get; set; }
+  prop System.Int32 RawBytes { get; set; }
+  prop System.String RawSha256 { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Retrieval { get; set; }
+  prop System.String SourceId { get; set; }
+  prop System.String SourceRevision { get; set; }
+  prop Reactifact.CaptureStatus Status { get; set; }
+  method Reactifact.CaptureReceipt <Clone>$()
+  method System.Boolean Equals(Reactifact.CaptureReceipt)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.CaptureReceipt, Reactifact.CaptureReceipt)
+  method static System.Boolean op_Inequality(Reactifact.CaptureReceipt, Reactifact.CaptureReceipt)
 type Reactifact.CaptureStatus : System.ValueType | System.IEquatable<Reactifact.CaptureStatus>
   ctor (System.String)
   prop static Reactifact.CaptureStatus Failed { get; }
@@ -534,8 +578,11 @@ type Reactifact.ContextCheckpoint : System.Object | System.IEquatable<Reactifact
   method static System.Boolean op_Inequality(Reactifact.ContextCheckpoint, Reactifact.ContextCheckpoint)
 type Reactifact.ContextHashing : System.Object
   method static System.String ArtifactHash(Reactifact.IArtifact)
+  method static System.String ArtifactHash(Reactifact.IArtifact, System.String)
   method static System.String ContextHash(Reactifact.Context)
+  method static System.String ContextHash(Reactifact.Context, System.String)
   method static System.String DataHash(System.Object)
+  method static System.String DataHash(System.Object, System.String)
 type Reactifact.ContextSerializationException : System.Exception | System.Runtime.Serialization.ISerializable
   ctor (System.String)
   ctor (System.String, System.Exception)
@@ -896,6 +943,7 @@ type Reactifact.Handoff : System.Object | System.IEquatable<Reactifact.Handoff>
   method static System.Boolean op_Inequality(Reactifact.Handoff, Reactifact.Handoff)
 type Reactifact.Hashing : System.Object
   method static System.String ContentHash(System.Object)
+  method static System.String ContentHash(System.Object, System.String)
   method static System.String Sha256Hex(System.String)
   method static System.String ShortHash(System.Object, System.Int32)
 type Reactifact.Human<TNode> : System.Object
@@ -1057,6 +1105,33 @@ type Reactifact.InputWiring : System.Object | System.IEquatable<Reactifact.Input
   method static System.Boolean op_Inequality(Reactifact.InputWiring, Reactifact.InputWiring)
 type Reactifact.Inputs : System.Object
   method static System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port> Of(System.ValueTuple<System.String, Reactifact.Port>[])
+type Reactifact.JoinCandidate : System.Object | System.IEquatable<Reactifact.JoinCandidate>
+  ctor ()
+  prop System.String ArtifactId { get; set; }
+  prop System.String ArtifactType { get; set; }
+  prop System.String ContentHash { get; set; }
+  prop System.Int32 Version { get; set; }
+  method Reactifact.JoinCandidate <Clone>$()
+  method System.Boolean Equals(Reactifact.JoinCandidate)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.JoinCandidate, Reactifact.JoinCandidate)
+  method static System.Boolean op_Inequality(Reactifact.JoinCandidate, Reactifact.JoinCandidate)
+type Reactifact.JoinCandidateDiff : System.Object | System.IEquatable<Reactifact.JoinCandidateDiff>
+  ctor ()
+  prop System.String ArtifactId { get; set; }
+  prop System.String CurrentHash { get; set; }
+  prop System.Int32 CurrentVersion { get; set; }
+  prop System.String RecordedHash { get; set; }
+  prop System.Int32 RecordedVersion { get; set; }
+  method Reactifact.JoinCandidateDiff <Clone>$()
+  method System.Boolean Equals(Reactifact.JoinCandidateDiff)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.JoinCandidateDiff, Reactifact.JoinCandidateDiff)
+  method static System.Boolean op_Inequality(Reactifact.JoinCandidateDiff, Reactifact.JoinCandidateDiff)
 type Reactifact.JsonDefaults : System.Object
   field static System.Text.Json.JsonSerializerOptions Options
 type Reactifact.JsonDifference : System.Object | System.IEquatable<Reactifact.JsonDifference>
@@ -2009,6 +2084,54 @@ type Reactifact.Relations : System.Object
 type Reactifact.Replay : System.Object
   method static Reactifact.ReplayReport Verify(Reactifact.Application, Reactifact.Context, System.String, Reactifact.Budget)
   method static System.Threading.Tasks.Task<Reactifact.ReplayReport> VerifyAsync(Reactifact.Application, Reactifact.Context, System.String, Reactifact.Budget, System.Threading.CancellationToken)
+type Reactifact.ReplayDrift : System.Object | System.IEquatable<Reactifact.ReplayDrift>
+  ctor ()
+  prop System.Boolean Accepted { get; set; }
+  prop System.String Actor { get; set; }
+  prop System.String ActualSha256 { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.JoinCandidate> Added { get; set; }
+  prop System.Boolean CandidatesChanged { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.JoinCandidateDiff> Changed { get; set; }
+  prop System.String ExpectedSha256 { get; set; }
+  prop System.Boolean HashMatches { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> Missing { get; set; }
+  prop Reactifact.ReplayMode Mode { get; set; }
+  prop System.String Reason { get; set; }
+  method Reactifact.ReplayDrift <Clone>$()
+  method System.Boolean Equals(Reactifact.ReplayDrift)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ReplayDrift, Reactifact.ReplayDrift)
+  method static System.Boolean op_Inequality(Reactifact.ReplayDrift, Reactifact.ReplayDrift)
+type Reactifact.ReplayMode : System.ValueType | System.IEquatable<Reactifact.ReplayMode>
+  ctor (System.String)
+  prop static Reactifact.ReplayMode Drift { get; }
+  prop static Reactifact.ReplayMode FreshAfterDrift { get; }
+  prop static Reactifact.ReplayMode Replay { get; }
+  prop System.String Value { get; }
+  method System.Boolean Equals(Reactifact.ReplayMode)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ReplayMode, Reactifact.ReplayMode)
+  method static System.Boolean op_Equality(Reactifact.ReplayMode, System.String)
+  method static System.Boolean op_Equality(System.String, Reactifact.ReplayMode)
+  method static System.String op_Implicit(Reactifact.ReplayMode)
+  method static Reactifact.ReplayMode op_Implicit(System.String)
+  method static System.Boolean op_Inequality(Reactifact.ReplayMode, Reactifact.ReplayMode)
+  method static System.Boolean op_Inequality(Reactifact.ReplayMode, System.String)
+  method static System.Boolean op_Inequality(System.String, Reactifact.ReplayMode)
+type Reactifact.ReplayRecord : System.Object | System.IEquatable<Reactifact.ReplayRecord>
+  ctor ()
+  prop Reactifact.ReplayDrift Drift { get; set; }
+  method Reactifact.ReplayRecord <Clone>$()
+  method System.Boolean Equals(Reactifact.ReplayRecord)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ReplayRecord, Reactifact.ReplayRecord)
+  method static System.Boolean op_Inequality(Reactifact.ReplayRecord, Reactifact.ReplayRecord)
 type Reactifact.ReplayReport : System.Object | System.IEquatable<Reactifact.ReplayReport>
   ctor ()
   prop System.String ActualHash { get; set; }

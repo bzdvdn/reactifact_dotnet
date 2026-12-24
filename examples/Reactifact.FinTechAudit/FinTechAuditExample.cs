@@ -23,18 +23,29 @@ public static class FinTechAuditExample
         var question = flow.Input<Question>();
         flow.Node<Table>(
             "materialize",
-            ctx =>
+            async ctx =>
             {
                 var q = ctx.Get<Question>("question");
-                var transactions = ReadCsv(Path.Combine(data, "transactions.csv"));
-                var budget = ReadCsv(Path.Combine(data, "budget.csv"));
-                var policy = File.ReadAllText(Path.Combine(data, "policy.md"));
-                ctx.Changes.Create(new Table(transactions.Columns, transactions.Rows, "transactions.csv"), "doc:transactions.csv");
-                ctx.Changes.Create(new Table(budget.Columns, budget.Rows, "budget.csv"), "doc:budget.csv");
-                ctx.Changes.Create(new Policy(policy, "policy.md"), "doc:policy.md");
-                ctx.Changes.Link("doc:transactions.csv", "derived_from", q.Id);
-                ctx.Changes.Link("doc:budget.csv", "derived_from", q.Id);
-                ctx.Changes.Link("doc:policy.md", "derived_from", q.Id);
+                var docsSource = new FileSystemSource(data, "docs", extensions: [".md"]);
+                var tablesSource = new CsvSource(data, "tables");
+                var transactions = await ResolveCapturedAsync(
+                    ctx, tablesSource, "transactions.csv", "doc:transactions.csv", q.Id).ConfigureAwait(false);
+                var budget = await ResolveCapturedAsync(
+                    ctx, tablesSource, "budget.csv", "doc:budget.csv", q.Id).ConfigureAwait(false);
+                var policy = await ResolveCapturedAsync(
+                    ctx, docsSource, "policy.md", "doc:policy.md", q.Id).ConfigureAwait(false);
+
+                var transactionsTable = AssertTable(transactions.Content, "transactions.csv");
+                var budgetTable = AssertTable(budget.Content, "budget.csv");
+                ctx.Changes.Create(new Table(transactionsTable.Columns, transactionsTable.Rows, "transactions.csv"), "doc:transactions.csv");
+                ctx.Changes.Create(new Table(budgetTable.Columns, budgetTable.Rows, "budget.csv"), "doc:budget.csv");
+                ctx.Changes.Create(new Policy((string)policy.Content!, "policy.md"), "doc:policy.md");
+                ctx.Changes.Link("doc:transactions.csv", Relations.DerivedFrom, q.Id);
+                ctx.Changes.Link("doc:budget.csv", Relations.DerivedFrom, q.Id);
+                ctx.Changes.Link("doc:policy.md", Relations.DerivedFrom, q.Id);
+                ctx.Changes.Link("doc:transactions.csv", Relations.ExtractedFrom, "capture:doc:transactions.csv");
+                ctx.Changes.Link("doc:budget.csv", Relations.ExtractedFrom, "capture:doc:budget.csv");
+                ctx.Changes.Link("doc:policy.md", Relations.ExtractedFrom, "capture:doc:policy.md");
                 return NodeOutput<Table>.None;
             },
             Inputs.Of(("question", question)),
@@ -261,13 +272,39 @@ public static class FinTechAuditExample
         return 0;
     }
 
-    private static (IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows) ReadCsv(string path)
+    private static async Task<ResolvedSource> ResolveCapturedAsync(
+        NodeContext ctx,
+        ISource source,
+        string locator,
+        string docId,
+        string questionId)
     {
-        var lines = File.ReadAllLines(path).Where(line => line.Length > 0).ToArray();
-        var columns = lines[0].Split(',');
-        var rows = lines.Skip(1).Select(line => (IReadOnlyList<string>)line.Split(',')).ToArray();
-        return (columns, rows);
+        var reference = new SourceRef
+        {
+            SourceId = source.SourceId,
+            Locator = locator,
+            QueryId = questionId,
+        };
+        var resolution = await source.ResolveCapturedAsync(reference, ctx.CancellationToken).ConfigureAwait(false);
+        var capture = Capture.Build(
+            sourceId: source.SourceId,
+            locator: locator,
+            resolution: resolution,
+            extractor: source.CaptureIdentity(reference),
+            retrieval: new Dictionary<string, object?>
+            {
+                ["source_id"] = source.SourceId,
+                ["locator"] = locator,
+            });
+        var captureId = $"capture:{docId}";
+        ctx.Changes.Create(capture, captureId);
+        ctx.Changes.Link(captureId, Relations.DerivedFrom, questionId);
+        return resolution;
     }
+
+    private static SourceTable AssertTable(object? content, string locator) =>
+        content as SourceTable
+        ?? throw new InvalidOperationException($"source did not resolve a table for {locator}");
 
     private static string? Cell(Table table, IReadOnlyList<string> row, string column)
     {

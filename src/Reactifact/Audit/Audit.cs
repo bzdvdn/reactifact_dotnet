@@ -7,18 +7,46 @@ namespace Reactifact;
 /// <summary>
 /// Answer provenance and reproducibility receipts: builds a self-contained
 /// report of the answer, its provenance chain, per-artifact hashes, relation
-/// edges, source locators and version markers, exportable as JSON or Markdown.
+/// edges, source locators, capture receipts, replay provenance and version
+/// markers, exportable as JSON or Markdown.
 /// </summary>
 public static class Audit
 {
+    /// <summary>Hash algorithm used for state and content fingerprints.</summary>
+    public const string HashAlgorithm = "sha256";
+
+    /// <summary>Canonicalization tag used by the default .NET hashing profile.</summary>
+    public const string CanonicalizationVersion = CanonicalJson.DefaultVersion;
+
+    /// <summary>Exact canonical state fields covered by the context hash.</summary>
+    public const string ContextHashScope =
+        "state: context.version + sorted artifacts (id, type, version, content_sha256) + " +
+        "sorted relations (source, relation, target); excludes timestamps and code/model/prompt/policy versions";
+
+    /// <summary>Registers a named canonicalizer so old receipts stay re-verifiable.</summary>
+    public static void RegisterCanonicalizer(string version, Func<object?, string> canonicalizer) =>
+        CanonicalJson.RegisterCanonicalizer(version, canonicalizer);
+
     /// <summary>Returns the canonical content hash of a value.</summary>
     public static string DataHash(object? value) => ContextHashing.DataHash(value);
+
+    /// <summary>Returns the canonical content hash under a named canonicalization profile.</summary>
+    public static string DataHash(object? value, string canonicalization) =>
+        ContextHashing.DataHash(value, canonicalization);
 
     /// <summary>Returns the canonical content hash of an artifact payload (type and id excluded).</summary>
     public static string ArtifactHash(IArtifact artifact) => ContextHashing.ArtifactHash(artifact);
 
+    /// <summary>Returns the canonical content hash of an artifact payload under a named canonicalization.</summary>
+    public static string ArtifactHash(IArtifact artifact, string canonicalization) =>
+        ContextHashing.ArtifactHash(artifact, canonicalization);
+
     /// <summary>Returns the SHA-256 fingerprint of the canonical context state.</summary>
     public static string ContextHash(Context context) => ContextHashing.ContextHash(context);
+
+    /// <summary>Returns the SHA-256 fingerprint of the canonical context state under a named canonicalization.</summary>
+    public static string ContextHash(Context context, string canonicalization) =>
+        ContextHashing.ContextHash(context, canonicalization);
 
     /// <summary>
     /// Deployment code version for receipts: <c>REACTIFACT_CODE_VERSION</c>
@@ -31,14 +59,22 @@ public static class Audit
         {
             return configured;
         }
-        var informational = typeof(Audit).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (!string.IsNullOrWhiteSpace(informational))
+        return Capture.PackageVersion();
+    }
+
+    /// <summary>
+    /// Whether the deployed code tree was dirty from
+    /// <c>REACTIFACT_CODE_VERSION_DIRTY</c>; null when unknown.
+    /// </summary>
+    public static bool? DefaultCodeVersionDirty()
+    {
+        var raw = Environment.GetEnvironmentVariable("REACTIFACT_CODE_VERSION_DIRTY")?.Trim().ToLowerInvariant();
+        return raw switch
         {
-            var plus = informational.IndexOf('+');
-            return plus >= 0 ? informational[..plus] : informational;
-        }
-        return typeof(Audit).Assembly.GetName().Version?.ToString() ?? "";
+            "1" or "true" or "yes" or "on" => true,
+            "0" or "false" or "no" or "off" => false,
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -105,10 +141,17 @@ public static class Audit
         string? codeVersion = null,
         string? modelId = null,
         string? promptVersion = null,
-        IReadOnlyDictionary<string, string>? metadata = null)
+        IReadOnlyDictionary<string, string>? metadata = null,
+        bool? codeVersionDirty = null,
+        string? canonicalization = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(answer);
+        var version = canonicalization ?? CanonicalJson.DefaultVersion;
+        if (!CanonicalJson.IsCanonicalizationRegistered(version))
+        {
+            throw new ArgumentException($"unknown canonicalization version '{version}'", nameof(canonicalization));
+        }
         var followed = relations is null
             ? new HashSet<string>(Relations.DefaultRelations, StringComparer.Ordinal)
             : new HashSet<string>(relations, StringComparer.Ordinal);
@@ -123,6 +166,7 @@ public static class Audit
         var entries = new List<ProvenanceEntry>();
         var edges = new List<AuditRelation>();
         var sources = new List<string>();
+        var captures = new List<CaptureReceipt>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<IArtifact>();
         queue.Enqueue(answer);
@@ -137,9 +181,13 @@ public static class Audit
                 artifact.Id,
                 DataTypeName(artifact),
                 artifact.Version,
-                ArtifactHash(artifact),
+                ArtifactHash(artifact, version),
                 producers.GetValueOrDefault(artifact.Id, ""),
                 artifact.CreatedAt));
+            if (artifact.Data is SourceCapture sourceCapture)
+            {
+                captures.Add(BuildCaptureReceipt(artifact, sourceCapture, version));
+            }
             var locator = LocatorOf(artifact.Data);
             if (!string.IsNullOrEmpty(locator) && !sources.Contains(locator, StringComparer.Ordinal))
             {
@@ -163,17 +211,21 @@ public static class Audit
         {
             SessionId = sessionId,
             ContextVersion = context.Version,
-            ContextSha256 = ContextHashing.ContextHash(context),
+            ContextSha256 = ContextHash(context, version),
             Answer = entries[0],
             Provenance = entries.Skip(1).ToArray(),
             Relations = edges,
             Sources = sources,
             CodeVersion = codeVersion is null ? DefaultCodeVersion() : codeVersion,
+            CodeVersionDirty = codeVersionDirty ?? DefaultCodeVersionDirty(),
             ModelId = modelId is null ? DefaultModelId(context) : modelId,
             PromptVersion = promptVersion ?? "",
             Metadata = metadata is null
                 ? new Dictionary<string, string>(StringComparer.Ordinal)
                 : new Dictionary<string, string>(metadata, StringComparer.Ordinal),
+            Captures = captures,
+            Replays = context.List<ReplayRecord>().Select(artifact => artifact.Data).ToArray(),
+            HashCanonicalization = version,
         };
     }
 
@@ -186,13 +238,16 @@ public static class Audit
         string? codeVersion = null,
         string? modelId = null,
         string? promptVersion = null,
-        IReadOnlyDictionary<string, string>? metadata = null)
+        IReadOnlyDictionary<string, string>? metadata = null,
+        bool? codeVersionDirty = null,
+        string? canonicalization = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(answerId);
         var answer = context.Get(answerId)
                      ?? throw new KeyNotFoundException($"answer artifact '{answerId}' not found in context");
-        return BuildReport(context, answer, relations, sessionId, codeVersion, modelId, promptVersion, metadata);
+        return BuildReport(context, answer, relations, sessionId, codeVersion, modelId, promptVersion, metadata,
+            codeVersionDirty, canonicalization);
     }
 
     /// <summary>Serializes a report as JSON.</summary>
@@ -213,6 +268,9 @@ public static class Audit
         builder.AppendLine();
         builder.AppendLine($"- context version: {report.ContextVersion}");
         builder.AppendLine($"- context sha256: `{report.ContextSha256}`");
+        builder.AppendLine($"- hash algorithm: {report.HashAlgorithm}");
+        builder.AppendLine($"- hash canonicalization: {report.HashCanonicalization}");
+        builder.AppendLine($"- hash scope: {report.HashScope}");
         builder.AppendLine($"- session: {(string.IsNullOrEmpty(report.SessionId) ? "(none)" : report.SessionId)}");
         foreach (var (label, value) in new[]
                  {
@@ -225,6 +283,10 @@ public static class Audit
             {
                 builder.AppendLine($"- {label}: `{value}`");
             }
+        }
+        if (report.CodeVersionDirty is { } dirty)
+        {
+            builder.AppendLine($"- code version dirty: {(dirty ? "yes" : "no")}");
         }
         if (report.Metadata.Count > 0)
         {
@@ -261,6 +323,53 @@ public static class Audit
                 builder.AppendLine($"- `{relation.SourceId}` —{relation.Relation}→ `{relation.TargetId}`");
             }
         }
+        if (report.Captures.Count > 0)
+        {
+            builder.AppendLine();
+            builder.AppendLine("## Captures");
+            builder.AppendLine();
+            builder.AppendLine("| capture | locator | status | raw sha256 | extractor | revision |");
+            builder.AppendLine("| --- | --- | --- | --- | --- | --- |");
+            foreach (var capture in report.Captures)
+            {
+                var extractor = capture.Extractor;
+                var label = extractor is null
+                    ? "(unknown)"
+                    : $"{extractor.Id}@{(!string.IsNullOrEmpty(extractor.Version) ? extractor.Version : "?")}";
+                if (extractor is not null && !string.IsNullOrEmpty(extractor.ConfigSha256))
+                {
+                    label += $" cfg:{extractor.ConfigSha256[..Math.Min(8, extractor.ConfigSha256.Length)]}";
+                }
+                var rawSha = !string.IsNullOrEmpty(capture.RawSha256)
+                    ? $"`{capture.RawSha256[..Math.Min(12, capture.RawSha256.Length)]}…`"
+                    : "—";
+                builder.AppendLine(
+                    $"| `{capture.ArtifactId}` | `{capture.Locator}` | {capture.Status.Value} | {rawSha} | " +
+                    $"`{label}` | {(!string.IsNullOrEmpty(capture.SourceRevision) ? capture.SourceRevision : "—")} |");
+            }
+        }
+        if (report.Replays.Count > 0)
+        {
+            builder.AppendLine();
+            builder.AppendLine("## Replay provenance");
+            builder.AppendLine();
+            builder.AppendLine("| mode | accepted | expected | actual | actor | reason |");
+            builder.AppendLine("| --- | --- | --- | --- | --- | --- |");
+            foreach (var record in report.Replays)
+            {
+                var drift = record.Drift;
+                var expected = !string.IsNullOrEmpty(drift.ExpectedSha256)
+                    ? $"`{drift.ExpectedSha256[..Math.Min(12, drift.ExpectedSha256.Length)]}…`"
+                    : "—";
+                var actual = !string.IsNullOrEmpty(drift.ActualSha256)
+                    ? $"`{drift.ActualSha256[..Math.Min(12, drift.ActualSha256.Length)]}…`"
+                    : "—";
+                builder.AppendLine(
+                    $"| {drift.Mode.Value} | {(drift.Accepted ? "yes" : "no")} | {expected} | {actual} | " +
+                    $"{(string.IsNullOrEmpty(drift.Actor) ? "—" : drift.Actor)} | " +
+                    $"{(string.IsNullOrEmpty(drift.Reason) ? "—" : drift.Reason)} |");
+            }
+        }
         if (report.Sources.Count > 0)
         {
             builder.AppendLine();
@@ -272,6 +381,42 @@ public static class Audit
             }
         }
         return builder.ToString();
+    }
+
+    private static CaptureReceipt BuildCaptureReceipt(IArtifact artifact, SourceCapture data, string canonicalization)
+    {
+        var attestations = data.Attestations ?? [];
+        var keyCollisions = Capture.DuplicateAttestationKeys(attestations)
+            .Keys
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToArray();
+        var deterministic = data.Extractor is not null && data.Extractor.Kind == ExtractionKind.Deterministic;
+        var outputCollisions = deterministic
+            ? []
+            : Capture.DuplicateAttestationOutputs(attestations)
+                .Keys
+                .OrderBy(key => key, StringComparer.Ordinal)
+                .ToArray();
+        return new CaptureReceipt
+        {
+            ArtifactId = artifact.Id,
+            ArtifactSha256 = ArtifactHash(artifact, canonicalization),
+            SourceId = data.SourceId,
+            Locator = data.Locator,
+            Fragment = data.Fragment,
+            Status = data.Status,
+            RawSha256 = data.RawSha256,
+            RawBytes = data.RawBytes,
+            ContentType = data.ContentType,
+            SourceRevision = data.SourceRevision,
+            Extractor = data.Extractor,
+            Retrieval = new Dictionary<string, object?>(data.Retrieval, StringComparer.Ordinal),
+            RawArchived = data.RawArchived,
+            Error = data.Error,
+            Attestations = attestations.ToArray(),
+            AttestationKeyCollisions = keyCollisions,
+            AttestationOutputCollisions = outputCollisions,
+        };
     }
 
     private static string DataTypeName(IArtifact artifact)

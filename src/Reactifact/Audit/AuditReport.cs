@@ -32,6 +32,9 @@ public sealed record AuditReport
     /// <summary>Deployment code version (<c>REACTIFACT_CODE_VERSION</c> or the package version).</summary>
     public string CodeVersion { get; init; } = "";
 
+    /// <summary>Whether the deployed code tree was dirty; null when unknown.</summary>
+    public bool? CodeVersionDirty { get; init; }
+
     /// <summary>Model/provider identifier recorded with the receipt.</summary>
     public string ModelId { get; init; } = "";
 
@@ -41,4 +44,19 @@ public sealed record AuditReport
     /// <summary>Caller-supplied metadata, for example a domain policy version.</summary>
     public IReadOnlyDictionary<string, string> Metadata { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Capture receipts found in the answer's provenance chain.</summary>
+    public IReadOnlyList<CaptureReceipt> Captures { get; init; } = [];
+
+    /// <summary>Replay provenance records present in the context.</summary>
+    public IReadOnlyList<ReplayRecord> Replays { get; init; } = [];
+
+    /// <summary>Hash algorithm used for state and content fingerprints.</summary>
+    public string HashAlgorithm { get; init; } = Audit.HashAlgorithm;
+
+    /// <summary>Canonicalization tag used for the hashes in this receipt.</summary>
+    public string HashCanonicalization { get; init; } = CanonicalJson.DefaultVersion;
+
+    /// <summary>Exact state fields covered by the context hash.</summary>
+    public string HashScope { get; init; } = Audit.ContextHashScope;
 }

@@ -7,17 +7,29 @@ namespace Reactifact;
 public static class ContextHashing
 {
     /// <summary>Returns the canonical content hash of an artifact payload.</summary>
-    public static string ArtifactHash(IArtifact artifact)
+    public static string ArtifactHash(IArtifact artifact) =>
+        ArtifactHash(artifact, CanonicalJson.DefaultVersion);
+
+    /// <summary>Returns the canonical content hash of an artifact payload under a named canonicalization.</summary>
+    public static string ArtifactHash(IArtifact artifact, string canonicalization)
     {
         ArgumentNullException.ThrowIfNull(artifact);
-        return Hashing.ContentHash(artifact.Data);
+        return Hashing.ContentHash(artifact.Data, canonicalization);
     }
 
     /// <summary>Returns the canonical content hash of any value.</summary>
     public static string DataHash(object? value) => Hashing.ContentHash(value);
 
+    /// <summary>Returns the canonical content hash of any value under a named canonicalization.</summary>
+    public static string DataHash(object? value, string canonicalization) =>
+        Hashing.ContentHash(value, canonicalization);
+
     /// <summary>Returns the SHA-256 fingerprint of the context state.</summary>
-    public static string ContextHash(Context context)
+    public static string ContextHash(Context context) =>
+        ContextHash(context, CanonicalJson.DefaultVersion);
+
+    /// <summary>Returns the SHA-256 fingerprint of the context state under a named canonicalization.</summary>
+    public static string ContextHash(Context context, string canonicalization)
     {
         ArgumentNullException.ThrowIfNull(context);
         var artifacts = context.ListAll()
@@ -27,7 +39,7 @@ public static class ContextHashing
                 ["id"] = a.Id,
                 ["type"] = a.TypeId,
                 ["version"] = a.Version,
-                ["sha256"] = ArtifactHash(a),
+                ["sha256"] = ArtifactHash(a, canonicalization),
             })
             .ToArray();
         var relations = context.Relations()
@@ -42,6 +54,6 @@ public static class ContextHashing
             ["artifacts"] = artifacts,
             ["relations"] = relations,
         };
-        return Hashing.ContentHash(payload);
+        return Hashing.ContentHash(payload, canonicalization);
     }
 }

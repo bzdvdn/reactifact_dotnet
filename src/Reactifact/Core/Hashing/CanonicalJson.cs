@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -6,14 +7,57 @@ using System.Text.Json.Nodes;
 namespace Reactifact;
 
 /// <summary>
-/// Deterministic JSON profile (reactifact-canonical-v1): object keys sorted
-/// ordinally, no insignificant whitespace, UTF-8, numbers normalized to their
-/// numeric value (so <c>1</c> and <c>1.0</c> hash identically).
+/// Deterministic JSON profiles: object keys sorted ordinally, no insignificant
+/// whitespace, UTF-8, numbers normalized to their numeric value (so <c>1</c>
+/// and <c>1.0</c> hash identically). The default profile is named
+/// <c>reactifact-canonical-v1</c> and named canonicalizers can be registered
+/// so old receipts stay re-verifiable under their original tag.
 /// </summary>
 public static class CanonicalJson
 {
-    /// <summary>Serializes a value to the canonical JSON representation.</summary>
-    public static string Serialize(object? value) => Serialize(ToNode(value));
+    /// <summary>Tag of the default .NET canonicalization profile.</summary>
+    public const string DefaultVersion = "reactifact-canonical-v1";
+
+    private static readonly ConcurrentDictionary<string, Func<object?, string>> Canonicalizers =
+        new(StringComparer.Ordinal)
+        {
+            [DefaultVersion] = CanonicalV1,
+        };
+
+    /// <summary>
+    /// Registers a named canonicalizer so old receipts can be re-derived using
+    /// the exact canonicalization tag they recorded.
+    /// </summary>
+    public static void RegisterCanonicalizer(string version, Func<object?, string> canonicalizer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+        ArgumentNullException.ThrowIfNull(canonicalizer);
+        Canonicalizers[version.Trim()] = canonicalizer;
+    }
+
+    /// <summary>Returns true when a canonicalizer is registered under <paramref name="version"/>.</summary>
+    public static bool IsCanonicalizationRegistered(string version) =>
+        Canonicalizers.ContainsKey(version?.Trim() ?? "");
+
+    /// <summary>Serializes a value using the default canonicalization profile.</summary>
+    public static string Serialize(object? value) => Serialize(value, DefaultVersion);
+
+    /// <summary>Serializes a value using the named canonicalization profile.</summary>
+    /// <exception cref="ArgumentException">The canonicalization tag is unknown.</exception>
+    public static string Serialize(object? value, string canonicalization)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(canonicalization);
+        var tag = canonicalization.Trim();
+        if (!Canonicalizers.TryGetValue(tag, out var canonicalizer))
+        {
+            throw new ArgumentException(
+                $"unknown canonicalization version '{canonicalization}'",
+                nameof(canonicalization));
+        }
+        return canonicalizer(value);
+    }
+
+    private static string CanonicalV1(object? value) => Serialize(ToNode(value));
 
     /// <summary>Converts a value to a JSON node tree using <see cref="JsonDefaults.Options"/>.</summary>
     public static JsonNode? ToNode(object? value)
