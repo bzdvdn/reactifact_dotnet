@@ -23,6 +23,8 @@ public sealed record Policy
     public int WindowDays { get; init; } = 30;
     public double AutoRefundLimit { get; init; } = 100;
     public string Currency { get; init; } = "USD";
+    public string PolicyVersion { get; init; } = "";
+    public int ApprovalTtlSeconds { get; init; } = 3600;
 }
 
 public sealed record Decision
@@ -36,6 +38,8 @@ public sealed record Decision
     public string Reason { get; init; } = "";
     public int WindowDays { get; init; }
     public double AutoRefundLimit { get; init; }
+    public string PolicyVersion { get; init; } = "";
+    public string RefundKey { get; init; } = "";
 }
 
 public sealed record Reply

@@ -74,7 +74,7 @@ public static class SupportFlow
                         Status = orderId.Length == 0 ? "missing_id" : "not_found",
                     }
                     : found with { QueryId = artifact.Id };
-                return NodeOutput.Create(order, id: $"order:{artifact.Id}");
+                return NodeOutput.Create(order, id: $"order:{order.OrderId}");
             },
             Inputs.Of(("question", question)),
             provenance: null);
@@ -90,7 +90,7 @@ public static class SupportFlow
                 var book = ctx.Resources.Require<PolicyBook>();
                 var policy = await book.LookupAsync(
                     artifact.Data.Text, orderId, artifact.Id, ctx.CancellationToken).ConfigureAwait(false);
-                return NodeOutput.Create(policy, id: $"policy:{artifact.Id}");
+                return NodeOutput.Create(policy, id: $"policy:{(orderId.Length > 0 ? orderId : artifact.Id)}");
             },
             Inputs.Of(("question", question)),
             provenance: null);
@@ -115,7 +115,8 @@ public static class SupportFlow
                 {
                     return NodeOutput<Decision>.None;
                 }
-                return NodeOutput.Create(Decide(orderArtifact.Data, policy, orderArtifact.Id), id: $"decision:{orderArtifact.Id}");
+                var decision = Decide(orderArtifact.Data, policy, orderArtifact.Id);
+                return NodeOutput.Create(decision, id: $"decision:{decision.OrderId}");
             },
             Inputs.Of(("order", orderJoined), ("policy", policyJoined)),
             provenance: null);
@@ -143,6 +144,11 @@ public static class SupportFlow
                             ["amount"] = decision.Amount,
                             ["currency"] = decision.Currency,
                             ["decision_id"] = decisionArtifact.Id,
+                            ["decision_hash"] = Audit.DataHash(decision),
+                            ["policy_version"] = decision.PolicyVersion,
+                            ["refund_key"] = decision.RefundKey,
+                            ["ttl_seconds"] = policyArtifact.Data.ApprovalTtlSeconds,
+                            ["requested_at"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                             ["citations"] = policyArtifact.Data.Citations,
                         },
                         id: $"approval:{decisionArtifact.Id}");
@@ -164,11 +170,43 @@ public static class SupportFlow
             "finalize",
             async ctx =>
             {
-                var answer = ctx.Value<ApprovalDecision>("answer");
+                var answerArtifact = ctx.Get<ApprovalDecision>("answer");
+                var answer = answerArtifact.Data;
                 ctx.Progress(answer.Allows ? "Finalizing the approved refund…" : "Recording the decision…");
                 var decisionArtifact = ctx.Get<Decision>("decision");
                 var orderArtifact = ctx.Get<Order>("order");
                 var policyArtifact = ctx.Get<Policy>("policy");
+                var questionId = QuestionIdOf(answerArtifact.Id);
+                var questionArtifact = questionId.Length > 0
+                    ? ctx.Context.Get<PendingQuestion>(questionId)
+                    : null;
+                var problem = questionArtifact is null
+                    ? "the approval question is no longer available"
+                    : ApprovalRejection(questionArtifact, decisionArtifact);
+                if (problem.Length > 0)
+                {
+                    ctx.Progress("The approval no longer matches the decision…");
+                    var invalid = new Reply
+                    {
+                        OrderId = decisionArtifact.Data.OrderId,
+                        QueryId = decisionArtifact.Data.QueryId,
+                        Text = $"I couldn't apply that approval: {problem}.",
+                        Amount = decisionArtifact.Data.Amount,
+                        Currency = decisionArtifact.Data.Currency,
+                        Approved = false,
+                        NeedsApproval = false,
+                        Citations = policyArtifact.Data.Citations,
+                        Escalated = true,
+                    };
+                    return NodeOutput.Create(
+                        invalid,
+                        id: $"reply:invalid-approval:{decisionArtifact.Id}",
+                        links:
+                        [
+                            new ProvenanceLink(Relations.SupportedBy, decisionArtifact),
+                            new ProvenanceLink(Relations.SupportedBy, answerArtifact),
+                        ]);
+                }
                 var text = await ComposeAsync(
                     ctx, decisionArtifact.Data, orderArtifact.Data, policyArtifact.Data, answer).ConfigureAwait(false);
                 return NodeOutput.Create(
@@ -230,7 +268,98 @@ public static class SupportFlow
             Reason = text,
             WindowDays = policy.WindowDays,
             AutoRefundLimit = policy.AutoRefundLimit,
+            PolicyVersion = policy.PolicyVersion,
+            RefundKey = RefundKey(order.OrderId, policy.PolicyVersion),
         };
+    }
+
+    /// <summary>External refund idempotency key derived from business order and policy version.</summary>
+    public static string RefundKey(string orderId, string policyVersion) =>
+        $"refund:{orderId}:{policyVersion}";
+
+    /// <summary>
+    /// Why an approval may not be applied to <paramref name="decision"/>
+    /// (empty string when valid). The approval is bound to the exact decision
+    /// content hash and expires after <c>ttl_seconds</c>.
+    /// </summary>
+    public static string ApprovalRejection(
+        Artifact<PendingQuestion> question,
+        Artifact<Decision> decision,
+        DateTimeOffset? now = null)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(decision);
+        var data = question.Data;
+        if (data.Status != QuestionStatus.Answered)
+        {
+            return "the approval question is no longer available";
+        }
+        var notes = data.Notes;
+        if (notes is null || !string.Equals(ReadNote(notes, "decision_id"), decision.Id, StringComparison.Ordinal))
+        {
+            return "this approval was issued for a different decision";
+        }
+        var expectedHash = ReadNote(notes, "decision_hash");
+        if (string.IsNullOrEmpty(expectedHash) ||
+            !string.Equals(expectedHash, Audit.DataHash(decision.Data), StringComparison.Ordinal))
+        {
+            return "the refund decision changed while waiting for approval; please confirm the updated amount";
+        }
+        var ttl = ReadDouble(notes, "ttl_seconds");
+        if (ttl is > 0)
+        {
+            var requestedAt = ReadRequestedAt(notes) ?? question.CreatedAt;
+            var current = now ?? DateTimeOffset.UtcNow;
+            if ((current - requestedAt).TotalSeconds > ttl.Value)
+            {
+                return "the approval request expired; please start a new refund request";
+            }
+        }
+        return "";
+    }
+
+    private static string QuestionIdOf(string answerArtifactId)
+    {
+        var prefix = ArtifactTypes.PrefixOf(typeof(ApprovalDecision)) + ":";
+        return answerArtifactId.StartsWith(prefix, StringComparison.Ordinal)
+            ? answerArtifactId[prefix.Length..]
+            : "";
+    }
+
+    private static string ReadNote(IReadOnlyDictionary<string, object?> notes, string key) =>
+        notes.TryGetValue(key, out var raw) ? raw switch
+        {
+            string text => text,
+            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString() ?? "",
+            JsonElement element => element.ToString(),
+            _ => raw?.ToString() ?? "",
+        } : "";
+
+    private static double? ReadDouble(IReadOnlyDictionary<string, object?> notes, string key)
+    {
+        if (!notes.TryGetValue(key, out var raw) || raw is null)
+        {
+            return null;
+        }
+        return raw switch
+        {
+            int value => value,
+            long value => value,
+            double value => value,
+            float value => value,
+            decimal value => (double)value,
+            JsonElement { ValueKind: JsonValueKind.Number } element when element.TryGetDouble(out var parsed) => parsed,
+            string text when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) => parsed,
+            _ => null,
+        };
+    }
+
+    private static DateTimeOffset? ReadRequestedAt(IReadOnlyDictionary<string, object?> notes)
+    {
+        var millis = ReadDouble(notes, "requested_at");
+        return millis is null
+            ? null
+            : DateTimeOffset.FromUnixTimeMilliseconds((long)millis.Value);
     }
 
     public static string Money(double amount, string currency)

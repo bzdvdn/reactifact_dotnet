@@ -52,12 +52,23 @@ public sealed class PolicyBook
         WindowDays = root.TryGetProperty("window_days", out var window) ? window.GetInt32() : 30;
         AutoRefundLimit = root.TryGetProperty("auto_refund_limit", out var limit) ? limit.GetDouble() : 100;
         Currency = root.TryGetProperty("currency", out var currency) ? currency.GetString() ?? "USD" : "USD";
+        ApprovalTtlSeconds = root.TryGetProperty("approval_ttl_seconds", out var ttl)
+            ? ttl.GetInt32()
+            : 3600;
+        PolicyVersion = ContextHashing.DataHash(new Dictionary<string, object?>
+        {
+            ["window_days"] = WindowDays,
+            ["auto_refund_limit"] = AutoRefundLimit,
+            ["currency"] = Currency,
+        })[..16];
         Text = File.ReadAllText(Path.Combine(dataDir, "policy.md"));
     }
 
     public int WindowDays { get; }
     public double AutoRefundLimit { get; }
     public string Currency { get; }
+    public string PolicyVersion { get; }
+    public int ApprovalTtlSeconds { get; }
     public string Text { get; }
 
     public ValueTask<Policy> LookupAsync(string text, string orderId, string queryId, CancellationToken cancellationToken)
@@ -72,6 +83,8 @@ public sealed class PolicyBook
             WindowDays = WindowDays,
             AutoRefundLimit = AutoRefundLimit,
             Currency = Currency,
+            PolicyVersion = PolicyVersion,
+            ApprovalTtlSeconds = ApprovalTtlSeconds,
         });
     }
 }

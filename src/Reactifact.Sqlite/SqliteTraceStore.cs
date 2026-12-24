@@ -406,6 +406,12 @@ public sealed class SqliteTraceStore : ITraceStore, ITraceReviewStore
         lock (_gate)
         {
             using var connection = Open();
+            using (var wal = connection.CreateCommand())
+            {
+                // WAL lets dashboard readers proceed without blocking the single trace writer.
+                wal.CommandText = "PRAGMA journal_mode=WAL;";
+                wal.ExecuteNonQuery();
+            }
             using var command = connection.CreateCommand();
             command.CommandText = """
                 CREATE TABLE IF NOT EXISTS reactifact_traces (

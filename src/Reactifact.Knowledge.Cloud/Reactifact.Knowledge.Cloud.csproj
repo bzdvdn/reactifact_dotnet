@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.Knowledge.Cloud</PackageId>
-    <Version>0.48.0</Version>
+    <Version>0.48.1</Version>
     <Description>Cloud object-storage connectors for Reactifact.Knowledge: S3, Google Cloud Storage and Azure Blob Storage.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
