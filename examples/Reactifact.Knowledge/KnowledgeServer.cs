@@ -10,6 +10,7 @@ using Reactifact;
 using Reactifact.AI;
 using Reactifact.AspNetCore;
 using Reactifact.Knowledge;
+using Reactifact.Knowledge.AspNetCore;
 using Reactifact.Logging;
 
 namespace Reactifact.KnowledgeExample;
@@ -117,15 +118,8 @@ public static class KnowledgeServer
             HandleHistoryAsync(sessionId, context, chat));
         web.MapRouteDelete("/runs/{sessionId}", (string sessionId, HttpContext context) =>
             HandleDeleteAsync(sessionId, context, chat));
-        foreach (var knowledgeApi in new[] { "/api/knowledge", "/knowledge/api/knowledge" })
-        {
-            web.MapGet($"{knowledgeApi}/status", () => HandleKnowledgeStatusAsync(backend));
-            web.MapGet($"{knowledgeApi}/jobs", (Delegate)((HttpContext context) => HandleKnowledgeJobsAsync(context, backend)));
-            web.MapGet($"{knowledgeApi}/jobs/{{id}}", (string id) => HandleKnowledgeJobAsync(id, backend));
-            web.MapPost($"{knowledgeApi}/jobs/{{id}}/cancel", (string id) => HandleKnowledgeJobCancelAsync(id, backend));
-        }
-        web.MapGet("/knowledge", () => KnowledgePage("knowledge.html"));
-        web.MapGet("/knowledge/{**rest}", () => KnowledgePage("knowledge.html"));
+        web.MapKnowledge(backend.DocStore, backend.Pipeline.Index, backend.Ledger,
+            prefix: "/knowledge", mapRootApi: true);
         web.MapGet("/", () => Results.Content(ReadWebAsset("index.html"), "text/html; charset=utf-8"));
         web.MapGet("/health", () => Results.Json(new Dictionary<string, object?> { ["ok"] = true }));
         web.MapGet("/api/health", () => Results.Json(new Dictionary<string, object?> { ["ok"] = true }));
@@ -252,90 +246,6 @@ public static class KnowledgeServer
         return Results.Json(new Dictionary<string, object?> { ["ok"] = true }, JsonDefaults.Options);
     }
 
-    private static async Task<IResult> HandleKnowledgeStatusAsync(KnowledgeBackend backend)
-    {
-        var sources = new List<Dictionary<string, object?>>();
-        foreach (var (sourceId, documents) in backend.DocStore.Sources())
-        {
-            var runs = backend.DocStore.Runs(sourceId).Select(ToRunDictionary).ToArray();
-            sources.Add(new Dictionary<string, object?>
-            {
-                ["source_id"] = sourceId,
-                ["documents"] = documents,
-                ["runs"] = runs,
-                ["last_run"] = runs.Length > 0 ? runs[0] : null,
-            });
-        }
-        int? count = null;
-        if (backend.Pipeline.Index is ICountableIndex countable)
-        {
-            count = await countable.CountAsync().ConfigureAwait(false);
-        }
-        return Results.Json(new Dictionary<string, object?>
-        {
-            ["generated_at"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-            ["index"] = new Dictionary<string, object?>
-            {
-                ["type"] = backend.Pipeline.Index.GetType().Name,
-                ["count"] = count,
-            },
-            ["sources"] = sources,
-        }, JsonDefaults.Options);
-    }
-
-    private static async Task<IResult> HandleKnowledgeJobsAsync(HttpContext context, KnowledgeBackend backend)
-    {
-        var query = context.Request.Query;
-        var source = query["source"].FirstOrDefault();
-        var status = query["status"].FirstOrDefault();
-        var limit = 20;
-        if (query["limit"].FirstOrDefault() is { } rawLimit &&
-            int.TryParse(rawLimit, out var parsed) && parsed > 0)
-        {
-            limit = parsed;
-        }
-        var jobs = await backend.Ledger.ListAsync(source, status, limit, context.RequestAborted).ConfigureAwait(false);
-        return Results.Json(jobs.Select(job => job.ToDictionary()).ToArray(), JsonDefaults.Options);
-    }
-
-    private static async Task<IResult> HandleKnowledgeJobAsync(string id, KnowledgeBackend backend)
-    {
-        var job = await backend.Ledger.GetAsync(id).ConfigureAwait(false);
-        if (job is null)
-        {
-            return Results.Json(new Dictionary<string, object?> { ["detail"] = "job not found" },
-                JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound);
-        }
-        return Results.Json(job.ToDictionary(), JsonDefaults.Options);
-    }
-
-    private static async Task<IResult> HandleKnowledgeJobCancelAsync(string id, KnowledgeBackend backend)
-    {
-        var job = await backend.Ledger.GetAsync(id).ConfigureAwait(false);
-        if (job is null)
-        {
-            return Results.Json(new Dictionary<string, object?> { ["detail"] = "job not found" },
-                JsonDefaults.Options, statusCode: StatusCodes.Status404NotFound);
-        }
-        await backend.Ledger.CancelAsync(id).ConfigureAwait(false);
-        return Results.Json(new Dictionary<string, object?> { ["ok"] = true, ["id"] = id }, JsonDefaults.Options);
-    }
-
-    private static Dictionary<string, object?> ToRunDictionary(RunRecord run) => new()
-    {
-        ["at"] = run.At,
-        ["ok"] = run.Ok,
-        ["error"] = run.Error,
-        ["duration_seconds"] = run.DurationSeconds,
-        ["documents"] = run.Documents,
-        ["chunks"] = run.Chunks,
-        ["changed"] = run.Changed,
-        ["skipped"] = run.Skipped,
-        ["deleted"] = run.Deleted,
-        ["embed_cache_hits"] = run.EmbedCacheHits,
-        ["embed_cache_misses"] = run.EmbedCacheMisses,
-    };
-
     private static async Task<((string Message, string? SessionId)? Request, string? Error)> ReadChatRequestAsync(
         HttpContext context)
     {
@@ -385,12 +295,6 @@ public static class KnowledgeServer
         var json = JsonSerializer.Serialize(payload, JsonDefaults.Options);
         await response.WriteAsync($"event: {eventName}\ndata: {json}\n\n", cancellationToken).ConfigureAwait(false);
         await response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static IResult KnowledgePage(string asset)
-    {
-        var html = ReadWebAsset(asset).Replace("__BASE__", "/knowledge", StringComparison.Ordinal);
-        return Results.Content(html, "text/html; charset=utf-8");
     }
 
     private static string ReadWebAsset(string name)

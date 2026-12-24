@@ -1,10 +1,14 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace Reactifact.Sqlite;
 
-/// <summary>SQLite-backed run trace store preserving save order.</summary>
-public sealed class SqliteTraceStore : ITraceStore
+/// <summary>
+/// SQLite-backed run trace store preserving save order and durable reviewer
+/// tags/annotations (<c>reactifact_tags</c>, <c>reactifact_run_tags</c>).
+/// </summary>
+public sealed class SqliteTraceStore : ITraceStore, ITraceReviewStore
 {
     private readonly object _gate = new();
     private readonly string _connectionString;
@@ -99,10 +103,295 @@ public sealed class SqliteTraceStore : ITraceStore
         lock (_gate)
         {
             using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            foreach (var statement in new[]
+                     {
+                         "DELETE FROM reactifact_run_tags;",
+                         "DELETE FROM reactifact_tags;",
+                         "DELETE FROM reactifact_traces;",
+                     })
+            {
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = statement;
+                command.ExecuteNonQuery();
+            }
+            transaction.Commit();
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TraceTag> ListTags()
+    {
+        lock (_gate)
+        {
+            using var connection = Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM reactifact_traces;";
+            command.CommandText = """
+                SELECT t.name, t.color, COUNT(rt.trace_id), t.created_at
+                FROM reactifact_tags t
+                LEFT JOIN reactifact_run_tags rt ON rt.tag = t.name
+                GROUP BY t.name, t.color, t.created_at
+                ORDER BY t.name;
+                """;
+            using var reader = command.ExecuteReader();
+            var items = new List<TraceTag>();
+            while (reader.Read())
+            {
+                items.Add(new TraceTag(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetInt32(2),
+                    ReadTime(reader, 3)));
+            }
+            return items;
+        }
+    }
+
+    /// <inheritdoc />
+    public int TagRuns(IReadOnlyList<string> runIds, string tag, string note = "", string color = "")
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            var matched = ExistingIds(connection, transaction, runIds);
+            if (matched.Count == 0)
+            {
+                return 0;
+            }
+            var now = DateTimeOffset.UtcNow;
+            using (var upsertTag = connection.CreateCommand())
+            {
+                upsertTag.Transaction = transaction;
+                upsertTag.CommandText = """
+                    INSERT INTO reactifact_tags (name, color, created_at)
+                    VALUES ($name, $color, $now)
+                    ON CONFLICT(name) DO UPDATE SET
+                        color = CASE WHEN excluded.color <> '' THEN excluded.color ELSE reactifact_tags.color END;
+                    """;
+                upsertTag.Parameters.AddWithValue("name", tag);
+                upsertTag.Parameters.AddWithValue("$color", color ?? "");
+                upsertTag.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+                upsertTag.ExecuteNonQuery();
+            }
+            foreach (var id in matched)
+            {
+                using var insert = connection.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText = """
+                    INSERT INTO reactifact_run_tags (trace_id, tag, note, created_at, updated_at)
+                    VALUES ($id, $tag, $note, $now, $now)
+                    ON CONFLICT(trace_id, tag) DO UPDATE SET
+                        note = excluded.note,
+                        updated_at = excluded.updated_at;
+                    """;
+                insert.Parameters.AddWithValue("$id", id);
+                insert.Parameters.AddWithValue("$tag", tag);
+                insert.Parameters.AddWithValue("$note", note ?? "");
+                insert.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+                insert.ExecuteNonQuery();
+            }
+            transaction.Commit();
+            return matched.Count;
+        }
+    }
+
+    /// <inheritdoc />
+    public int UntagRuns(IReadOnlyList<string> runIds, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(runIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        if (runIds.Count == 0)
+        {
+            return 0;
+        }
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            var removed = 0;
+            foreach (var id in runIds.Distinct(StringComparer.Ordinal))
+            {
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = "DELETE FROM reactifact_run_tags WHERE trace_id = $id AND tag = $tag;";
+                command.Parameters.AddWithValue("$id", id);
+                command.Parameters.AddWithValue("$tag", tag);
+                removed += command.ExecuteNonQuery();
+            }
+            transaction.Commit();
+            return removed;
+        }
+    }
+
+    /// <inheritdoc />
+    public void SetTagColor(string name, string color)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO reactifact_tags (name, color, created_at)
+                VALUES ($name, $color, $now)
+                ON CONFLICT(name) DO UPDATE SET color = excluded.color;
+                """;
+            command.Parameters.AddWithValue("$name", name);
+            command.Parameters.AddWithValue("$color", color ?? "");
+            command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             command.ExecuteNonQuery();
         }
+    }
+
+    /// <inheritdoc />
+    public void RenameTag(string oldName, string newName, string? color = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(oldName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newName);
+        if (string.Equals(oldName, newName, StringComparison.Ordinal))
+        {
+            if (color is not null)
+            {
+                SetTagColor(oldName, color);
+            }
+            return;
+        }
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            using (var tags = connection.CreateCommand())
+            {
+                tags.Transaction = transaction;
+                tags.CommandText = """
+                    INSERT INTO reactifact_tags (name, color, created_at)
+                    SELECT $new, $color, $now
+                    WHERE NOT EXISTS (SELECT 1 FROM reactifact_tags WHERE name = $new);
+                    """;
+                tags.Parameters.AddWithValue("$new", newName);
+                tags.Parameters.AddWithValue("$color", color ?? "");
+                tags.Parameters.AddWithValue("$now", now);
+                tags.ExecuteNonQuery();
+            }
+            if (color is not null)
+            {
+                using var setColor = connection.CreateCommand();
+                setColor.Transaction = transaction;
+                setColor.CommandText = "UPDATE reactifact_tags SET color = $color WHERE name = $new;";
+                setColor.Parameters.AddWithValue("$color", color);
+                setColor.Parameters.AddWithValue("$new", newName);
+                setColor.ExecuteNonQuery();
+            }
+            using (var move = connection.CreateCommand())
+            {
+                move.Transaction = transaction;
+                move.CommandText = """
+                    UPDATE OR REPLACE reactifact_run_tags
+                    SET tag = $new, updated_at = $now
+                    WHERE tag = $old;
+                    """;
+                move.Parameters.AddWithValue("$new", newName);
+                move.Parameters.AddWithValue("$old", oldName);
+                move.Parameters.AddWithValue("$now", now);
+                move.ExecuteNonQuery();
+            }
+            using (var remove = connection.CreateCommand())
+            {
+                remove.Transaction = transaction;
+                remove.CommandText = "DELETE FROM reactifact_tags WHERE name = $old;";
+                remove.Parameters.AddWithValue("$old", oldName);
+                remove.ExecuteNonQuery();
+            }
+            transaction.Commit();
+        }
+    }
+
+    /// <inheritdoc />
+    public void DeleteTag(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            using (var assignments = connection.CreateCommand())
+            {
+                assignments.Transaction = transaction;
+                assignments.CommandText = "DELETE FROM reactifact_run_tags WHERE tag = $name;";
+                assignments.Parameters.AddWithValue("$name", name);
+                assignments.ExecuteNonQuery();
+            }
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM reactifact_tags WHERE name = $name;";
+            command.Parameters.AddWithValue("$name", name);
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<TraceTagAssignment> Annotations(string traceId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(traceId);
+        lock (_gate)
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT rt.tag, rt.note, COALESCE(t.color, ''), rt.created_at, rt.updated_at
+                FROM reactifact_run_tags rt
+                LEFT JOIN reactifact_tags t ON t.name = rt.tag
+                WHERE rt.trace_id = $id
+                ORDER BY rt.tag;
+                """;
+            command.Parameters.AddWithValue("$id", traceId);
+            using var reader = command.ExecuteReader();
+            var items = new List<TraceTagAssignment>();
+            while (reader.Read())
+            {
+                items.Add(new TraceTagAssignment(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    ReadTime(reader, 3),
+                    ReadTime(reader, 4)));
+            }
+            return items;
+        }
+    }
+
+    private static List<string> ExistingIds(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<string> ids)
+    {
+        var existing = new HashSet<string>(StringComparer.Ordinal);
+        using (var select = connection.CreateCommand())
+        {
+            select.Transaction = transaction;
+            select.CommandText = "SELECT trace_id FROM reactifact_traces;";
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+            {
+                existing.Add(reader.GetString(0));
+            }
+        }
+        return ids.Distinct(StringComparer.Ordinal).Where(existing.Contains).ToList();
+    }
+
+    private static DateTimeOffset? ReadTime(SqliteDataReader reader, int ordinal)
+    {
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+        return DateTimeOffset.TryParse(reader.GetString(ordinal), CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : null;
     }
 
     private SqliteConnection Open()
@@ -124,6 +413,20 @@ public sealed class SqliteTraceStore : ITraceStore
                     trace_id TEXT NOT NULL UNIQUE,
                     json TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS reactifact_tags (
+                    name TEXT PRIMARY KEY,
+                    color TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS reactifact_run_tags (
+                    trace_id TEXT NOT NULL,
+                    tag TEXT NOT NULL,
+                    note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (trace_id, tag)
+                );
+                CREATE INDEX IF NOT EXISTS reactifact_run_tags_tag ON reactifact_run_tags(tag);
                 """;
             command.ExecuteNonQuery();
         }

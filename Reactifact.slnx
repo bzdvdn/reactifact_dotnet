@@ -9,6 +9,7 @@
     <Project Path="src/Reactifact.Knowledge/Reactifact.Knowledge.csproj" />
     <Project Path="src/Reactifact.Knowledge.Cloud/Reactifact.Knowledge.Cloud.csproj" />
     <Project Path="src/Reactifact.Knowledge.Sqlite/Reactifact.Knowledge.Sqlite.csproj" />
+    <Project Path="src/Reactifact.Knowledge.AspNetCore/Reactifact.Knowledge.AspNetCore.csproj" />
     <Project Path="src/Reactifact.Logging/Reactifact.Logging.csproj" />
     <Project Path="src/Reactifact.Masking/Reactifact.Masking.csproj" />
     <Project Path="src/Reactifact.Mcp/Reactifact.Mcp.csproj" />
@@ -22,6 +23,8 @@
     <Project Path="examples/Reactifact.KnowledgeBase/Reactifact.KnowledgeBase.csproj" />
     <Project Path="examples/Reactifact.KnowledgeFormats/Reactifact.KnowledgeFormats.csproj" />
     <Project Path="examples/Reactifact.Support/Reactifact.Support.csproj" />
+    <Project Path="examples/Reactifact.Outbox/Reactifact.Outbox.csproj" />
+    <Project Path="examples/Reactifact.Masking/Reactifact.MaskingExample.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Reactifact.Tests/Reactifact.Tests.csproj" />

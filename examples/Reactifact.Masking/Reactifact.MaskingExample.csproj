@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Reactifact.MaskingExample</AssemblyName>
+    <RootNamespace>Reactifact.MaskingExample</RootNamespace>
+    <Version>0.46.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Masking\Reactifact.Masking.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Generators\Reactifact.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
