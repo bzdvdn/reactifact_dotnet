@@ -7,14 +7,30 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      REACTIFACT_TEST_POSTGRES: "Host=127.0.0.1;Port=5432;Username=postgres;Password=postgres;Database=postgres"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore Reactifact.slnx
       - name: Build (warnings as errors)
-        run: dotnet build Reactifact.slnx -c Release --nologo
-      - name: Test
+        run: dotnet build Reactifact.slnx -c Release --no-restore --nologo
+      - name: Test (with PostgreSQL/pgvector service)
         run: dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj -c Release --no-build --nologo
       - name: Check formatting
         run: dotnet format Reactifact.slnx --verify-no-changes --no-restore

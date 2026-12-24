@@ -8,9 +8,14 @@
     <Description>Optional Microsoft.Extensions.AI bridge for Reactifact: IChatClient adapters, legacy agent tools, tracing decorator and OpenAI-compatible chat client.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;flow;ai;llm;microsoft-extensions-ai</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />

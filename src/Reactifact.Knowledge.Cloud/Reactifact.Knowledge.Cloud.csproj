@@ -7,9 +7,14 @@
     <Description>Cloud object-storage connectors for Reactifact.Knowledge: S3, Google Cloud Storage and Azure Blob Storage.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/bzdvdn/reactifact_dotnet</RepositoryUrl>
     <PackageTags>agents;knowledge;rag;s3;gcs;azure-blob;connectors</PackageTags>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Reactifact.Knowledge\Reactifact.Knowledge.csproj" />
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
