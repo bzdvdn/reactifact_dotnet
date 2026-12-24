@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Reactifact.ForkLab</AssemblyName>
     <RootNamespace>Reactifact.ForkLabExample</RootNamespace>
-    <Version>0.50.0</Version>
+    <Version>0.51.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />

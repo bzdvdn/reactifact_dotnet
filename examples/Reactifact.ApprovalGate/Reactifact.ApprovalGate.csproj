@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Reactifact.ApprovalGate</AssemblyName>
+    <RootNamespace>Reactifact.ApprovalGateExample</RootNamespace>
+    <Version>0.51.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
+  </ItemGroup>
+</Project>

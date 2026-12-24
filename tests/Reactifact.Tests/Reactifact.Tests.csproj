@@ -59,6 +59,10 @@
     <ProjectReference Include="..\..\examples\Reactifact.SandboxExample\Reactifact.SandboxExample.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.StarterApp\Reactifact.StarterApp.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.RepoAgent\Reactifact.RepoAgent.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.FlowQuickstart\Reactifact.FlowQuickstart.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.ApprovalGate\Reactifact.ApprovalGate.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.ChatExample\Reactifact.ChatExample.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.ToolLoopPolicy\Reactifact.ToolLoopPolicy.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.Tour\Reactifact.Tour.csproj" />
   </ItemGroup>
 
