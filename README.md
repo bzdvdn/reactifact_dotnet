@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.49.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-402%20passing-15803d)](tests/Reactifact.Tests)
+[![Version](https://img.shields.io/badge/version-v0.50.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Tests](https://img.shields.io/badge/tests-406%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -38,7 +38,8 @@ AI dependency.
 | Package | Description |
 | --- | --- |
 | `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, provenance, hashing, audit receipts, HITL, token/cost budgets, pricing/quota tracking, scenarios, eval JSON/JSONL datasets, parallel eval, recipes (`PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm`), `Source` APIs and `WebSource`. |
-| `Reactifact.AI` | Own AI layer: `ILLMProvider`, OpenAI-compatible/Anthropic/Gemini/Ollama providers, `ToolLoop` with token/cost/quota accounting, `AccountedLLMProvider`, `AddToolAgent`, `[Tool]`, structured output, LLM judge, resilience. |
+| `Reactifact.AI` | Own AI layer: `ILLMProvider`, OpenAI-compatible/Anthropic/Gemini/Ollama providers, image/speech/transcription providers, `ToolLoop` with token/cost/quota accounting, `AccountedLLMProvider`, `AddToolAgent`, `[Tool]`, structured output, LLM judge, resilience. |
+| `Reactifact.A2A` | Agent2Agent JSON-RPC 0.3 client (`A2AClient`, `A2AAgentTool`), ASP.NET Core server router (`MapA2A`, agent card, tasks, SSE) and remote-agent Flow node with HITL. |
 | `Reactifact.AI.Microsoft` | Optional bridge to `Microsoft.Extensions.AI` (`IChatClient`, `AgentTools`). |
 | `Reactifact.AspNetCore` | Minimal API endpoints: `/run`, `/stream` (SSE), contracts, trace/session/HITL dashboard, canonical chat engine and online-eval endpoints. |
 | `Reactifact.Sqlite` | SQLite session and trace stores. |
@@ -187,10 +188,10 @@ dotnet format Reactifact.sln --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 402 tests including public API approval, trace UI, CLI,
+The test suite covers 406 tests including public API approval, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
-LLM judge, token/cost/quota accounting, audit receipts, recipes, sandbox and
-DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
+LLM judge, token/cost/quota accounting, audit receipts, recipes, sandbox,
+A2A/media providers and DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
 all packages plus the `reactifact` tool. Update the approved public API intentionally with:
 
 ```bash
@@ -213,8 +214,8 @@ docs/adr/            architecture decision records
 ## Python parity and status
 
 Reactifact for .NET tracks the Python v0.46 feature set with v0.47 AI
-production hardening, v0.48 recipe/example parity and v0.49 remaining examples
-depth: typed runtime,
+production hardening, v0.48 recipe/example parity, v0.49 remaining examples
+and v0.50 A2A/media providers: typed runtime,
 provenance/replay, AI tool loop/HITL, token/cost/quota accounting, LLM judge,
 parallel eval with JSON/JSONL datasets, `PlanExecute`/`MapReduce`/
 `ReflectionLoop`/`Swarm` recipes, sandboxed tools, ASP.NET Core web/SSE/traces,

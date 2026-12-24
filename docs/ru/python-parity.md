@@ -29,7 +29,7 @@ Reactifact для .NET — порт Python-фреймворка
 | Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
 
-## Завершённый паритет (v0.49)
+## Завершённый паритет (v0.50)
 
 - **Ядро runtime:** типизированные артефакты/контекст/патчи/коммиты, optimistic
   concurrency, канонический JSON/хеши, provenance/`Why`/`Sources`, реактивные
@@ -60,6 +60,12 @@ Reactifact для .NET — порт Python-фреймворка
   хеш), `SandboxExample` (fake/Docker-исполнение кода), `StarterApp`
   (structured/RAG/tools/chat/traces) и `RepoAgent` (деструктивный commit за
   approval).
+- **A2A и медиа-провайдеры (v0.50):** пакет `Reactifact.A2A` (JSON-RPC 0.3
+  клиент, сервер Agent Card/JSON-RPC, хранилище задач, SSE-стриминг,
+  `A2AAgentTool` и HITL-узел `AddRemoteAgent`) и медиа-провайдеры
+  `IImageProvider`/`OpenAICompatibleImageProvider`,
+  `ISpeechProvider`/`OpenAICompatibleSpeechProvider`,
+  `ITranscriberProvider`/`OpenAICompatibleTranscriber` с env-фабриками.
 - **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
   колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
   канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval
@@ -115,10 +121,10 @@ Reactifact для .NET — порт Python-фреймворка
   в репозитории — Demo, Support, DevOps, Knowledge, KnowledgeFormats,
   KnowledgeBase, Outbox, Masking, CodeReview, ForkLab, Workspaces, Crew, Tour,
   MedicLab, Repair, FinTechAudit, SandboxExample, StarterApp и RepoAgent.
-- Media-провайдеры (image/speech), A2A и часть продвинутых Python-eval
-  возможностей ещё не реализованы; учёт токенов/стоимости, квоты и метрики с
-  LLM-судьёй доступны. `Reactifact.Sandbox` даёт границу изоляции, но не
-  реализацию E2B-бэкенда.
+- Видео-провайдер, часть продвинутых Python-eval возможностей и E2B-бэкенд
+  песочницы ещё не реализованы; image/speech/transcription, A2A, учёт
+  токенов/стоимости, квоты и метрики с LLM-судьёй доступны. `Reactifact.Sandbox`
+  даёт границу изоляции с fake- и Docker/Podman-бэкендами.
 - Нет побайтово совместимого с Python канонического JSON; сохранённые контексты
   нельзя напрямую переносить между языками.
 - HTTP-адаптеры делегируют auth/CORS/rate limiting/OpenAPI хосту; SSE

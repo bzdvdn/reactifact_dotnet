@@ -29,7 +29,7 @@ package boundaries.
 | Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
 
-## Completed parity (v0.49)
+## Completed parity (v0.50)
 
 - **Core runtime:** typed artifacts/context/patches/commits, optimistic
   concurrency, canonical JSON/hashes, provenance/`Why`/`Sources`, reactive flows
@@ -59,6 +59,13 @@ package boundaries.
   hash), `SandboxExample` (fake/Docker code execution), `StarterApp`
   (structured/RAG/tools/chat/traces host) and `RepoAgent` (approval-gated
   destructive commit).
+- **A2A and media providers (v0.50):** `Reactifact.A2A` package (JSON-RPC 0.3
+  client, Agent Card/JSON-RPC server router, task store, SSE streaming,
+  `A2AAgentTool` and `AddRemoteAgent` HITL node) and media
+  `IImageProvider`/`OpenAICompatibleImageProvider`,
+  `ISpeechProvider`/`OpenAICompatibleSpeechProvider`,
+  `ITranscriberProvider`/`OpenAICompatibleTranscriber` plus environment
+  factories.
 - **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
   trace columns, tags/annotations, comparison/export, trace redaction, canonical
   chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.
@@ -113,10 +120,10 @@ package boundaries.
   KnowledgeFormats, KnowledgeBase, Outbox, Masking, CodeReview, ForkLab,
   Workspaces, Crew, Tour, MedicLab, Repair, FinTechAudit, SandboxExample,
   StarterApp and RepoAgent.
-- Media providers (image/speech), A2A and some advanced Python eval features
-  are not yet implemented; token/cost accounting, quota and LLM-judge metrics
-  are available. `Reactifact.Sandbox` provides the isolation boundary but not
-  the E2B backend implementation.
+- The video provider, some advanced Python eval features and the E2B sandbox
+  backend are not yet implemented; image/speech/transcription, A2A, token/cost
+  accounting, quota and LLM-judge metrics are available. `Reactifact.Sandbox`
+  provides the isolation boundary with fake and Docker/Podman backends.
 - No Python-byte-identical canonical JSON hashing; cross-language persisted
   contexts are not directly interchangeable.
 - HTTP adapters rely on the host for auth/CORS/rate limiting/OpenAPI; SSE is

@@ -233,6 +233,40 @@ public sealed class K8sTools
 попадают в JSON-схему. Схемы поддерживают примитивы, enum, коллекции, вложенные
 объекты и nullable.
 
+## Медиа-провайдеры
+
+В `Reactifact.AI` есть опциональные интерфейсы изображений, синтеза речи и
+транскрипции с OpenAI-совместимыми HTTP-реализациями:
+
+- `IImageProvider` / `OpenAICompatibleImageProvider` — JSON в
+  `{baseUrl}/images`, декодирование `data[0].b64_json` (или скачивание `url`),
+  переопределения `size`/`n`/`quality`/`style`/`aspectRatio`/`outputFormat`,
+  повторы при временных ошибках.
+- `ISpeechProvider` / `OpenAICompatibleSpeechProvider` — JSON в
+  `{baseUrl}/audio/speech` (model, input, voice, формат, speed, instructions и
+  extra params) → аудио-байты.
+- `ITranscriberProvider` / `OpenAICompatibleTranscriber` — multipart-загрузка в
+  `{baseUrl}/audio/transcriptions` (file, model, language/prompt/format).
+- `MediaProviders.ImageFromEnvironment`, `SpeechFromEnvironment` и
+  `TranscriberFromEnvironment` собирают провайдеры из `IMAGE_*`/`SPEECH_*`/
+  `TRANSCRIBER_*` (fallback на `OPENROUTER_API_KEY`/`OPENAI_API_KEY`) и
+  возвращают null без ключа.
+
+## A2A (Agent2Agent)
+
+`Reactifact.A2A` реализует JSON-RPC A2A 0.3 поверх HTTP:
+
+- `A2AClient` получает Agent Card (`/.well-known/agent-card.json`), вызывает
+  `message/send`, стримит `message/stream` (SSE), запрашивает/отменяет задачи.
+- `A2AAgentTool` оборачивает удалённого агента в `LLMTool` (`ToLLMTool`) для
+  `ToolLoop`/`AddToolAgent`.
+- `A2ARemoteExtensions.AddRemoteAgent<TSource,TOutput>` монтирует удалённого
+  агента как узел Flow; `input-required` становится локальным `PendingQuestion`
+  с task/context/input notes и продолжает ту же удалённую задачу после ответа.
+- `A2AEndpointExtensions.MapA2A(application, options)` поднимает Agent Card и
+  JSON-RPC методы в ASP.NET Core, отображает паузу `PendingQuestion` в
+  `input-required` и ограничивает in-process хранилище задач.
+
 ## Мост Microsoft.Extensions.AI
 
 `Reactifact.AI.Microsoft` содержит legacy-совместимость: адаптеры

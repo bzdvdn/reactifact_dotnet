@@ -234,6 +234,41 @@ public sealed class K8sTools
 excluded from generated JSON schemas. Schemas cover primitives, enums,
 collections, nested objects and nullable values.
 
+## Media providers
+
+`Reactifact.AI` includes optional image, text-to-speech and transcription
+interfaces with OpenAI-compatible HTTP implementations:
+
+- `IImageProvider` / `OpenAICompatibleImageProvider` — posts JSON to
+  `{baseUrl}/images`, decodes `data[0].b64_json` (or fetches a returned `url`),
+  supports per-call `size`/`n`/`quality`/`style`/`aspectRatio`/`outputFormat`
+  overrides and transient retries.
+- `ISpeechProvider` / `OpenAICompatibleSpeechProvider` — posts JSON to
+  `{baseUrl}/audio/speech` (model, input, voice, response format, speed,
+  instructions, extra params) and returns audio bytes.
+- `ITranscriberProvider` / `OpenAICompatibleTranscriber` — multipart upload to
+  `{baseUrl}/audio/transcriptions` (file, model, optional language/prompt/format).
+- `MediaProviders.ImageFromEnvironment`, `SpeechFromEnvironment` and
+  `TranscriberFromEnvironment` build providers from `IMAGE_*`/`SPEECH_*`/
+  `TRANSCRIBER_*` (falling back to `OPENROUTER_API_KEY`/`OPENAI_API_KEY`) and
+  return null without a key.
+
+## A2A (Agent2Agent)
+
+`Reactifact.A2A` speaks the JSON-RPC A2A 0.3 wire shape over HTTP:
+
+- `A2AClient` fetches the Agent Card (`/.well-known/agent-card.json`), calls
+  `message/send`, streams `message/stream` SSE, and queries/cancels tasks.
+- `A2AAgentTool` wraps a remote agent as an `LLMTool` (`ToLLMTool`) for
+  `ToolLoop`/`AddToolAgent`.
+- `A2ARemoteExtensions.AddRemoteAgent<TSource,TOutput>` mounts a remote agent
+  as a native Flow node; a remote `input-required` task becomes a local
+  `PendingQuestion` carrying task/context/input notes and resumes the same
+  remote task after the human answers.
+- `A2AEndpointExtensions.MapA2A(application, options)` serves the Agent Card
+  and JSON-RPC methods in ASP.NET Core, maps a paused `PendingQuestion` to
+  `input-required`, and bounds the in-process task store.
+
 ## Microsoft.Extensions.AI bridge
 
 `Reactifact.AI.Microsoft` provides legacy interop: `IChatClient` adapters,
