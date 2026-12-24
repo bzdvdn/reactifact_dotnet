@@ -9,7 +9,7 @@ namespace Reactifact;
 /// Writes are atomic (temp file + move), session ids are encoded so any string
 /// is a safe file name, and optimistic revisions detect concurrent writers.
 /// </summary>
-public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore
+public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore, ISessionLockProvider
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _directory;
@@ -195,6 +195,36 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IAsyncDisposable> AcquireLockAsync(string sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateSessionId(sessionId);
+        var path = Path.Combine(_directory, Encode(sessionId) + ".turn.lock");
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (true)
+        {
+            try
+            {
+                var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return new FileTurnLock(stream);
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private sealed class FileTurnLock(FileStream stream) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            stream.Dispose();
+            return ValueTask.CompletedTask;
         }
     }
 

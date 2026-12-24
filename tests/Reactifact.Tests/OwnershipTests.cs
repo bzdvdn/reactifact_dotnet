@@ -217,6 +217,73 @@ public class OwnershipTests
         Assert.Contains("HI", await history.Content.ReadAsStringAsync());
     }
 
+
+    [Fact]
+    public async Task Http_Trace_Tags_Are_Scoped_Per_Authenticated_Owner()
+    {
+        var store = new InMemoryTraceStore();
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddAuthentication("Test")
+            .AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>("Test", _ => { });
+        builder.Services.AddAuthorization();
+        await using var web = builder.Build();
+        web.MapReactifact(BuildApp(store), options => options.TraceStore = store);
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        async Task<string> RunAsync(string user, string text)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/run")
+            {
+                Content = Json($"{{\"text\":\"{text}\"}}"),
+            };
+            request.Headers.Add("X-Test-User", user);
+            var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(user, store.Latest()!.OwnerId);
+            return store.Latest()!.Id;
+        }
+
+        async Task TagAsync(string user, string traceId)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/ui/traces/{traceId}/tags")
+            {
+                Content = Json("{\"tag\":\"review\",\"note\":\"mine\"}"),
+            };
+            request.Headers.Add("X-Test-User", user);
+            var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        async Task<int> TagCountAsync(string user)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/ui/tags");
+            request.Headers.Add("X-Test-User", user);
+            var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+            Assert.All(items, item => Assert.Equal("review", item.GetProperty("name").GetString()));
+            return items.Sum(item => item.GetProperty("count").GetInt32());
+        }
+
+        var aliceTrace = await RunAsync("alice", "hello");
+        var bobTrace = await RunAsync("bob", "world");
+        await TagAsync("alice", aliceTrace);
+        await TagAsync("bob", bobTrace);
+        Assert.Equal(1, await TagCountAsync("alice"));
+        Assert.Equal(1, await TagCountAsync("bob"));
+
+        using var bobTagAlice = new HttpRequestMessage(HttpMethod.Post, $"/api/ui/traces/{aliceTrace}/tags")
+        {
+            Content = Json("{\"tag\":\"hack\"}"),
+        };
+        bobTagAlice.Headers.Add("X-Test-User", "bob");
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(bobTagAlice)).StatusCode);
+    }
+
     [Fact]
     public async Task Http_Traces_Are_Isolated_Per_Authenticated_Owner()
     {

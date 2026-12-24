@@ -12,11 +12,18 @@ public sealed class SqliteTraceStore : ITraceStore, ITraceReviewStore
 {
     private readonly object _gate = new();
     private readonly string _connectionString;
+    private readonly int? _maxTraces;
 
     /// <summary>Opens (or creates) a SQLite database file for run traces.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
-    public SqliteTraceStore(string databasePath)
+    /// <param name="maxTraces">Optional retention cap: oldest traces beyond this count are deleted on save.</param>
+    public SqliteTraceStore(string databasePath, int? maxTraces = null)
     {
+        if (maxTraces is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxTraces), "maxTraces must be positive or null");
+        }
+        _maxTraces = maxTraces;
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         var fullPath = Path.GetFullPath(databasePath);
         var directory = Path.GetDirectoryName(fullPath);
@@ -32,6 +39,9 @@ public sealed class SqliteTraceStore : ITraceStore, ITraceReviewStore
         EnsureSchema();
     }
 
+    /// <summary>Configured retention cap, when any.</summary>
+    public int? MaxTraces => _maxTraces;
+
     /// <inheritdoc />
     public void Save(RunTrace trace)
     {
@@ -41,15 +51,33 @@ public sealed class SqliteTraceStore : ITraceStore, ITraceReviewStore
         lock (_gate)
         {
             using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT INTO reactifact_traces (trace_id, json)
-                VALUES ($id, $json)
-                ON CONFLICT(trace_id) DO UPDATE SET json = excluded.json;
-                """;
-            command.Parameters.AddWithValue("$id", trace.Id);
-            command.Parameters.AddWithValue("$json", json);
-            command.ExecuteNonQuery();
+            using var transaction = connection.BeginTransaction();
+            using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = """
+                    INSERT INTO reactifact_traces (trace_id, json)
+                    VALUES ($id, $json)
+                    ON CONFLICT(trace_id) DO UPDATE SET json = excluded.json;
+                    """;
+                command.Parameters.AddWithValue("$id", trace.Id);
+                command.Parameters.AddWithValue("$json", json);
+                command.ExecuteNonQuery();
+            }
+            if (_maxTraces is { } max)
+            {
+                using var prune = connection.CreateCommand();
+                prune.Transaction = transaction;
+                prune.CommandText = """
+                    DELETE FROM reactifact_traces
+                    WHERE trace_id IN (
+                        SELECT trace_id FROM reactifact_traces ORDER BY seq DESC LIMIT -1 OFFSET $max
+                    );
+                    """;
+                prune.Parameters.AddWithValue("$max", max);
+                prune.ExecuteNonQuery();
+            }
+            transaction.Commit();
         }
     }
 

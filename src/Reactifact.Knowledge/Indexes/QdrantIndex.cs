@@ -24,6 +24,7 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
     private readonly TimeSpan _retryBackoff;
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
+    private readonly OutboundHttpPolicy _httpPolicy;
     private int _dimensions;
 
     /// <summary>Creates a Qdrant HTTP index.</summary>
@@ -36,8 +37,10 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         int retries = 3,
         TimeSpan? retryBackoff = null,
         TimeSpan? timeout = null,
-        HttpClient? client = null)
+        HttpClient? client = null,
+        OutboundHttpPolicy? httpPolicy = null)
     {
+        _httpPolicy = httpPolicy ?? OutboundHttpPolicy.Default;
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         if (dimensions is < 1)
@@ -57,6 +60,7 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
             }
         }
         _url = url.TrimEnd('/');
+        OutboundHttpGuard.ValidateUri(_url, _httpPolicy, nameof(url));
         _collection = collection;
         _apiToken = apiToken;
         _retries = Math.Max(0, retries);
@@ -69,7 +73,7 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         }
         else
         {
-            _client = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
+            _client = OutboundHttpGuard.CreateClient(timeout ?? TimeSpan.FromSeconds(30), _httpPolicy);
             _ownsClient = true;
         }
     }
@@ -534,6 +538,7 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         bool allowNotFound,
         CancellationToken cancellationToken)
     {
+        OutboundHttpGuard.ValidateUri(_url + path, _httpPolicy);
         var attempt = 0;
         while (true)
         {

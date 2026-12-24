@@ -1,0 +1,23 @@
+# AOT и trimming
+
+Reactifact пока не полностью готов к NativeAOT/trimming. В ядре остаются
+участки с reflection, безопасные для обычного JIT-приложения, но требующие
+внимания при AOT-публикации:
+
+- `NodeMethodBinder` — reflection-fallback для `[Node]`-методов, которые не
+  смог понизить source generator (private nested types, generic methods/types,
+  неподдерживаемые return-формы и т.п.). Поддерживаемые сигнатуры биндятся
+  `Reactifact.Generators` без reflection на каждый вызов. Для каждого fallback
+  генератор выдаёт `REACTIFACT001` (Info).
+- `JsonDefaults` сейчас использует `DefaultJsonTypeInfoResolver` для payload
+  артефактов. AOT-приложениям стоит регистрировать source-generated
+  `JsonSerializerContext`-метаданные (API планируется) или держать payload
+  простыми.
+- `ArtifactTypes` — глобальный реестр типов, заполняемый через `IdOf<T>()` и
+  `ArtifactTypes.Register<T>()`. Перед восстановлением snapshot в
+  trimmed/AOT-процессе зарегистрируйте все типы payload.
+
+Рекомендуемый smoke-тест перед заявлением AOT-поддержки: опубликовать минимальный
+flow с `PublishAot=true`, зарегистрировать все типы артефактов и прогнать flow
+плюс один round-trip snapshot. До этого считайте WebAssembly/AOT trimming
+экспериментальным, а для production используйте обычную .NET 10 публикацию.

@@ -10,6 +10,8 @@ internal static class TraceAccessScope
 
     private static readonly AsyncLocal<Access?> Current = new();
 
+    public static string? OwnerId => Current.Value?.OwnerId;
+
     public static IDisposable Enter(string? ownerId, bool allowUnowned)
     {
         var previous = Current.Value;

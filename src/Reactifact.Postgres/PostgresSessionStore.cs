@@ -13,7 +13,7 @@ namespace Reactifact.Postgres;
 /// Tables live in the <c>reactifact</c> schema by default; pass
 /// <c>schema: "public"</c> or <c>schema: null</c> for legacy/search_path tables.
 /// </summary>
-public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore
+public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore, ISessionLockProvider
 {
     private const string Table = "reactifact_sessions";
     private const string LogTable = "reactifact_session_log";
@@ -270,6 +270,47 @@ public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore, ISessio
     }
 
     /// <inheritdoc />
+    public async ValueTask<IAsyncDisposable> AcquireLockAsync(string sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        var key = "chat:" + sessionId;
+        var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT pg_advisory_lock(hashtextextended(@key::text, 0));";
+            command.Parameters.AddWithValue("key", key);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return new PostgresTurnLock(connection, key);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private sealed class PostgresTurnLock(NpgsqlConnection connection, string key) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = "SELECT pg_advisory_unlock(hashtextextended(@key::text, 0));";
+                command.Parameters.AddWithValue("key", key);
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<string?> GetOwnerAsync(string sessionId,
         CancellationToken cancellationToken = default)
     {
@@ -438,7 +479,7 @@ public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore, ISessio
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT pg_advisory_xact_lock(hashtextextended(@id::text, 0));";
+        command.CommandText = "SELECT pg_advisory_xact_lock(hashtextextended('store:' || @id::text, 0));";
         command.Parameters.AddWithValue("id", sessionId);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }

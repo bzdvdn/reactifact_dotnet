@@ -11,6 +11,14 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
 {
     private const string NodeAttribute = "Reactifact.NodeAttribute";
 
+    private static readonly DiagnosticDescriptor ReflectionFallback = new(
+        id: "REACTIFACT001",
+        title: "[Node] method falls back to reflection binding",
+        messageFormat: "Method '{0}' is not lowered by the Reactifact source generator and will use the reflection NodeMethodBinder; this fallback is not trimming/AOT friendly",
+        category: "Reactifact",
+        defaultSeverity: DiagnosticSeverity.Info,
+        isEnabledByDefault: true);
+
     private static readonly SymbolDisplayFormat DisplayFormat =
         SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
             SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers |
@@ -28,6 +36,37 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
             .Collect();
 
         context.RegisterSourceOutput(models, static (spc, items) => Emit(spc, items));
+
+        var unsupported = context.SyntaxProvider
+            .ForAttributeWithMetadataName(
+                NodeAttribute,
+                predicate: static (node, _) => node is MethodDeclarationSyntax,
+                transform: static (ctx, _) => Unsupported(ctx))
+            .Where(static item => item is not null)
+            .Select(static (item, _) => item!)
+            .Collect();
+        context.RegisterSourceOutput(unsupported, static (spc, items) =>
+        {
+            foreach (var item in items)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(ReflectionFallback, item.Location, item.MethodName));
+            }
+        });
+    }
+
+    private static UnsupportedNode? Unsupported(GeneratorAttributeSyntaxContext context)
+    {
+        if (context.TargetSymbol is not IMethodSymbol method)
+        {
+            return null;
+        }
+        var model = Extract(context);
+        if (model is not null)
+        {
+            return null;
+        }
+        var location = method.Locations.FirstOrDefault() ?? Location.None;
+        return new UnsupportedNode(method.Name, location);
     }
 
     private static NodeMethodModel? Extract(GeneratorAttributeSyntaxContext context)
@@ -686,6 +725,8 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
         public string? ArtifactElementDisplay { get; } = artifactElementDisplay ?? dataDisplay;
         public string? InputVariable { get; set; }
     }
+
+    private sealed record UnsupportedNode(string MethodName, Location Location);
 
     private sealed record NodeMethodModel(
         string ContainingTypeDisplay,

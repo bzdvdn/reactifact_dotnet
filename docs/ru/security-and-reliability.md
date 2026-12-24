@@ -93,6 +93,25 @@ retention при конкурентной записи трасс и конку�
   без владельца скрыты по умолчанию (`AllowUnownedTraces = false`).
 - Legacy-сессии без владельца может забрать первый владелец, который их сохранит.
 
+## Multi-instance блокировки чата и лимиты
+
+- `ISessionLockProvider` сериализует ход сессии между инстансами.
+  `PostgresSessionStore` использует отдельное соединение с session-level
+  advisory lock; `FileSessionStore` и `SqliteSessionStore` — sidecar-файл
+  `.turn.lock`. `ChatConfig.LockProvider` / `ReactifactChatOptions.LockProvider`
+  позволяют передать свою реализацию.
+- `SessionConcurrencyException` отображается в HTTP `409 Conflict` для JSON
+  чат-эндпоинтов и в SSE `error` (`session_conflict`) для стримов.
+- Исходящие HTTP-коннекторы и векторные индексы (`HttpConnector`, GitLab,
+  Confluence, Qdrant, Chroma, `WebSource`) проверяют URL через
+  `OutboundHttpGuard` / `OutboundHttpPolicy`; Chroma по умолчанию допускает
+  локальные сети для локальной инфраструктуры, остальные используют строгий
+  policy.
+- Runtime, узлы, LLM и tool-вызовы публикуют метрики через
+  `ReactifactTelemetry.Meter` (`System.Diagnostics.Metrics`).
+- `SqliteTraceStore` поддерживает retention `maxTraces`; у `PostgresTraceStore`
+  есть аналогичный `maxTraces`.
+
 ## Эксплуатационные лимиты
 
 - HTTP-адаптеры отклоняют тела запросов больше `MaxRequestBodyBytes`

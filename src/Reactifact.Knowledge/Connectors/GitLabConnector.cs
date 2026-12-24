@@ -31,6 +31,7 @@ public sealed partial class GitLabConnector : IListingConnector, IDisposable
     private readonly int _maxConcurrency;
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
+    private readonly OutboundHttpPolicy _httpPolicy;
     private IReadOnlyList<DocumentMeta>? _listed;
     private Dictionary<string, Entry> _entriesByUri = new(StringComparer.Ordinal);
 
@@ -54,8 +55,10 @@ public sealed partial class GitLabConnector : IListingConnector, IDisposable
         TimeSpan? timeout = null,
         int maxConcurrency = 8,
         HttpClient? client = null,
-        string? webUrl = null)
+        string? webUrl = null,
+        OutboundHttpPolicy? httpPolicy = null)
     {
+        _httpPolicy = httpPolicy ?? OutboundHttpPolicy.Default;
         if (string.IsNullOrWhiteSpace(project) && string.IsNullOrWhiteSpace(group))
         {
             throw new ConfigException("GitLabConnector needs project or group");
@@ -63,6 +66,7 @@ public sealed partial class GitLabConnector : IListingConnector, IDisposable
         _project = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
         _group = string.IsNullOrWhiteSpace(group) ? null : group.Trim('/');
         _apiBase = apiBase.TrimEnd('/');
+        OutboundHttpGuard.ValidateUri(_apiBase, _httpPolicy, nameof(apiBase));
         _ref = @ref;
         _path = path.Trim('/');
         SourceId = string.IsNullOrWhiteSpace(sourceId) ? $"gitlab:{_project ?? _group}" : sourceId;
@@ -86,7 +90,7 @@ public sealed partial class GitLabConnector : IListingConnector, IDisposable
         }
         else
         {
-            _client = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
+            _client = OutboundHttpGuard.CreateClient(timeout ?? TimeSpan.FromSeconds(30), _httpPolicy);
             _ownsClient = true;
         }
     }
@@ -333,6 +337,7 @@ public sealed partial class GitLabConnector : IListingConnector, IDisposable
 
     private async Task<HttpResponseMessage> RequestAsync(HttpMethod method, string url, CancellationToken cancellationToken)
     {
+        OutboundHttpGuard.ValidateUri(url, _httpPolicy);
         using var request = new HttpRequestMessage(method, url);
         request.Headers.UserAgent.ParseAdd("reactifact-knowledge/0.2");
         foreach (var pair in _headers)

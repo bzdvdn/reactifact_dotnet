@@ -425,6 +425,7 @@ type Reactifact.Chat : System.Object
   prop Reactifact.ChatConfig Options { get; }
   method System.Threading.Tasks.ValueTask CheckAccessAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Boolean DeleteSession(System.String)
+  method System.Boolean DeleteSession(System.String, System.String)
   method System.Threading.Tasks.Task<System.Boolean> DeleteSessionAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<System.Boolean> DeleteSessionAsync(System.String, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<System.Object> HistoryAsync(System.String, System.String, System.Threading.CancellationToken)
@@ -439,8 +440,10 @@ type Reactifact.ChatConfig : System.Object
   prop System.Boolean ExposeErrorDetails { get; set; }
   prop System.String FallbackReply { get; set; }
   prop System.Func<Reactifact.IReadOnlyContext, System.Object> HistoryFactory { get; set; }
+  prop Reactifact.ISessionLockProvider LockProvider { get; set; }
   prop System.Int64 MaxRequestBodyBytes { get; set; }
   prop Reactifact.ChatMemory Memory { get; set; }
+  prop Reactifact.ISessionOwnerStore OwnerStore { get; set; }
   prop System.Func<System.String, System.String, System.Object> PendingAnswerFactory { get; set; }
   prop System.Func<Reactifact.RunResult, System.String> ReplyFactory { get; set; }
   prop System.Func<System.String, System.String, System.Object> SeedFactory { get; set; }
@@ -913,9 +916,10 @@ type Reactifact.FileKeyValueStore : System.Object | Reactifact.IKeyValueStore
   method System.String Get(System.String)
   method System.Collections.Generic.IReadOnlyList<System.String> Keys()
   method System.Void Set(System.String, System.String)
-type Reactifact.FileSessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionOwnerStore, Reactifact.ISessionStore
+type Reactifact.FileSessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionLockProvider, Reactifact.ISessionOwnerStore, Reactifact.ISessionStore
   ctor (System.String)
   prop System.String DirectoryPath { get; }
+  method System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireLockAsync(System.String, System.Threading.CancellationToken)
   method System.Boolean Delete(System.String)
   method System.Threading.Tasks.ValueTask<System.Boolean> DeleteAsync(System.String, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.String> GetOwnerAsync(System.String, System.Threading.CancellationToken)
@@ -1182,6 +1186,8 @@ type Reactifact.IReflectionReview : void
   prop System.Int32 Round { get; set; }
   prop System.Double Score { get; set; }
   prop System.String TopicId { get; set; }
+type Reactifact.ISessionLockProvider : void
+  method abstract System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireLockAsync(System.String, System.Threading.CancellationToken)
 type Reactifact.ISessionOwnerStore : void
   method abstract System.Threading.Tasks.ValueTask<System.String> GetOwnerAsync(System.String, System.Threading.CancellationToken)
   method abstract System.Threading.Tasks.ValueTask RemoveOwnerAsync(System.String, System.Threading.CancellationToken)
@@ -1227,6 +1233,11 @@ type Reactifact.InMemoryQuotaStore : System.Object | Reactifact.IQuotaStore
   ctor ()
   method Reactifact.QuotaWindow Get(System.String)
   method System.Void Set(System.String, Reactifact.QuotaWindow)
+type Reactifact.InMemorySessionOwnerStore : System.Object | Reactifact.ISessionOwnerStore
+  ctor ()
+  method System.Threading.Tasks.ValueTask<System.String> GetOwnerAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask RemoveOwnerAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Boolean> TryClaimOwnerAsync(System.String, System.String, System.Threading.CancellationToken)
 type Reactifact.InMemorySessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionOwnerStore, Reactifact.ISessionStore
   ctor ()
   method System.Boolean Delete(System.String)
@@ -1852,6 +1863,26 @@ type Reactifact.OnlineReport : System.Object | System.IEquatable<Reactifact.Onli
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.OnlineReport, Reactifact.OnlineReport)
   method static System.Boolean op_Inequality(Reactifact.OnlineReport, Reactifact.OnlineReport)
+type Reactifact.OutboundHttpGuard : System.Object
+  method static System.Net.Http.HttpClient CreateClient(System.TimeSpan, Reactifact.OutboundHttpPolicy)
+  method static System.Net.Http.SocketsHttpHandler CreateHandler(Reactifact.OutboundHttpPolicy)
+  method static System.Threading.Tasks.ValueTask EnsureAllowedAsync(System.Uri, Reactifact.OutboundHttpPolicy, System.Threading.CancellationToken)
+  method static System.Boolean IsBlockedAddress(System.Net.IPAddress)
+  method static System.Uri ValidateUri(System.String, Reactifact.OutboundHttpPolicy, System.String)
+  method static System.Void ValidateUri(System.Uri, Reactifact.OutboundHttpPolicy, System.String)
+type Reactifact.OutboundHttpPolicy : System.Object | System.IEquatable<Reactifact.OutboundHttpPolicy>
+  ctor (System.Boolean)
+  prop static Reactifact.OutboundHttpPolicy AllowLocal { get; }
+  prop System.Boolean AllowPrivateNetworks { get; set; }
+  prop static Reactifact.OutboundHttpPolicy Default { get; }
+  method Reactifact.OutboundHttpPolicy <Clone>$()
+  method System.Void Deconstruct(System.Boolean&)
+  method System.Boolean Equals(Reactifact.OutboundHttpPolicy)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.OutboundHttpPolicy, Reactifact.OutboundHttpPolicy)
+  method static System.Boolean op_Inequality(Reactifact.OutboundHttpPolicy, Reactifact.OutboundHttpPolicy)
 type Reactifact.Outbox : System.Object
   ctor (Reactifact.NodeContext)
   method Reactifact.EffectHandle<Reactifact.PendingAction> Enqueue<TPayload>(TPayload, System.String, System.String, System.String)
@@ -2177,6 +2208,8 @@ type Reactifact.ReactifactTelemetry : System.Object
   field static System.String HashTag
   field static System.String IsolatedTag
   field static System.String IterationsTag
+  field static System.Diagnostics.Metrics.Meter Meter
+  field static System.String MeterName
   field static System.String NodeTag
   field static System.String OutcomeTag
   field static System.String OutputKindTag
@@ -2190,7 +2223,11 @@ type Reactifact.ReactifactTelemetry : System.Object
   field static System.String TriggerArtifactTag
   field static System.String TriggerTag
   method static System.Void RecordLlmCall(System.String, System.Nullable<System.Int64>, System.Nullable<System.Int64>, System.Boolean, System.Double, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.LlmMessageTrace>, System.Collections.Generic.IReadOnlyList<System.String>, System.Collections.Generic.IReadOnlyList<Reactifact.LlmToolCallTrace>, System.String, System.Nullable<System.DateTimeOffset>)
+  method static System.Void RecordLlmCompleted(System.String, System.String, System.Boolean, System.Double, System.Int64, System.Int64)
+  method static System.Void RecordNodeCompleted(System.String, System.String, System.Boolean, System.Double, System.Boolean)
+  method static System.Void RecordRunCompleted(System.String, Reactifact.RunOutcome, System.Double, System.Int32, System.Int32)
   method static System.Void RecordToolCall(System.String, System.String, System.Boolean, System.Boolean, System.Boolean, System.Double, System.String, System.Nullable<System.DateTimeOffset>, System.String, System.String)
+  method static System.Void RecordToolCompleted(System.String, System.Boolean, System.Double, System.Boolean, System.Boolean)
 type Reactifact.ReflectionLoop<TTopic, TDraft, TReview, TFinal> : System.Object
   prop System.Double AcceptAt { get; set; }
   prop System.String AcceptedStatus { get; set; }

@@ -48,6 +48,9 @@ public sealed class TracingLLMProvider(ILLMProvider inner) : ILLMProvider
                     call.Id, call.Name, call.ArgumentsJson)).ToArray(),
                 reasoning: response.Reasoning,
                 startedAt: startedAt);
+            ReactifactTelemetry.RecordLlmCompleted(
+                providerName, model, succeeded: true, watch.Elapsed.TotalMilliseconds,
+                response.Usage?.PromptTokens ?? 0, response.Usage?.CompletionTokens ?? 0);
             return response;
         }
         catch (Exception ex)
@@ -58,6 +61,8 @@ public sealed class TracingLLMProvider(ILLMProvider inner) : ILLMProvider
             ReactifactTelemetry.RecordLlmCall(
                 request.Model, null, null, false, watch.Elapsed.TotalMilliseconds, ex.Message,
                 messages: messages, availableTools: tools, startedAt: startedAt);
+            ReactifactTelemetry.RecordLlmCompleted(
+                _inner.GetType().Name, request.Model, succeeded: false, watch.Elapsed.TotalMilliseconds, 0, 0);
             throw;
         }
     }
@@ -110,6 +115,9 @@ public sealed class TracingLLMProvider(ILLMProvider inner) : ILLMProvider
                 succeeded,
                 watch.Elapsed.TotalMilliseconds,
                 error);
+            ReactifactTelemetry.RecordLlmCompleted(
+                _inner.GetType().Name, request.Model, succeeded, watch.Elapsed.TotalMilliseconds,
+                usage?.PromptTokens ?? 0, usage?.CompletionTokens ?? 0);
         }
     }
 }

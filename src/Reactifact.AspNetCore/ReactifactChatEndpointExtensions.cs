@@ -29,6 +29,14 @@ public static class ReactifactChatEndpointExtensions
         {
             prefix = "/" + prefix;
         }
+        var needsOwnership = options.OwnerResolver is not null ||
+                             EndpointSecurity.WillRequireAuthorization(endpoints, options.RequireAuthorization);
+        if (needsOwnership && options.OwnerStore is null && options.Store is not ISessionOwnerStore)
+        {
+            throw new InvalidOperationException(
+                "owner-scoped chat requires a session store implementing ISessionOwnerStore " +
+                "or an explicit ReactifactChatOptions.OwnerStore");
+        }
         var effective = application;
         if (options.RedactTraces && effective.Resources.Redactor is null)
         {
@@ -44,6 +52,8 @@ public static class ReactifactChatEndpointExtensions
             HistoryFactory = options.HistoryFactory,
             ExposeErrorDetails = options.ExposeErrorDetails,
             MaxRequestBodyBytes = options.MaxRequestBodyBytes,
+            OwnerStore = options.OwnerStore,
+            LockProvider = options.LockProvider,
         });
         var group = endpoints.MapGroup(prefix.TrimEnd('/'));
         group.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, chat, options)));
@@ -88,7 +98,7 @@ public static class ReactifactChatEndpointExtensions
         {
             var turn = await chat.InvokeAsync(request.Message, request.SessionId, ownerId, context.RequestAborted)
                 .ConfigureAwait(false);
-            return Results.Json(ToLegacyReply(turn), JsonDefaults.Options);
+            return IsSessionConflict(turn) ? Conflict() : Results.Json(ToLegacyReply(turn), JsonDefaults.Options);
         }
         catch (SessionAccessDeniedException)
         {
@@ -149,6 +159,13 @@ public static class ReactifactChatEndpointExtensions
                 }
                 else if (item.Result is { } result)
                 {
+                    if (IsSessionConflict(result))
+                    {
+                        await WriteSseAsync(context.Response, "error",
+                            new Dictionary<string, object?> { ["error"] = "session_conflict" },
+                            context.RequestAborted).ConfigureAwait(false);
+                        continue;
+                    }
                     await WriteSseAsync(context.Response, "message", ToLegacyReply(result), context.RequestAborted)
                         .ConfigureAwait(false);
                 }
@@ -219,6 +236,19 @@ public static class ReactifactChatEndpointExtensions
                     case ChatEventKind.Message:
                         if (item.Result is { } result)
                         {
+                            if (IsSessionConflict(result))
+                            {
+                                await WriteSseAsync(context.Response, "error",
+                                    new Dictionary<string, object?>
+                                    {
+                                        ["error"] = new Dictionary<string, object?>
+                                        {
+                                            ["code"] = "session_conflict",
+                                            ["message"] = "session was modified concurrently; retry the turn",
+                                        },
+                                    }, context.RequestAborted).ConfigureAwait(false);
+                                continue;
+                            }
                             await WriteSseAsync(context.Response, "message", result, context.RequestAborted)
                                 .ConfigureAwait(false);
                         }
@@ -268,7 +298,7 @@ public static class ReactifactChatEndpointExtensions
         {
             var turn = await chat.InvokeAsync(request.Value.Message, request.Value.SessionId, ownerId,
                 context.RequestAborted).ConfigureAwait(false);
-            return Results.Json(turn, JsonDefaults.Options);
+            return IsSessionConflict(turn) ? Conflict() : Results.Json(turn, JsonDefaults.Options);
         }
         catch (SessionAccessDeniedException)
         {
@@ -442,6 +472,18 @@ public static class ReactifactChatEndpointExtensions
     private static IResult Forbidden() =>
         Results.Json(new Dictionary<string, object?> { ["error"] = "session access denied" },
             JsonDefaults.Options, statusCode: StatusCodes.Status403Forbidden);
+
+    private static IResult Conflict() =>
+        Results.Json(new Dictionary<string, object?>
+        {
+            ["error"] = "session_conflict",
+            ["message"] = "session was modified concurrently; retry the turn",
+        }, JsonDefaults.Options, statusCode: StatusCodes.Status409Conflict);
+
+    private static bool IsSessionConflict(ChatTurnResult result) =>
+        result.Data is IReadOnlyDictionary<string, object?> data &&
+        data.TryGetValue("error_code", out var code) &&
+        string.Equals(code as string, "session_conflict", StringComparison.Ordinal);
 
     private static async Task StartChatSseAsync(HttpContext context)
     {

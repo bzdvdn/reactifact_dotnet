@@ -6,10 +6,11 @@ namespace Reactifact.Sqlite;
 /// SQLite-backed session store: one row per session holding the serialized
 /// <see cref="Context"/> snapshot plus an optimistic revision column.
 /// </summary>
-public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore
+public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore, ISessionLockProvider
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _connectionString;
+    private readonly string _lockPath;
 
     /// <summary>Opens (or creates) a SQLite database file for sessions.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
@@ -27,6 +28,7 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
             DataSource = fullPath,
             Pooling = true,
         }.ToString();
+        _lockPath = fullPath + ".turn.lock";
         EnsureSchema();
     }
 
@@ -277,6 +279,35 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IAsyncDisposable> AcquireLockAsync(string sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (true)
+        {
+            try
+            {
+                var stream = new FileStream(_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return new TurnLock(stream);
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private sealed class TurnLock(FileStream stream) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            stream.Dispose();
+            return ValueTask.CompletedTask;
         }
     }
 

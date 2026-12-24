@@ -34,6 +34,10 @@ public sealed class Chat
     /// <summary>Options of this chat facade.</summary>
     public ChatConfig Options => _options;
 
+    private ISessionOwnerStore? OwnerStore => _options.OwnerStore ?? _options.Store as ISessionOwnerStore;
+
+    private ISessionLockProvider? LockProvider => _options.LockProvider ?? _options.Store as ISessionLockProvider;
+
     /// <summary>
     /// Streams one turn as transport-neutral frames: session → status/tool…
     /// → message. Never throws for application-level failures in the turn; a
@@ -66,6 +70,7 @@ public sealed class Chat
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         var sid = string.IsNullOrWhiteSpace(sessionId) ? Guid.NewGuid().ToString("N") : sessionId;
         using var lease = await AcquireAsync(sid, cancellationToken).ConfigureAwait(false);
+        await using var distributed = await AcquireDistributedAsync(sid, cancellationToken).ConfigureAwait(false);
         await CheckAccessAsync(sid, ownerId, cancellationToken).ConfigureAwait(false);
         var channel = Channel.CreateUnbounded<ChatEvent>(new UnboundedChannelOptions
         {
@@ -141,6 +146,7 @@ public sealed class Chat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await using var distributed = await AcquireDistributedAsync(sessionId, cancellationToken).ConfigureAwait(false);
         await CheckAccessAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false);
         var context = (await LoadSessionAsync(sessionId, cancellationToken).ConfigureAwait(false)).Context;
         if (context is null)
@@ -167,11 +173,12 @@ public sealed class Chat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await using var distributed = await AcquireDistributedAsync(sessionId, cancellationToken).ConfigureAwait(false);
         await CheckAccessAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false);
         var deleted = _options.Store is IAsyncSessionStore asyncStore
             ? await asyncStore.DeleteAsync(sessionId, cancellationToken).ConfigureAwait(false)
             : _options.Store.Delete(sessionId);
-        if (_options.Store is ISessionOwnerStore owners)
+        if (OwnerStore is { } owners)
         {
             await owners.RemoveOwnerAsync(sessionId, cancellationToken).ConfigureAwait(false);
         }
@@ -187,12 +194,13 @@ public sealed class Chat
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        if (_options.Store is not ISessionOwnerStore owners)
+        if (OwnerStore is not { } owners)
         {
             if (!string.IsNullOrWhiteSpace(ownerId))
             {
                 throw new InvalidOperationException(
-                    "owner-scoped sessions require a session store implementing ISessionOwnerStore");
+                    "owner-scoped sessions require a session store implementing ISessionOwnerStore " +
+                    "or ChatConfig.OwnerStore");
             }
             return;
         }
@@ -209,6 +217,36 @@ public sealed class Chat
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = AcquireAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         return _options.Store.Delete(sessionId);
+    }
+
+    /// <summary>Deletes an owner-scoped session synchronously.</summary>
+    public bool DeleteSession(string sessionId, string? ownerId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        using var lease = AcquireAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var distributed = AcquireDistributedAsync(sessionId, CancellationToken.None)
+            .AsTask().GetAwaiter().GetResult();
+        try
+        {
+            CheckAccessAsync(sessionId, ownerId).AsTask().GetAwaiter().GetResult();
+            var deleted = _options.Store.Delete(sessionId);
+            OwnerStore?.RemoveOwnerAsync(sessionId).AsTask().GetAwaiter().GetResult();
+            return deleted;
+        }
+        finally
+        {
+            distributed.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    private async ValueTask<IAsyncDisposable> AcquireDistributedAsync(
+        string sessionId, CancellationToken cancellationToken)
+    {
+        if (LockProvider is not { } provider)
+        {
+            return NoopAsyncDisposable.Instance;
+        }
+        return await provider.AcquireLockAsync(sessionId, cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<SessionLease> AcquireAsync(string sessionId, CancellationToken cancellationToken)
@@ -295,7 +333,7 @@ public sealed class Chat
                 await ApplyMemoryAsync(context, memory, cancellationToken).ConfigureAwait(false);
             }
             await SaveSessionAsync(sessionId, context, loaded, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(ownerId) && _options.Store is ISessionOwnerStore owners &&
+            if (!string.IsNullOrWhiteSpace(ownerId) && OwnerStore is { } owners &&
                 !await owners.TryClaimOwnerAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false))
             {
                 throw new SessionAccessDeniedException(sessionId);
@@ -323,6 +361,14 @@ public sealed class Chat
         }
         catch (Exception ex)
         {
+            var errorData = new Dictionary<string, object?>
+            {
+                ["error"] = _options.ExposeErrorDetails ? ex.Message : "turn_failed",
+            };
+            if (ex is SessionConcurrencyException)
+            {
+                errorData["error_code"] = "session_conflict";
+            }
             var fallback = new ChatTurnResult(
                 sessionId,
                 _options.FallbackReply,
@@ -330,10 +376,7 @@ public sealed class Chat
                 PendingQuestion: null,
                 Hash: "",
                 RunOutcome.Completed,
-                new Dictionary<string, object?>
-                {
-                    ["error"] = _options.ExposeErrorDetails ? ex.Message : "turn_failed",
-                });
+                errorData);
             writer.TryWrite(new ChatEvent
             {
                 Kind = ChatEventKind.Message,
@@ -524,6 +567,13 @@ public sealed class Chat
                 writer.TryWrite(item);
             }
         }
+    }
+
+    private sealed class NoopAsyncDisposable : IAsyncDisposable
+    {
+        public static readonly NoopAsyncDisposable Instance = new();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class SessionGate

@@ -25,6 +25,7 @@ public sealed partial class ConfluenceConnector : IListingConnector, IDisposable
     private readonly int _maxConcurrency;
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
+    private readonly OutboundHttpPolicy _httpPolicy;
 
     /// <summary>Creates a Confluence connector.</summary>
     public ConfluenceConnector(
@@ -41,9 +42,12 @@ public sealed partial class ConfluenceConnector : IListingConnector, IDisposable
         TimeSpan? timeout = null,
         int maxConcurrency = 4,
         bool strict = true,
-        HttpClient? client = null)
+        HttpClient? client = null,
+        OutboundHttpPolicy? httpPolicy = null)
     {
+        _httpPolicy = httpPolicy ?? OutboundHttpPolicy.Default;
         _baseUrl = baseUrl.TrimEnd('/');
+        OutboundHttpGuard.ValidateUri(_baseUrl, _httpPolicy, nameof(baseUrl));
         _spaces = (spaces ?? []).Where(space => !string.IsNullOrWhiteSpace(space)).ToArray();
         _pageIds = (pageIds ?? []).Select(id => id.Trim()).Where(id => id.Length > 0).ToArray();
         if (_spaces.Length == 0 && _pageIds.Length == 0)
@@ -74,7 +78,7 @@ public sealed partial class ConfluenceConnector : IListingConnector, IDisposable
         }
         else
         {
-            _client = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
+            _client = OutboundHttpGuard.CreateClient(timeout ?? TimeSpan.FromSeconds(30), _httpPolicy);
             _ownsClient = true;
         }
     }
@@ -372,6 +376,7 @@ public sealed partial class ConfluenceConnector : IListingConnector, IDisposable
 
     private async Task<HttpResponseMessage> RequestAsync(HttpMethod method, string url, CancellationToken cancellationToken)
     {
+        OutboundHttpGuard.ValidateUri(url, _httpPolicy);
         using var request = new HttpRequestMessage(method, url);
         request.Headers.UserAgent.ParseAdd("reactifact-knowledge/0.2");
         foreach (var pair in _headers)

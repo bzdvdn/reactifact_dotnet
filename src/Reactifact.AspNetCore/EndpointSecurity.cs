@@ -28,6 +28,9 @@ internal static class EndpointSecurity
         }
     }
 
+    public static bool WillRequireAuthorization(IEndpointRouteBuilder endpoints, bool? explicitRequirement) =>
+        ShouldRequire(endpoints, explicitRequirement);
+
     private static bool ShouldRequire(IEndpointRouteBuilder endpoints, bool? explicitRequirement)
     {
         if (explicitRequirement is { } requested)

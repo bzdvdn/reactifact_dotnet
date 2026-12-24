@@ -164,6 +164,8 @@ internal sealed class Runtime(
                 }
             }
             var hash = stats.Trace?.Hash ?? ContextHashing.ContextHash(context);
+            ReactifactTelemetry.RecordRunCompleted(
+                pipeline.Name, stats.Outcome, stats.Duration.TotalMilliseconds, stats.Runs, stats.Errors);
             runActivity?.SetTag(ReactifactTelemetry.OutcomeTag, stats.Outcome.ToString());
             runActivity?.SetTag(ReactifactTelemetry.RunsTag, stats.Runs);
             runActivity?.SetTag(ReactifactTelemetry.IterationsTag, stats.Iterations);
@@ -1129,6 +1131,8 @@ internal sealed class Runtime(
                              $"node '{node.Name}' returned null NodeOutput");
             nodeActivity?.SetTag(ReactifactTelemetry.OutputKindTag, output.Kind.ToString());
             nodeActivity?.SetTag(ReactifactTelemetry.SucceededTag, true);
+            ReactifactTelemetry.RecordNodeCompleted(
+                pipeline.Name, node.Name, succeeded: true, watch.Elapsed.TotalMilliseconds, isolated: false);
             return new NodeExecution
             {
                 Item = item,
@@ -1150,6 +1154,8 @@ internal sealed class Runtime(
             nodeActivity?.SetTag(ReactifactTelemetry.IsolatedTag, state.Isolating);
             nodeActivity?.SetTag(ReactifactTelemetry.ErrorTag, ex.Message);
             nodeActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            ReactifactTelemetry.RecordNodeCompleted(
+                pipeline.Name, node.Name, succeeded: false, watch.Elapsed.TotalMilliseconds, state.Isolating);
             if (state.Isolating)
             {
                 Interlocked.Increment(ref state.Errors);

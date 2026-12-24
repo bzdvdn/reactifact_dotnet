@@ -11,6 +11,7 @@ public sealed class HttpConnector : IListingConnector, IDisposable
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
     private readonly int _maxConcurrency;
+    private readonly OutboundHttpPolicy _httpPolicy;
     private List<string>? _resolved;
 
     /// <summary>Creates an HTTP connector.</summary>
@@ -21,9 +22,19 @@ public sealed class HttpConnector : IListingConnector, IDisposable
         IReadOnlyDictionary<string, string>? headers = null,
         TimeSpan? timeout = null,
         int maxConcurrency = 8,
-        HttpClient? client = null)
+        HttpClient? client = null,
+        OutboundHttpPolicy? httpPolicy = null)
     {
+        _httpPolicy = httpPolicy ?? OutboundHttpPolicy.Default;
         _urls = urls?.Where(url => !string.IsNullOrWhiteSpace(url)).Distinct(StringComparer.Ordinal).ToList() ?? [];
+        foreach (var url in _urls)
+        {
+            OutboundHttpGuard.ValidateUri(url, _httpPolicy, nameof(urls));
+        }
+        if (!string.IsNullOrWhiteSpace(sitemap))
+        {
+            OutboundHttpGuard.ValidateUri(sitemap, _httpPolicy, nameof(sitemap));
+        }
         if (_urls.Count == 0 && string.IsNullOrWhiteSpace(sitemap))
         {
             throw new ConfigException("HttpConnector needs urls or sitemap");
@@ -38,7 +49,7 @@ public sealed class HttpConnector : IListingConnector, IDisposable
         }
         else
         {
-            _client = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
+            _client = OutboundHttpGuard.CreateClient(timeout ?? TimeSpan.FromSeconds(30), _httpPolicy);
             _ownsClient = true;
         }
         _client.DefaultRequestHeaders.UserAgent.ParseAdd("reactifact-knowledge/0.2");
@@ -106,6 +117,7 @@ public sealed class HttpConnector : IListingConnector, IDisposable
 
     private async Task<DocumentMeta> DocumentMetaAsync(string url, CancellationToken cancellationToken)
     {
+        OutboundHttpGuard.ValidateUri(url, _httpPolicy);
         using var head = new HttpRequestMessage(HttpMethod.Head, url);
         HttpResponseMessage response;
         try
@@ -153,6 +165,7 @@ public sealed class HttpConnector : IListingConnector, IDisposable
 
     private async Task<RawDocument> DocumentAsync(string url, CancellationToken cancellationToken)
     {
+        OutboundHttpGuard.ValidateUri(url, _httpPolicy);
         ReactifactLog.CreateLogger("Reactifact.Knowledge.Http").LogDebug("http fetch url={Url}", url);
         HttpResponseMessage response;
         try
@@ -208,6 +221,7 @@ public sealed class HttpConnector : IListingConnector, IDisposable
 
     private async Task<List<string>> SitemapUrlsAsync(string url, int depth, CancellationToken cancellationToken)
     {
+        OutboundHttpGuard.ValidateUri(url, _httpPolicy);
         using var response = await _client.GetAsync(url, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {

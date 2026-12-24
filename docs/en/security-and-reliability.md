@@ -96,6 +96,24 @@ trace writes and concurrent HTTP `/run` requests.
   unowned legacy traces are hidden by default (`AllowUnownedTraces = false`).
 - Legacy unowned sessions remain claimable by the first owner that saves them.
 
+## Multi-instance chat locking and limits
+
+- `ISessionLockProvider` serializes a whole session turn across instances.
+  `PostgresSessionStore` uses a dedicated connection with a session-level
+  advisory lock; `FileSessionStore` and `SqliteSessionStore` use a sidecar turn
+  lock file. `ChatConfig.LockProvider` / `ReactifactChatOptions.LockProvider`
+  allow a custom implementation.
+- `SessionConcurrencyException` maps to HTTP `409 Conflict` for JSON chat
+  endpoints and an SSE `error` event (`session_conflict`) for streams.
+- Outbound HTTP connectors and vector indexes (`HttpConnector`, GitLab,
+  Confluence, Qdrant, Chroma, `WebSource`) validate URLs through
+  `OutboundHttpGuard` / `OutboundHttpPolicy`; Chroma opts into local networks by
+  default for local infrastructure, while other clients default to strict policy.
+- Runtime, node, LLM and tool calls emit metrics via `ReactifactTelemetry.Meter`
+  (`System.Diagnostics.Metrics`).
+- `SqliteTraceStore` supports `maxTraces` retention; `PostgresTraceStore` has
+  the equivalent `maxTraces` option.
+
 ## Operational limits
 
 - HTTP adapters reject request bodies larger than `MaxRequestBodyBytes`

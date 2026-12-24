@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Reflection;
 using System.Threading;
 
@@ -36,6 +37,7 @@ public static class ReactifactTelemetry
         string? arguments = null,
         string? output = null)
     {
+        RecordToolCompleted(name, succeeded, durationMs, destructive, requiresApproval);
         var collector = ActiveCollector.Value;
         var node = ActiveNode.Value;
         collector?.AddToolCall(new ToolCallSpan
@@ -133,6 +135,96 @@ public static class ReactifactTelemetry
         SourceName,
         typeof(ReactifactTelemetry).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion ?? "0.0.0");
+
+    /// <summary>Meter name used for OpenTelemetry-compatible runtime metrics.</summary>
+    public const string MeterName = "Reactifact";
+
+    /// <summary>Shared meter for runtime, node, LLM and tool metrics.</summary>
+    public static readonly Meter Meter = new(
+        MeterName,
+        typeof(ReactifactTelemetry).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion ?? "0.0.0");
+
+    private static readonly Counter<long> RunsCounter = Meter.CreateCounter<long>("reactifact.runs");
+    private static readonly Histogram<double> RunDuration = Meter.CreateHistogram<double>("reactifact.run.duration", "ms");
+    private static readonly Counter<long> ErrorsCounter = Meter.CreateCounter<long>("reactifact.errors");
+    private static readonly Histogram<double> NodeDuration = Meter.CreateHistogram<double>("reactifact.node.duration", "ms");
+    private static readonly Counter<long> LlmCallsCounter = Meter.CreateCounter<long>("reactifact.llm.calls");
+    private static readonly Histogram<double> LlmDuration = Meter.CreateHistogram<double>("reactifact.llm.duration", "ms");
+    private static readonly Counter<long> LlmTokensCounter = Meter.CreateCounter<long>("reactifact.llm.tokens");
+    private static readonly Counter<long> ToolCallsCounter = Meter.CreateCounter<long>("reactifact.tool.calls");
+    private static readonly Histogram<double> ToolDuration = Meter.CreateHistogram<double>("reactifact.tool.duration", "ms");
+
+    /// <summary>Records run-level metrics (tags: flow, outcome).</summary>
+    public static void RecordRunCompleted(string flow, RunOutcome outcome, double durationMs, int runs, int errors)
+    {
+        var tags = new TagList
+        {
+            { "reactifact.flow", flow },
+            { "reactifact.outcome", outcome.ToString().ToLowerInvariant() },
+        };
+        RunsCounter.Add(1, tags);
+        RunDuration.Record(durationMs, tags);
+        if (errors > 0)
+        {
+            ErrorsCounter.Add(errors, tags);
+        }
+    }
+
+    /// <summary>Records node execution metrics (tags: flow, node, succeeded, isolated).</summary>
+    public static void RecordNodeCompleted(string flow, string node, bool succeeded, double durationMs, bool isolated)
+    {
+        var tags = new TagList
+        {
+            { "reactifact.flow", flow },
+            { "reactifact.node", node },
+            { "reactifact.succeeded", succeeded },
+            { "reactifact.isolated", isolated },
+        };
+        NodeDuration.Record(durationMs, tags);
+        if (!succeeded)
+        {
+            ErrorsCounter.Add(1, tags);
+        }
+    }
+
+    /// <summary>Records LLM call metrics (tags: provider, model, succeeded).</summary>
+    public static void RecordLlmCompleted(string? provider, string? model, bool succeeded, double durationMs,
+        long promptTokens, long completionTokens)
+    {
+        var tags = new TagList
+        {
+            { "reactifact.provider", provider ?? "" },
+            { "reactifact.model", model ?? "" },
+            { "reactifact.succeeded", succeeded },
+        };
+        LlmCallsCounter.Add(1, tags);
+        LlmDuration.Record(durationMs, tags);
+        LlmTokensCounter.Add(promptTokens + completionTokens, tags);
+        if (!succeeded)
+        {
+            ErrorsCounter.Add(1, tags);
+        }
+    }
+
+    /// <summary>Records tool call metrics (tags: tool, succeeded, destructive, requires_approval).</summary>
+    public static void RecordToolCompleted(string name, bool succeeded, double durationMs, bool destructive,
+        bool requiresApproval)
+    {
+        var tags = new TagList
+        {
+            { "reactifact.tool", name },
+            { "reactifact.succeeded", succeeded },
+            { "reactifact.destructive", destructive },
+            { "reactifact.requires_approval", requiresApproval },
+        };
+        ToolCallsCounter.Add(1, tags);
+        ToolDuration.Record(durationMs, tags);
+        if (!succeeded)
+        {
+            ErrorsCounter.Add(1, tags);
+        }
+    }
 
     /// <summary>Tag with the flow name.</summary>
     public const string FlowTag = "reactifact.flow";

@@ -24,6 +24,7 @@ public sealed class ChromaIndex : IIndexer, IBatchIndexer, ICountableIndex, IDis
     private readonly string _collection;
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
+    private readonly OutboundHttpPolicy _httpPolicy;
     private readonly SemaphoreSlim _collectionGate = new(1, 1);
     private int _dimensions;
     private string? _collectionId;
@@ -34,8 +35,10 @@ public sealed class ChromaIndex : IIndexer, IBatchIndexer, ICountableIndex, IDis
         string collection = "knowledge",
         int? dimensions = null,
         TimeSpan? timeout = null,
-        HttpClient? client = null)
+        HttpClient? client = null,
+        OutboundHttpPolicy? httpPolicy = null)
     {
+        _httpPolicy = httpPolicy ?? OutboundHttpPolicy.AllowLocal;
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         if (dimensions is < 1)
@@ -43,6 +46,7 @@ public sealed class ChromaIndex : IIndexer, IBatchIndexer, ICountableIndex, IDis
             throw new ConfigException("dimensions must be >= 1");
         }
         _url = url.TrimEnd('/');
+        OutboundHttpGuard.ValidateUri(_url, _httpPolicy, nameof(url));
         _collection = collection;
         _dimensions = dimensions ?? 0;
         if (client is not null)
@@ -52,7 +56,7 @@ public sealed class ChromaIndex : IIndexer, IBatchIndexer, ICountableIndex, IDis
         }
         else
         {
-            _client = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
+            _client = OutboundHttpGuard.CreateClient(timeout ?? TimeSpan.FromSeconds(30), _httpPolicy);
             _ownsClient = true;
         }
     }

@@ -51,6 +51,12 @@ public sealed class ReactifactChatOptions
     /// authenticated user's name identifier/subject/name.
     /// </summary>
     public Func<HttpContext, string?>? OwnerResolver { get; init; }
+
+    /// <summary>Optional owner registry when <see cref="Store"/> does not implement <see cref="ISessionOwnerStore"/>.</summary>
+    public ISessionOwnerStore? OwnerStore { get; init; }
+
+    /// <summary>Optional cross-instance session lock provider; defaults to the store when supported.</summary>
+    public ISessionLockProvider? LockProvider { get; init; }
 }
 
 /// <summary>Request body for <c>POST /chat</c>.</summary>

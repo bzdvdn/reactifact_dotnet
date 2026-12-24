@@ -6,6 +6,18 @@ public sealed class ChatConfig
     /// <summary>Session store used to persist context snapshots between turns.</summary>
     public ISessionStore Store { get; init; } = new InMemorySessionStore();
 
+    /// <summary>
+    /// Optional owner registry when <see cref="Store"/> does not implement
+    /// <see cref="ISessionOwnerStore"/>. Defaults to using the store itself.
+    /// </summary>
+    public ISessionOwnerStore? OwnerStore { get; init; }
+
+    /// <summary>
+    /// Optional cross-instance session lock provider. Defaults to the store
+    /// when it implements <see cref="ISessionLockProvider"/>.
+    /// </summary>
+    public ISessionLockProvider? LockProvider { get; init; }
+
     /// <summary>Builds the seed artifact for a new user message (receives message and session id).</summary>
     public required Func<string, string, object> SeedFactory { get; init; }
 
