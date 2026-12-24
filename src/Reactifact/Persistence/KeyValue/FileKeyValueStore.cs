@@ -26,7 +26,7 @@ public sealed class FileKeyValueStore : IKeyValueStore
         ArgumentNullException.ThrowIfNull(key);
         lock (_gate)
         {
-            return Load()[key] is { } value ? value : null;
+            return Load().TryGetValue(key, out var value) ? value : null;
         }
     }
 

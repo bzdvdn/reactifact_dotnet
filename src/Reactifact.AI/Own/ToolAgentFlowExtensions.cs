@@ -85,6 +85,9 @@ public static class ToolAgentFlowExtensions
             OnEvent = options.OnEvent,
             AllowClarify = options.Hitl,
             MaxAsks = options.MaxAsks,
+            Budget = options.Budget,
+            Pricer = options.Pricer,
+            QuotaKey = options.QuotaKey,
         };
         var gate = options.Hitl
             ? options.ApprovalGate
@@ -239,6 +242,9 @@ public static class ToolAgentFlowExtensions
             Observations = result.Observations,
             StopReason = result.StopReason,
             BudgetSource = result.BudgetSource,
+            PromptTokens = result.PromptTokens,
+            CompletionTokens = result.CompletionTokens,
+            Cost = result.Cost,
         };
         return reply;
     }

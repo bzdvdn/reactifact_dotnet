@@ -58,6 +58,12 @@ internal sealed class Runtime(
         using var runActivity = ReactifactTelemetry.Source.StartActivity("reactifact.run");
         runActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
         var collector = config.Traces ? new TraceCollector(pipeline.Name, DateTimeOffset.UtcNow, runId) : null;
+        var effectiveResources = resources ?? config.Resources ?? new RuntimeResources(config.Services);
+        var previousUsage = effectiveResources.UsageTracker;
+        var previousBudget = effectiveResources.Budget;
+        var usage = new UsageTracker();
+        effectiveResources.UsageTracker = usage;
+        effectiveResources.Budget = budget;
         var state = new TurnState
         {
             Context = context,
@@ -69,12 +75,26 @@ internal sealed class Runtime(
             MaxConcurrency = Math.Max(1, config.MaxConcurrency),
             Trace = collector,
             Progress = progress ?? config.Progress,
-            Resources = resources ?? config.Resources ?? new RuntimeResources(config.Services),
+            Resources = effectiveResources,
             Dispatcher = config.Dispatcher,
             OutboxRetry = config.OutboxRetry,
             OnDispatchError = config.OnDispatchError,
+            Usage = usage,
         };
         var runLogger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Runtime");
+        if (budget.MaxCost is not null && state.Resources.Pricer is null)
+        {
+            runLogger.LogWarning(
+                "budget max_cost={MaxCost} is set but RuntimeResources.Pricer is null; cost is not tracked and the limit is inert",
+                budget.MaxCost);
+        }
+        if (state.QuotaExceeded())
+        {
+            var denied = state.ToStats();
+            effectiveResources.UsageTracker = previousUsage;
+            effectiveResources.Budget = previousBudget;
+            return denied;
+        }
         runLogger.LogInformation(
             "run started flow={Flow} max_iterations={MaxIterations} max_runs={MaxRuns}",
             pipeline.Name, state.MaxIterations, budget.MaxRuns);
@@ -188,6 +208,11 @@ internal sealed class Runtime(
                 Timestamp = DateTimeOffset.UtcNow,
             });
             throw;
+        }
+        finally
+        {
+            state.Resources.UsageTracker = previousUsage;
+            state.Resources.Budget = previousBudget;
         }
     }
 

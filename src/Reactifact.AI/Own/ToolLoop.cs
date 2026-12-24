@@ -219,6 +219,8 @@ public static class ToolLoop
         var calledTools = new HashSet<string>(StringComparer.Ordinal);
         var stopReason = "completed";
         ToolLoopBudgetSource? budgetSource = null;
+        var usage = new ToolUsage(state.PromptTokens, state.CompletionTokens, state.Cost);
+        var loopClock = Stopwatch.StartNew();
         var query = messages.LastOrDefault(message => message.Role == LLMRole.User)?.Content ?? "";
 
         if (pendingDecision is not null && state.PendingCall is { } pending)
@@ -250,7 +252,7 @@ public static class ToolLoop
             }
             else if (resumed.Waiting is { } waiting)
             {
-                return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed, lastAssistantText, asks);
+                return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed, lastAssistantText, asks, usage);
             }
             if (resumed.CallsComplete)
             {
@@ -259,8 +261,20 @@ public static class ToolLoop
             }
         }
 
-        while (iterations < options.MaxIterations)
+        var initialBudget = BudgetSource(options, resources, usage, loopClock);
+        if (initialBudget is not null)
         {
+            stopReason = "budget";
+            budgetSource = initialBudget;
+        }
+        while (iterations < options.MaxIterations && stopReason != "budget")
+        {
+            if (BudgetSource(options, resources, usage, loopClock) is { } exhausted)
+            {
+                stopReason = "budget";
+                budgetSource = exhausted;
+                break;
+            }
             var round = iterations + 1;
             Emit(new RoundStartedEvent(round));
             var candidates = catalog?.VisibleTools() ?? tools;
@@ -280,6 +294,7 @@ public static class ToolLoop
                 new Dictionary<string, object?> { ["model"] = request.Model ?? options.Model ?? "default" });
             var response = await CompleteAsync(provider, request, options.Stream, round, Emit, cancellationToken)
                 .ConfigureAwait(false);
+            RecordUsage(response, request.Model, resources, options, usage);
             iterations = round;
             var text = response.Message.Content ?? "";
             if (IsUsableAnswer(text) && !LooksLikeToolMarkup(text))
@@ -311,7 +326,7 @@ public static class ToolLoop
                     return new ToolLoopResult
                     {
                         Status = ToolLoopStatus.WaitingForClarification,
-                        State = BuildState(messages, observations, null, [], iterations, executed, asks, askQuestion),
+                        State = BuildState(messages, observations, null, [], iterations, executed, asks, askQuestion, usage),
                         Observations = observations.ToArray(),
                         StopReason = "waiting_for_clarification",
                         LastAssistantText = lastAssistantText,
@@ -334,7 +349,7 @@ public static class ToolLoop
                 return new ToolLoopResult
                 {
                     Status = ToolLoopStatus.Completed,
-                    State = BuildState(messages, observations, null, [], iterations, executed, asks),
+                    State = BuildState(messages, observations, null, [], iterations, executed, asks, usage: usage),
                     Observations = observations.ToArray(),
                     FinalAnswer = answerText,
                     StopReason = final is not null && !string.Equals(answerText, text, StringComparison.Ordinal)
@@ -367,7 +382,7 @@ public static class ToolLoop
             if (processed.Waiting is { } waiting)
             {
                 return Waiting(messages, observations, waiting.Call, waiting.Remaining, iterations, executed,
-                    lastAssistantText, asks);
+                    lastAssistantText, asks, usage);
             }
             if (processed.BudgetExhausted)
             {
@@ -391,6 +406,8 @@ public static class ToolLoop
             stopReason,
             budgetSource,
             options,
+            resources,
+            usage,
             Emit,
             cancellationToken,
             asks).ConfigureAwait(false);
@@ -930,6 +947,8 @@ public static class ToolLoop
         string stopReason,
         ToolLoopBudgetSource? budgetSource,
         ToolLoopOptions options,
+        RuntimeResources resources,
+        ToolUsage usage,
         Action<ToolLoopEvent> emit,
         CancellationToken cancellationToken,
         int asks = 0)
@@ -945,12 +964,12 @@ public static class ToolLoop
                 : "budget exhausted before final answer";
             var status = budgetSource == ToolLoopBudgetSource.ToolCalls
                 ? ToolLoopStatus.MaxToolCallsExceeded
-                : ToolLoopStatus.MaxIterationsExceeded;
+                : ToolLoopStatus.BudgetExceeded;
             emit(new FinalAnswerEvent(text, status, "budget", budgetSource, Budget: true));
             return new ToolLoopResult
             {
                 Status = status,
-                State = BuildState(messages, observations, null, [], iterations, executed, asks),
+                State = BuildState(messages, observations, null, [], iterations, executed, asks, usage: usage),
                 Observations = observations.ToArray(),
                 StopReason = "budget",
                 BudgetSource = budgetSource,
@@ -970,6 +989,7 @@ public static class ToolLoop
         };
         var response = await CompleteAsync(provider, request, options.Stream, iterations + 1, emit, cancellationToken)
             .ConfigureAwait(false);
+        RecordUsage(response, request.Model, resources, options, usage);
         messages.Add(response.Message);
         var rawText = response.Message.Content ?? "";
         if (options.AllowClarify && TryParseAsk(rawText, out var finishQuestion) &&
@@ -980,7 +1000,7 @@ public static class ToolLoop
             return new ToolLoopResult
             {
                 Status = ToolLoopStatus.WaitingForClarification,
-                State = BuildState(messages, observations, null, [], iterations, executed, asks, finishQuestion),
+                State = BuildState(messages, observations, null, [], iterations, executed, asks, finishQuestion, usage),
                 Observations = observations.ToArray(),
                 StopReason = "waiting_for_clarification",
                 LastAssistantText = lastAssistantText,
@@ -997,15 +1017,17 @@ public static class ToolLoop
         {
             stopReason = "fallback";
         }
-        var stopStatus = stopReason == "budget"
-            ? ToolLoopStatus.MaxToolCallsExceeded
-            : ToolLoopStatus.MaxIterationsExceeded;
+        var stopStatus = stopReason != "budget"
+            ? ToolLoopStatus.MaxIterationsExceeded
+            : budgetSource == ToolLoopBudgetSource.ToolCalls
+                ? ToolLoopStatus.MaxToolCallsExceeded
+                : ToolLoopStatus.BudgetExceeded;
         emit(new FinalAnswerEvent(finalText, stopStatus, stopReason, budgetSource,
             Fallback: usedFallback, Budget: stopReason == "budget"));
         return new ToolLoopResult
         {
             Status = stopStatus,
-            State = BuildState(messages, observations, null, [], iterations, executed, asks),
+            State = BuildState(messages, observations, null, [], iterations, executed, asks, usage: usage),
             Observations = observations.ToArray(),
             FinalAnswer = finalText,
             StopReason = stopReason,
@@ -1022,7 +1044,8 @@ public static class ToolLoop
         int iterations,
         int executed,
         int asks = 0,
-        string? pendingQuestion = null) => new()
+        string? pendingQuestion = null,
+        ToolUsage? usage = null) => new()
         {
             Messages = messages.ToArray(),
             Observations = observations.ToArray(),
@@ -1032,6 +1055,9 @@ public static class ToolLoop
             ToolCallsExecuted = executed,
             Asks = asks,
             PendingQuestionText = pendingQuestion,
+            PromptTokens = usage?.Prompt ?? 0,
+            CompletionTokens = usage?.Completion ?? 0,
+            Cost = usage?.Cost ?? 0.0,
         };
 
     private static ToolLoopResult Waiting(
@@ -1042,14 +1068,83 @@ public static class ToolLoop
         int iterations,
         int executed,
         string lastAssistantText,
-        int asks = 0) => new()
+        int asks = 0,
+        ToolUsage? usage = null) => new()
         {
             Status = ToolLoopStatus.WaitingForApproval,
-            State = BuildState(messages, observations, pending, remaining, iterations, executed, asks),
+            State = BuildState(messages, observations, pending, remaining, iterations, executed, asks, usage: usage),
             Observations = observations.ToArray(),
             StopReason = "waiting_for_approval",
             LastAssistantText = lastAssistantText,
         };
+
+    private sealed class ToolUsage
+    {
+        public ToolUsage(long prompt, long completion, double cost)
+        {
+            Prompt = prompt;
+            Completion = completion;
+            Cost = cost;
+        }
+
+        public long Prompt { get; set; }
+        public long Completion { get; set; }
+        public double Cost { get; set; }
+        public long Total => Prompt + Completion;
+    }
+
+    private static ToolLoopBudgetSource? BudgetSource(
+        ToolLoopOptions options,
+        RuntimeResources resources,
+        ToolUsage usage,
+        Stopwatch elapsed)
+    {
+        var budget = options.Budget ?? resources.Budget;
+        if (budget is null)
+        {
+            return null;
+        }
+        if (budget.MaxDuration is { } duration && elapsed.Elapsed >= duration)
+        {
+            return ToolLoopBudgetSource.Seconds;
+        }
+        if (budget.MaxTokens is { } maxTokens && usage.Total >= maxTokens)
+        {
+            return ToolLoopBudgetSource.Tokens;
+        }
+        if (budget.MaxCost is { } maxCost && usage.Cost >= maxCost)
+        {
+            return ToolLoopBudgetSource.Cost;
+        }
+        return null;
+    }
+
+    private static void RecordUsage(
+        LLMResponse response,
+        string? requestModel,
+        RuntimeResources resources,
+        ToolLoopOptions options,
+        ToolUsage usage)
+    {
+        var prompt = response.Usage?.PromptTokens ?? 0;
+        var completion = response.Usage?.CompletionTokens ?? 0;
+        var model = response.Model ?? requestModel ?? options.Model ?? "";
+        var pricer = options.Pricer ?? resources.Pricer;
+        var cost = pricer is not null ? Pricing.CostOf(pricer, model, prompt, completion) : 0.0;
+        usage.Prompt += prompt;
+        usage.Completion += completion;
+        usage.Cost += cost;
+        if (resources.UsageTracker is null)
+        {
+            resources.UsageTracker = new UsageTracker();
+        }
+        resources.UsageTracker.Record(prompt, completion, cost, calls: 1);
+        var quota = resources.Quota;
+        if (quota is not null)
+        {
+            quota.Record(options.QuotaKey ?? resources.QuotaKey(), tokens: prompt + completion, cost: cost, calls: 1);
+        }
+    }
 
     private static async ValueTask<string?> FinalTextAsync(
         string text,

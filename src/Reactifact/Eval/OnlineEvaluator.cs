@@ -173,7 +173,11 @@ public sealed class OnlineEvaluator
                 double? score;
                 try
                 {
-                    score = metric.Evaluate(input);
+                    score = await metric.ScoreAsync(input, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception)
                 {

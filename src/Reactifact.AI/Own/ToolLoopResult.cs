@@ -38,4 +38,16 @@ public sealed class ToolLoopResult
 
     /// <summary>Tool names used in call order.</summary>
     public IReadOnlyList<string> ToolsUsed => Observations.Select(observation => observation.Tool).ToArray();
+
+    /// <summary>Prompt tokens consumed by the loop.</summary>
+    public long PromptTokens => State.PromptTokens;
+
+    /// <summary>Completion tokens consumed by the loop.</summary>
+    public long CompletionTokens => State.CompletionTokens;
+
+    /// <summary>Total prompt + completion tokens consumed by the loop.</summary>
+    public long TotalTokens => State.TotalTokens;
+
+    /// <summary>Cost accounted by the loop through the configured <see cref="Pricer"/>.</summary>
+    public double Cost => State.Cost;
 }

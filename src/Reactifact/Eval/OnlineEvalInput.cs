@@ -9,6 +9,10 @@ public sealed record OnlineEvalInput
     public RunTrace? Trace { get; init; }
     /// <summary>Rebuilt full context, when a context source is configured.</summary>
     public Context? Context { get; init; }
+    /// <summary>Optional inputs for judge prompts.</summary>
+    public IReadOnlyDictionary<string, object?> Inputs { get; init; } =
+        new Dictionary<string, object?>(StringComparer.Ordinal);
+
     /// <summary>Extracted outputs (<c>answer</c>, <c>sources</c> or <c>artifacts</c>).</summary>
     public IReadOnlyDictionary<string, object?> Outputs { get; init; } =
         new Dictionary<string, object?>(StringComparer.Ordinal);

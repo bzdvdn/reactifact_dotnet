@@ -11,4 +11,17 @@ public sealed record Budget
 
     /// <summary>Hard wall-clock deadline for the turn.</summary>
     public TimeSpan? MaxDuration { get; init; }
+
+    /// <summary>
+    /// Maximum total LLM tokens (prompt + completion) over the turn. A model
+    /// call may finish; the next generation/loop step observes the limit.
+    /// </summary>
+    public int? MaxTokens { get; init; }
+
+    /// <summary>
+    /// Maximum total LLM cost over the turn, computed through
+    /// <see cref="RuntimeResources.Pricer"/>. Inert (with a warning) when no
+    /// pricer is configured.
+    /// </summary>
+    public double? MaxCost { get; init; }
 }

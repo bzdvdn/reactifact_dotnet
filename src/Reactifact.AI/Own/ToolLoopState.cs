@@ -26,4 +26,16 @@ public sealed record ToolLoopState
 
     /// <summary>Observations collected before a pause, when serialized/resumed.</summary>
     public IReadOnlyList<ToolObservation> Observations { get; init; } = [];
+
+    /// <summary>Prompt tokens consumed by the loop so far.</summary>
+    public long PromptTokens { get; init; }
+
+    /// <summary>Completion tokens consumed by the loop so far.</summary>
+    public long CompletionTokens { get; init; }
+
+    /// <summary>Total prompt + completion tokens consumed by the loop so far.</summary>
+    public long TotalTokens => PromptTokens + CompletionTokens;
+
+    /// <summary>Cost accounted by the loop so far through the configured <see cref="Pricer"/>.</summary>
+    public double Cost { get; init; }
 }

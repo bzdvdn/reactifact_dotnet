@@ -21,4 +21,16 @@ public sealed record ToolAgentReply(
 
     /// <summary>Budget limit that stopped the loop, when any.</summary>
     public ToolLoopBudgetSource? BudgetSource { get; init; }
+
+    /// <summary>Prompt tokens consumed by the underlying loop.</summary>
+    public long PromptTokens { get; init; }
+
+    /// <summary>Completion tokens consumed by the underlying loop.</summary>
+    public long CompletionTokens { get; init; }
+
+    /// <summary>Total tokens consumed by the underlying loop.</summary>
+    public long TotalTokens => PromptTokens + CompletionTokens;
+
+    /// <summary>Cost accounted by the underlying loop.</summary>
+    public double Cost { get; init; }
 }

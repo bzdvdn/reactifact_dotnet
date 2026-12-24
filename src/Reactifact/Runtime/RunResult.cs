@@ -11,6 +11,9 @@ public sealed class RunResult
         Iterations = stats.Iterations;
         Errors = stats.Errors;
         Duration = stats.Duration;
+        PromptTokens = stats.PromptTokens;
+        CompletionTokens = stats.CompletionTokens;
+        Cost = stats.Cost;
         Trace = stats.Trace;
     }
 
@@ -31,6 +34,18 @@ public sealed class RunResult
 
     /// <summary>Wall-clock duration of the run.</summary>
     public TimeSpan Duration { get; }
+
+    /// <summary>Prompt tokens accounted during the turn.</summary>
+    public long PromptTokens { get; }
+
+    /// <summary>Completion tokens accounted during the turn.</summary>
+    public long CompletionTokens { get; }
+
+    /// <summary>Total prompt + completion tokens accounted during the turn.</summary>
+    public long TotalTokens => PromptTokens + CompletionTokens;
+
+    /// <summary>Cost accounted during the turn through the configured <see cref="Pricer"/>.</summary>
+    public double Cost { get; }
 
     /// <summary>In-memory trace when <see cref="RunConfig.Traces"/> is enabled; otherwise null.</summary>
     public RunTrace? Trace { get; }

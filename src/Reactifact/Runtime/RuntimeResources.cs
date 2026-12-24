@@ -36,6 +36,21 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <summary>Optional guardrail policy applied to agent-produced artifacts before commit.</summary>
     public GuardrailPolicy? Guardrails { get; set; }
 
+    /// <summary>Optional injectable cost model for token usage accounting.</summary>
+    public Pricer? Pricer { get; set; }
+
+    /// <summary>Optional cross-turn quota tracker checked at turn start and recorded by LLM calls.</summary>
+    public QuotaTracker? Quota { get; set; }
+
+    /// <summary>Active per-turn budget, populated by the runtime while a run executes.</summary>
+    public Budget? Budget { get; set; }
+
+    /// <summary>Per-turn token/cost usage accumulator, populated by the runtime while a run executes.</summary>
+    public UsageTracker? UsageTracker { get; set; }
+
+    /// <summary>Key a quota tracker counts against: the principal id when set, otherwise <c>default</c>.</summary>
+    public string QuotaKey() => Principal?.Id ?? "default";
+
     /// <summary>Optional logger factory used by framework components during a run.</summary>
     public Microsoft.Extensions.Logging.ILoggerFactory? LoggerFactory { get; set; }
 

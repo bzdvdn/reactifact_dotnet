@@ -8,5 +8,8 @@ internal sealed class RunStats
     public int Errors { get; init; }
     public RunOutcome Outcome { get; init; }
     public TimeSpan Duration { get; init; }
+    public long PromptTokens { get; init; }
+    public long CompletionTokens { get; init; }
+    public double Cost { get; init; }
     public RunTrace? Trace { get; set; }
 }

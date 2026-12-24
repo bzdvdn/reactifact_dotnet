@@ -69,4 +69,13 @@ public sealed class ToolAgentOptions
 
     /// <summary>Optional status-announcement formatter used when a clarification is answered.</summary>
     public Func<string, string>? ResumeAnnounce { get; init; }
+
+    /// <summary>Optional token/cost/time budget forwarded to the tool loop.</summary>
+    public Budget? Budget { get; init; }
+
+    /// <summary>Optional pricer forwarded to the tool loop (falls back to runtime resources).</summary>
+    public Pricer? Pricer { get; init; }
+
+    /// <summary>Optional quota key forwarded to the tool loop.</summary>
+    public string? QuotaKey { get; init; }
 }

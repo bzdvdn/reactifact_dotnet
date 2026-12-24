@@ -182,9 +182,11 @@ type Reactifact.BindingWiring : System.Object | System.IEquatable<Reactifact.Bin
   method static System.Boolean op_Inequality(Reactifact.BindingWiring, Reactifact.BindingWiring)
 type Reactifact.Budget : System.Object | System.IEquatable<Reactifact.Budget>
   ctor ()
+  prop System.Nullable<System.Double> MaxCost { get; set; }
   prop System.Nullable<System.TimeSpan> MaxDuration { get; set; }
   prop System.Nullable<System.Int32> MaxIterations { get; set; }
   prop System.Nullable<System.Int32> MaxRuns { get; set; }
+  prop System.Nullable<System.Int32> MaxTokens { get; set; }
   method Reactifact.Budget <Clone>$()
   method System.Boolean Equals(Reactifact.Budget)
   method virtual System.Boolean Equals(System.Object)
@@ -336,7 +338,7 @@ type Reactifact.Commit : System.Object | System.IEquatable<Reactifact.Commit>
   prop System.Int32 Version { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> Writes { get; set; }
   method Reactifact.Commit <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
+  method System.Void Deconstruct(System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.CommitOperation, Reactifact, Version=0.47.0.0, Culture=neutral, PublicKeyToken=null]]&, System.DateTimeOffset&)
   method System.Boolean Equals(Reactifact.Commit)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -580,6 +582,12 @@ type Reactifact.EvalCase<TInput, TExpected> : System.Object | System.IEquatable<
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.EvalCase<TInput, TExpected>, Reactifact.EvalCase<TInput, TExpected>)
   method static System.Boolean op_Inequality(Reactifact.EvalCase<TInput, TExpected>, Reactifact.EvalCase<TInput, TExpected>)
+type Reactifact.EvalDatasetJson : System.Object
+  method static Reactifact.EvalDataset<TInput, TExpected> Load<TInput, TExpected>(System.String)
+  method static Reactifact.EvalDataset<TInput, TExpected> Parse<TInput, TExpected>(System.String, System.String)
+  method static Reactifact.EvalDataset<TInput, TExpected> ParseJsonl<TInput, TExpected>(System.String, System.String)
+  method static System.Void Save<TInput, TExpected>(Reactifact.EvalDataset<TInput, TExpected>, System.String)
+  method static System.String ToJson<TInput, TExpected>(Reactifact.EvalDataset<TInput, TExpected>, System.String)
 type Reactifact.EvalDataset<TInput, TExpected> : System.Object
   ctor (System.String, System.Collections.Generic.IEnumerable<Reactifact.EvalCase<TInput, TExpected>>)
   prop System.Collections.Generic.IReadOnlyList<Reactifact.EvalCase<TInput, TExpected>> Cases { get; }
@@ -602,6 +610,7 @@ type Reactifact.EvalRunner : System.Object
   ctor (Reactifact.ScenarioLab)
   prop Reactifact.ScenarioLab Lab { get; }
   method Reactifact.EvalReport Run<TInput, TExpected>(Reactifact.EvalDataset<TInput, TExpected>, System.Action<Reactifact.Scenario, TInput>, System.Func<Reactifact.ScenarioResult, TExpected>, System.Func<TExpected, TExpected, Reactifact.MetricResult>)
+  method System.Threading.Tasks.Task<Reactifact.EvalReport> RunAsync<TInput, TExpected>(Reactifact.EvalDataset<TInput, TExpected>, System.Action<Reactifact.Scenario, TInput>, System.Func<Reactifact.ScenarioResult, TExpected>, System.Func<TExpected, TExpected, Reactifact.MetricResult>, System.Int32, System.Action<Reactifact.EvalCaseResult>, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<Reactifact.EvalReport> RunAsync<TInput, TExpected>(Reactifact.EvalDataset<TInput, TExpected>, System.Action<Reactifact.Scenario, TInput>, System.Func<Reactifact.ScenarioResult, TExpected>, System.Func<TExpected, TExpected, Reactifact.MetricResult>, System.Threading.CancellationToken)
 type Reactifact.EventSnapshot : System.Object | System.IEquatable<Reactifact.EventSnapshot>
   ctor ()
@@ -757,6 +766,9 @@ type Reactifact.IKeyValueStore : void
   method abstract System.Void Set(System.String, System.String)
 type Reactifact.IOutboxDispatcher : void
   method abstract System.Threading.Tasks.ValueTask DispatchAsync(Reactifact.Artifact<Reactifact.PendingAction>, System.Threading.CancellationToken)
+type Reactifact.IQuotaStore : void
+  method abstract Reactifact.QuotaWindow Get(System.String)
+  method abstract System.Void Set(System.String, Reactifact.QuotaWindow)
 type Reactifact.IReadOnlyContext : void
   prop System.Collections.Generic.IReadOnlyList<Reactifact.Commit> Commits { get; }
   prop System.String HeadId { get; }
@@ -817,6 +829,10 @@ type Reactifact.InMemoryKeyValueStore : System.Object | Reactifact.IKeyValueStor
   method System.String Get(System.String)
   method System.Collections.Generic.IReadOnlyList<System.String> Keys()
   method System.Void Set(System.String, System.String)
+type Reactifact.InMemoryQuotaStore : System.Object | Reactifact.IQuotaStore
+  ctor ()
+  method Reactifact.QuotaWindow Get(System.String)
+  method System.Void Set(System.String, Reactifact.QuotaWindow)
 type Reactifact.InMemorySessionStore : System.Object | Reactifact.ISessionStore
   ctor ()
   method System.Boolean Delete(System.String)
@@ -1207,7 +1223,7 @@ type Reactifact.NodeWiring : System.Object | System.IEquatable<Reactifact.NodeWi
   prop System.String Scope { get; set; }
   prop System.String Stage { get; set; }
   method Reactifact.NodeWiring <Clone>$()
-  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
+  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.BindingWiring, Reactifact, Version=0.47.0.0, Culture=neutral, PublicKeyToken=null]]&, System.String&)
   method System.Boolean Equals(Reactifact.NodeWiring)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -1244,6 +1260,7 @@ type Reactifact.OnlineEvalConfig : System.Object | System.IEquatable<Reactifact.
 type Reactifact.OnlineEvalInput : System.Object | System.IEquatable<Reactifact.OnlineEvalInput>
   ctor ()
   prop Reactifact.Context Context { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Inputs { get; set; }
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Outputs { get; set; }
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> ReferenceOutputs { get; set; }
   prop Reactifact.RunTrace Trace { get; set; }
@@ -1257,13 +1274,15 @@ type Reactifact.OnlineEvalInput : System.Object | System.IEquatable<Reactifact.O
   method static System.Boolean op_Inequality(Reactifact.OnlineEvalInput, Reactifact.OnlineEvalInput)
 type Reactifact.OnlineEvalMetric : System.Object | System.IEquatable<Reactifact.OnlineEvalMetric>
   ctor (System.String, System.Func<Reactifact.OnlineEvalInput, System.Nullable<System.Double>>)
-  prop System.Func<Reactifact.OnlineEvalInput, System.Nullable<System.Double>> Evaluate { get; set; }
-  prop System.String Name { get; set; }
+  ctor (System.String, System.Func<Reactifact.OnlineEvalInput, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Nullable<System.Double>>>)
+  prop System.Func<Reactifact.OnlineEvalInput, System.Nullable<System.Double>> Evaluate { get; }
+  prop System.Func<Reactifact.OnlineEvalInput, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Nullable<System.Double>>> EvaluateAsync { get; }
+  prop System.String Name { get; }
   method Reactifact.OnlineEvalMetric <Clone>$()
-  method System.Void Deconstruct(System.String&, System.Func`2[[Reactifact.OnlineEvalInput, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null],[System.Nullable`1[[System.Double, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]], System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
   method System.Boolean Equals(Reactifact.OnlineEvalMetric)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
+  method System.Threading.Tasks.ValueTask<System.Nullable<System.Double>> ScoreAsync(Reactifact.OnlineEvalInput, System.Threading.CancellationToken)
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.OnlineEvalMetric, Reactifact.OnlineEvalMetric)
   method static System.Boolean op_Inequality(Reactifact.OnlineEvalMetric, Reactifact.OnlineEvalMetric)
@@ -1442,6 +1461,13 @@ type Reactifact.Port<T> : Reactifact.Port
   method Reactifact.Port<T> Unscoped()
   method Reactifact.Port<T> Updated()
   method Reactifact.Port<T> Where(System.Func<T, System.Boolean>)
+type Reactifact.Pricer : System.MulticastDelegate | System.ICloneable, System.Runtime.Serialization.ISerializable
+  ctor (System.Object, System.IntPtr)
+  method virtual System.IAsyncResult BeginInvoke(System.String, System.Int64, System.Int64, System.AsyncCallback, System.Object)
+  method virtual System.Double EndInvoke(System.IAsyncResult)
+  method virtual System.Double Invoke(System.String, System.Int64, System.Int64)
+type Reactifact.Pricing : System.Object
+  method static System.Double CostOf(Reactifact.Pricer, System.String, System.Int64, System.Int64)
 type Reactifact.Principal : System.Object | System.IEquatable<Reactifact.Principal>
   ctor (System.String, System.Collections.Generic.IReadOnlyList<System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
   prop System.Collections.Generic.IReadOnlyList<System.String> Capabilities { get; set; }
@@ -1553,6 +1579,57 @@ type Reactifact.QuestionStatus : System.ValueType | System.IEquatable<Reactifact
   method static System.Boolean op_Inequality(Reactifact.QuestionStatus, Reactifact.QuestionStatus)
   method static System.Boolean op_Inequality(Reactifact.QuestionStatus, System.String)
   method static System.Boolean op_Inequality(System.String, Reactifact.QuestionStatus)
+type Reactifact.Quota : System.Object | System.IEquatable<Reactifact.Quota>
+  ctor ()
+  prop System.Nullable<System.Int32> MaxCalls { get; set; }
+  prop System.Nullable<System.Double> MaxCost { get; set; }
+  prop System.Nullable<System.Int64> MaxTokens { get; set; }
+  prop System.Nullable<System.TimeSpan> Window { get; set; }
+  method Reactifact.Quota <Clone>$()
+  method System.Boolean Equals(Reactifact.Quota)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Quota, Reactifact.Quota)
+  method static System.Boolean op_Inequality(Reactifact.Quota, Reactifact.Quota)
+type Reactifact.QuotaExceededException : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, Reactifact.QuotaUsage)
+  prop System.String Key { get; }
+  prop System.String Limit { get; }
+  prop Reactifact.QuotaUsage Usage { get; }
+type Reactifact.QuotaTracker : System.Object
+  ctor (Reactifact.Quota, Reactifact.IQuotaStore, System.Func<System.DateTimeOffset>)
+  prop Reactifact.Quota Quota { get; }
+  prop Reactifact.IQuotaStore Store { get; }
+  method System.Void EnsureWithinQuota(System.String)
+  method Reactifact.QuotaExceededException Exceeded(System.String)
+  method System.Void Record(System.String, System.Int64, System.Double, System.Int32)
+  method System.Void Reset(System.String)
+  method Reactifact.QuotaUsage Usage(System.String)
+type Reactifact.QuotaUsage : System.Object | System.IEquatable<Reactifact.QuotaUsage>
+  ctor ()
+  prop System.Int32 Calls { get; set; }
+  prop System.Double Cost { get; set; }
+  prop System.Int64 Tokens { get; set; }
+  method Reactifact.QuotaUsage <Clone>$()
+  method System.Boolean Equals(Reactifact.QuotaUsage)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.QuotaUsage, Reactifact.QuotaUsage)
+  method static System.Boolean op_Inequality(Reactifact.QuotaUsage, Reactifact.QuotaUsage)
+type Reactifact.QuotaWindow : System.Object | System.IEquatable<Reactifact.QuotaWindow>
+  ctor (System.DateTimeOffset, Reactifact.QuotaUsage)
+  prop System.DateTimeOffset StartedAt { get; set; }
+  prop Reactifact.QuotaUsage Usage { get; set; }
+  method Reactifact.QuotaWindow <Clone>$()
+  method System.Void Deconstruct(System.DateTimeOffset&, Reactifact.QuotaUsage&)
+  method System.Boolean Equals(Reactifact.QuotaWindow)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.QuotaWindow, Reactifact.QuotaWindow)
+  method static System.Boolean op_Inequality(Reactifact.QuotaWindow, Reactifact.QuotaWindow)
 type Reactifact.ReactifactLog : System.Object
   prop static Microsoft.Extensions.Logging.ILoggerFactory DefaultFactory { get; set; }
   method static Microsoft.Extensions.Logging.ILogger CreateLogger(Reactifact.RuntimeResources, System.String)
@@ -1745,14 +1822,21 @@ type Reactifact.RunOutcome : System.Enum | System.IComparable, System.IConvertib
   enum-value IterationsExhausted
   enum-value BudgetRunsExceeded
   enum-value BudgetTimeExceeded
+  enum-value BudgetTokensExceeded
+  enum-value BudgetCostExceeded
+  enum-value QuotaExceeded
 type Reactifact.RunResult : System.Object
+  prop System.Int64 CompletionTokens { get; }
   prop Reactifact.Context Context { get; }
+  prop System.Double Cost { get; }
   prop System.TimeSpan Duration { get; }
   prop System.Int32 Errors { get; }
   prop System.String Hash { get; }
   prop System.Int32 Iterations { get; }
   prop Reactifact.RunOutcome Outcome { get; }
+  prop System.Int64 PromptTokens { get; }
   prop System.Int32 Runs { get; }
+  prop System.Int64 TotalTokens { get; }
   prop Reactifact.RunTrace Trace { get; }
   method Reactifact.Artifact<T> Latest<T>()
   method Reactifact.Artifact<T> Require<T>()
@@ -1790,15 +1874,19 @@ type Reactifact.RunTrace : System.Object | System.IEquatable<Reactifact.RunTrace
 type Reactifact.RuntimeResources : System.Object | System.IAsyncDisposable, System.IServiceProvider
   ctor (System.IServiceProvider, System.Func<System.String, System.String>)
   prop Reactifact.IAuthorizer Authorizer { get; set; }
+  prop Reactifact.Budget Budget { get; set; }
   prop Reactifact.GuardrailPolicy Guardrails { get; set; }
   prop System.Func<System.String, System.String> IdFactory { get; }
   prop Microsoft.Extensions.Logging.ILoggerFactory LoggerFactory { get; set; }
+  prop Reactifact.Pricer Pricer { get; set; }
   prop Reactifact.Principal Principal { get; set; }
+  prop Reactifact.QuotaTracker Quota { get; set; }
   prop Reactifact.IRedactor Redactor { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.Object> Registered { get; }
   prop System.Collections.Generic.IReadOnlyList<System.Type> RegisteredTypes { get; }
   prop System.IServiceProvider Services { get; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.ISource> Sources { get; }
+  prop Reactifact.UsageTracker UsageTracker { get; set; }
   method System.Boolean Can(System.String, System.String)
   method static System.Func<System.String, System.String> CounterIdFactory(System.String)
   method Reactifact.Access CreateAccess()
@@ -1813,6 +1901,7 @@ type Reactifact.RuntimeResources : System.Object | System.IAsyncDisposable, Syst
   method System.Boolean Has<T>(Reactifact.ResourceKey<T>)
   method static Reactifact.ResourceScope OpenScope(System.Func<Reactifact.RuntimeResources>)
   method static System.Threading.Tasks.Task<Reactifact.ResourceScope> OpenScopeAsync(System.Func<System.Threading.Tasks.Task<Reactifact.RuntimeResources>>)
+  method System.String QuotaKey()
   method T Register<T>(Reactifact.ResourceKey<T>, T, System.Boolean)
   method T Register<T>(T, System.Boolean)
   method Reactifact.ISource RegisterSource(Reactifact.ISource)
@@ -2159,6 +2248,15 @@ type Reactifact.Updated<T> : System.Object | System.IEquatable<Reactifact.Update
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.Updated<T>, Reactifact.Updated<T>)
   method static System.Boolean op_Inequality(Reactifact.Updated<T>, Reactifact.Updated<T>)
+type Reactifact.UsageTracker : System.Object
+  ctor ()
+  prop System.Int32 Calls { get; }
+  prop System.Int64 CompletionTokens { get; }
+  prop System.Double Cost { get; }
+  prop System.Int64 PromptTokens { get; }
+  prop System.Int64 TotalTokens { get; }
+  method System.Void Record(System.Int64, System.Int64, System.Double, System.Int32)
+  method System.Void Reset()
 type Reactifact.WebSource : System.Object | Reactifact.ISource
   ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.Nullable<System.TimeSpan>, System.String, System.Int32, System.Net.Http.HttpClient)
   prop System.Boolean Preferred { get; }
@@ -2177,7 +2275,7 @@ type Reactifact.WiringReport : System.Object | System.IEquatable<Reactifact.Wiri
   prop System.Collections.Generic.IReadOnlyList<Reactifact.OutputWiring> Outputs { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.StageWiring> Stages { get; set; }
   method Reactifact.WiringReport <Clone>$()
-  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.46.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.InputWiring, Reactifact, Version=0.47.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.OutputWiring, Reactifact, Version=0.47.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.NodeWiring, Reactifact, Version=0.47.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.StageWiring, Reactifact, Version=0.47.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.EdgeWiring, Reactifact, Version=0.47.0.0, Culture=neutral, PublicKeyToken=null]]&)
   method System.Boolean Equals(Reactifact.WiringReport)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()

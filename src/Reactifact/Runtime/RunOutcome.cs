@@ -14,4 +14,13 @@ public enum RunOutcome
 
     /// <summary>The wall-clock deadline cancelled the turn.</summary>
     BudgetTimeExceeded,
+
+    /// <summary>The token budget was exhausted.</summary>
+    BudgetTokensExceeded,
+
+    /// <summary>The cost budget was exhausted.</summary>
+    BudgetCostExceeded,
+
+    /// <summary>The acting principal's cross-turn quota was exhausted.</summary>
+    QuotaExceeded,
 }

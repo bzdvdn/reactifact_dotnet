@@ -17,4 +17,7 @@ public enum ToolLoopStatus
 
     /// <summary>The maximum number of tool executions was reached.</summary>
     MaxToolCallsExceeded,
+
+    /// <summary>A token, cost or time budget stopped the loop.</summary>
+    BudgetExceeded,
 }

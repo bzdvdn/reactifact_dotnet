@@ -80,4 +80,16 @@ public sealed class ToolLoopOptions
 
     /// <summary>Maximum clarifying questions one loop may ask (default 2).</summary>
     public int MaxAsks { get; init; } = 2;
+
+    /// <summary>
+    /// Optional per-loop budget (tokens/cost/time). When null the active
+    /// <see cref="RuntimeResources.Budget"/> is used.
+    /// </summary>
+    public Budget? Budget { get; init; }
+
+    /// <summary>Optional pricer used for cost accounting (falls back to <see cref="RuntimeResources.Pricer"/>).</summary>
+    public Pricer? Pricer { get; init; }
+
+    /// <summary>Optional quota key (defaults to the runtime resources quota key).</summary>
+    public string? QuotaKey { get; init; }
 }
