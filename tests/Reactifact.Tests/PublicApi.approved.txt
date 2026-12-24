@@ -267,6 +267,67 @@ type Reactifact.Budget : System.Object | System.IEquatable<Reactifact.Budget>
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.Budget, Reactifact.Budget)
   method static System.Boolean op_Inequality(Reactifact.Budget, Reactifact.Budget)
+type Reactifact.Calibration : System.Object
+  method static Reactifact.FixtureManifest BuildFixtureManifest(System.Collections.Generic.IEnumerable<Reactifact.FixtureCase>, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
+  method static System.Threading.Tasks.Task<Reactifact.CalibrationReport> CalibrateExtractorAsync(Reactifact.FixtureManifest, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]>, System.Func<System.Byte[], System.Int32, System.Object>, Reactifact.ExtractorIdentity, System.Collections.Generic.IEnumerable<System.Int32>, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.Task<Reactifact.CalibrationReport> CalibrateExtractorAsync(Reactifact.FixtureManifest, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]>, System.Func<System.Byte[], System.Int32, System.Threading.Tasks.ValueTask<System.Object>>, Reactifact.ExtractorIdentity, System.Collections.Generic.IEnumerable<System.Int32>, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.Task<Reactifact.CalibrationReport> CalibrateExtractorAsync(Reactifact.FixtureManifest, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]>, System.Func<System.Byte[], System.Object>, Reactifact.ExtractorIdentity, System.Collections.Generic.IEnumerable<System.Int32>, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.Task<Reactifact.CalibrationReport> CalibrateExtractorAsync(Reactifact.FixtureManifest, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]>, System.Func<System.Byte[], System.Threading.Tasks.ValueTask<System.Object>>, Reactifact.ExtractorIdentity, System.Collections.Generic.IEnumerable<System.Int32>, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.Threading.CancellationToken)
+  method static Reactifact.FixtureCase FixtureCase(System.String, System.Byte[], System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
+type Reactifact.CalibrationOutcome : System.Object | System.IEquatable<Reactifact.CalibrationOutcome>
+  ctor ()
+  prop System.String Actual { get; set; }
+  prop System.String Error { get; set; }
+  prop System.String Expected { get; set; }
+  prop System.String Id { get; set; }
+  prop System.Boolean Passed { get; set; }
+  prop System.Int32 Seed { get; set; }
+  method Reactifact.CalibrationOutcome <Clone>$()
+  method System.Boolean Equals(Reactifact.CalibrationOutcome)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.CalibrationOutcome, Reactifact.CalibrationOutcome)
+  method static System.Boolean op_Inequality(Reactifact.CalibrationOutcome, Reactifact.CalibrationOutcome)
+type Reactifact.CalibrationReport : System.Object | System.IEquatable<Reactifact.CalibrationReport>
+  ctor ()
+  prop Reactifact.ExtractorIdentity Extractor { get; set; }
+  prop System.Int32 Failed { get; set; }
+  prop System.Nullable<System.Double> FalseNegativeRate { get; set; }
+  prop System.Nullable<System.Double> FalsePositiveRate { get; set; }
+  prop System.String ManifestSha256 { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.Int32 N { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.CalibrationOutcome> Outcomes { get; set; }
+  prop System.Int32 Passed { get; set; }
+  prop System.String Scope { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.Int32> Seeds { get; set; }
+  prop Reactifact.CalibrationStatus Status { get; set; }
+  method Reactifact.CalibrationReport <Clone>$()
+  method System.Boolean Equals(Reactifact.CalibrationReport)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.CalibrationReport, Reactifact.CalibrationReport)
+  method static System.Boolean op_Inequality(Reactifact.CalibrationReport, Reactifact.CalibrationReport)
+type Reactifact.CalibrationStatus : System.ValueType | System.IEquatable<Reactifact.CalibrationStatus>
+  ctor (System.String)
+  prop static Reactifact.CalibrationStatus Failed { get; }
+  prop static Reactifact.CalibrationStatus Ok { get; }
+  prop static Reactifact.CalibrationStatus Partial { get; }
+  prop System.String Value { get; }
+  method System.Boolean Equals(Reactifact.CalibrationStatus)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.CalibrationStatus, Reactifact.CalibrationStatus)
+  method static System.Boolean op_Equality(Reactifact.CalibrationStatus, System.String)
+  method static System.Boolean op_Equality(System.String, Reactifact.CalibrationStatus)
+  method static System.String op_Implicit(Reactifact.CalibrationStatus)
+  method static Reactifact.CalibrationStatus op_Implicit(System.String)
+  method static System.Boolean op_Inequality(Reactifact.CalibrationStatus, Reactifact.CalibrationStatus)
+  method static System.Boolean op_Inequality(Reactifact.CalibrationStatus, System.String)
+  method static System.Boolean op_Inequality(System.String, Reactifact.CalibrationStatus)
 type Reactifact.CanonicalJson : System.Object
   field static System.String DefaultVersion
   method static System.Boolean IsCanonicalizationRegistered(System.String)
@@ -843,6 +904,38 @@ type Reactifact.FileSystemSource : System.Object | Reactifact.ISource
   method System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<Reactifact.ResolvedSource> ResolveCapturedAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
+type Reactifact.FixtureCase : System.Object | System.IEquatable<Reactifact.FixtureCase>
+  ctor ()
+  prop System.String Expected { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String InputSha256 { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Metadata { get; set; }
+  method Reactifact.FixtureCase <Clone>$()
+  method System.Boolean Equals(Reactifact.FixtureCase)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.FixtureCase, Reactifact.FixtureCase)
+  method static System.Boolean op_Inequality(Reactifact.FixtureCase, Reactifact.FixtureCase)
+type Reactifact.FixtureManifest : System.Object | System.IEquatable<Reactifact.FixtureManifest>
+  ctor ()
+  prop System.String AuthoredBy { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.FixtureCase> Cases { get; set; }
+  prop System.String ManifestSha256 { get; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Metadata { get; set; }
+  prop System.Int32 SchemaVersion { get; set; }
+  prop System.String Scope { get; set; }
+  method Reactifact.FixtureManifest <Clone>$()
+  method System.String Digest()
+  method System.Boolean Equals(Reactifact.FixtureManifest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method static Reactifact.FixtureManifest Load(System.String)
+  method System.Void Save(System.String)
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.FixtureManifest, Reactifact.FixtureManifest)
+  method static System.Boolean op_Inequality(Reactifact.FixtureManifest, Reactifact.FixtureManifest)
 type Reactifact.Flow : System.Object
   ctor (System.String)
   prop System.String Name { get; }
