@@ -53,10 +53,13 @@ Reactifact для .NET — порт Python-фреймворка
   индексы/rerank/docstore/archive), retrieval eval, `IndexSource`, `IngestStep`,
   skills, SQLite/PostgreSQL, pgvector, Qdrant REST, Chroma HTTP v1, GitLab/
   Confluence/облачные коннекторы, PDF/DOCX/XLSX/PPTX, job ledger/runner/
-  refresher/CLI/web API, инкрементальное состояние, MMR/max-per-doc/ACL.
+  refresher/CLI/web API, переиспользуемый роутер `MapKnowledge`,
+  `AddSearchSources`/`AddMaterializeDoc`, `CasesFromDataset`, durable-теги SQLite,
+  инкрементальное состояние, MMR/max-per-doc/ACL.
 - **DevOps/Support/Knowledge примеры:** портированные flow, HITL, guardrails/
   authz, память, tools, чат/веб, колонки трасс, online evaluation, branches
-  demo.
+  demo. Также `Reactifact.Outbox` (кейсы идемпотентной доставки) и
+  `Reactifact.Masking` (маскирование свободного текста/типизированного отчёта).
 
 ## Отличия дизайна
 
@@ -90,8 +93,9 @@ Reactifact для .NET — порт Python-фреймворка
   портированы; в репозитории — Demo, Support, DevOps, Knowledge, KB и
   KnowledgeFormats.
 - Python-рецепты `plan_execute`, `map_reduce`, `reflection`, `swarm`, `sandbox`,
-  `forklab`, `workspaces` не оформлены как отдельные .NET-рецепты; их примитивы
-  (flows, scopes, branching, HITL, outbox, tools) доступны.
+  `forklab`, `workspaces` не оформлены как отдельные .NET-рецепты; доступны
+  рецепты source search/materialize, ingest, LLM step, prompt, approval и
+  tool-agent.
 - Нет pricing/quota token-учёта, media-провайдеров (image/speech), A2A и
   части eval с LLM-судьями.
 - Нет побайтово совместимого с Python канонического JSON; сохранённые контексты

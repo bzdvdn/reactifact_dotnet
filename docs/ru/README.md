@@ -47,5 +47,5 @@ Reactifact для .NET — идиоматичный порт Python-фреймв
 | AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
 | Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, шаблоны trace UI |
 | Хранилища | `Reactifact.Sqlite`, `Reactifact.Postgres` |
-| Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud` |
+| Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |
 | Инфраструктура | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Mcp`, `Reactifact.Masking` |

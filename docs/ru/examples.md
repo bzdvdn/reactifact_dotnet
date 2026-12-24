@@ -98,6 +98,31 @@ dotnet run --project examples/Reactifact.KnowledgeBase -- \
   --cache .kb/embeddings.json --query "authentication" --top-k 3
 ```
 
+## Reactifact.Outbox
+
+Детерминированный outbox-демо из семи кейсов: commit → dispatch,
+ре-деривация, два продюсера, слияние веток, replay/сериализация, ошибка →
+`RetryAction` и app-owned retry-обёртка. Узел внедряет `Outbox` и пишет
+`PendingAction`; никакого I/O внутри узла нет.
+
+```bash
+dotnet run --project examples/Reactifact.Outbox
+```
+
+## Reactifact.Masking
+
+Маскирует таблицу сотрудников (имена через `DictionaryDetector`, email/телефоны
+через `RegexDetector`) с `MaskingLLM` + `PlaceholderCodec`, показывает, что именно
+получает провайдер, и печатает восстановленный свободный текст или типизированный
+`EmployeeReport` из `StructuredLLM`. Пример проверяет, что ни одно исходное
+значение не ушло в запрос, и возвращает ненулевой код при ошибке проверки.
+
+```bash
+dotnet run --project examples/Reactifact.Masking # свободный текст
+dotnet run --project examples/Reactifact.Masking -- --json
+dotnet run --project examples/Reactifact.Masking -- --live # настроенный провайдер
+```
+
 ## Профили запуска
 
 Web/chat-примеры содержат `Properties/launchSettings.json` с профилями (`Demo`,

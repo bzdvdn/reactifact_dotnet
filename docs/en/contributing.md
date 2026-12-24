@@ -41,8 +41,9 @@ Review the diff to confirm the change is intentional and documented.
 
 ### PostgreSQL integration tests
 
-Set `REACTIFACT_TEST_POSTGRES` to run persistence/knowledge PostgreSQL tests;
-without it they return early:
+CI and the release workflow start `pgvector/pgvector:pg16` and set
+`REACTIFACT_TEST_POSTGRES`, so pgvector search tests run for real. Locally set it
+to run persistence/knowledge PostgreSQL tests; without it they return early:
 
 ```bash
 REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=postgres" \
@@ -61,6 +62,12 @@ available; otherwise they skip gracefully.
 3. Add tests to `tests/Reactifact.Tests` and reference it from the test
    project.
 4. Document it in `README.md` and in `docs/en/` + `docs/ru/`.
+5. Verify `dotnet pack Reactifact.slnx -c Release` succeeds (source-generator
+   packages are analyzer-only; other packages embed the root README).
+
+The `release` GitHub Actions workflow (manual or `v*` tags) runs build/format/
+tests with PostgreSQL/pgvector, packs every package plus the `reactifact` tool
+into `artifacts/`, and pushes to NuGet when the `NUGET_API_KEY` secret is set.
 
 ## Commit style
 

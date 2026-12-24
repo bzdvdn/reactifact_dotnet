@@ -13,6 +13,8 @@ open and start in Visual Studio, Rider, VS Code and `dotnet run` the same way.
 | [Knowledge](Reactifact.Knowledge/README.md) | `examples/Reactifact.Knowledge` | Full knowledge assistant: multi-source research flow, evidence/claims, deterministic calculations, skills, retrieval eval, CLI/chat/web UI on port 5082. |
 | [KnowledgeBase](Reactifact.KnowledgeBase/README.md) | `examples/Reactifact.KnowledgeBase` | Minimal CLI port of `knowledge_base/build.py`: ingest a docs directory and query the index. |
 | [KnowledgeFormats](Reactifact.KnowledgeFormats/README.md) | `examples/Reactifact.KnowledgeFormats` | Multi-format corpus (Markdown, CSV, JSON, XML, XLSX, DOCX, PPTX, PDF) ingested through `KnowledgeJobRunner` + `SqliteJobLedger` and queried with hybrid RRF. |
+| [Outbox](Reactifact.Outbox/README.md) | `examples/Reactifact.Outbox` | Exactly-once side effects recorded as state: commit/dispatch, re-derivation, duplicate producers, branch merges, replay, failure retry and app-owned retry. |
+| [Masking](Reactifact.Masking/README.md) | `examples/Reactifact.Masking` | Prompt masking over an employee directory: placeholders on the wire, restored free-text answer and typed `StructuredLLM` report. |
 
 ## Run
 
@@ -22,6 +24,9 @@ dotnet run --project examples/Reactifact.DevOps -- web
 dotnet run --project examples/Reactifact.Support -- web
 dotnet run --project examples/Reactifact.Knowledge -- web
 dotnet run --project examples/Reactifact.KnowledgeFormats
+dotnet run --project examples/Reactifact.Outbox
+dotnet run --project examples/Reactifact.Masking
+dotnet run --project examples/Reactifact.Masking -- --json
 dotnet run --project examples/Reactifact.KnowledgeBase -- --docs ./docs --query "refunds"
 ```
 

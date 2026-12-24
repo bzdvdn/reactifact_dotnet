@@ -35,7 +35,9 @@ are built on top. `Context` snapshots restore artifact versions and state.
 
 - `InMemoryTraceStore` — thread-safe, also implements `ITraceReviewStore` with
   in-memory tags/annotations (used by webs/examples/tests).
-- `SqliteTraceStore` (`Reactifact.Sqlite`) — `reactifact_traces` table.
+- `SqliteTraceStore` (`Reactifact.Sqlite`) — `reactifact_traces` table plus
+  durable `reactifact_tags` / `reactifact_run_tags` review tags, notes,
+  colors, rename/delete and annotation queries (`ITraceReviewStore`).
 - `PostgresTraceStore` (`Reactifact.Postgres`) — JSONB trace storage with
   monotonic save order, optional `maxTraces` retention, and durable tag
   vocabulary/assignments (`reactifact_tags`, `reactifact_run_tags`), notes,

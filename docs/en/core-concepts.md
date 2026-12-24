@@ -132,6 +132,10 @@ in the web UI.
   `WebSource` (lazy HTTP fetch/cache with HTML-to-text), and
   `Reactifact.Knowledge.IndexSource` (vector/keyword retrieval over a knowledge
   pipeline).
+- Flow recipes: `flow.AddSearchSources(port)` fans out over registered sources
+  and creates idempotent `SourceRef` artifacts; `flow.AddMaterializeDoc<TDoc>`
+  resolves refs lazily into documents linked `materialized_from`, with optional
+  `docFactory`, field mapping and failure callback.
 
 ## Scenarios, eval and testing
 

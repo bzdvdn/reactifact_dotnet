@@ -130,6 +130,10 @@ flow.Output(enriched);
 - Встроенные: `FileSystemSource`, `CsvSource` (возвращает структурную
   `SourceTable`), `WebSource` (ленивая загрузка HTTP + кэш, HTML→текст) и
   `Reactifact.Knowledge.IndexSource` (векторный/гибридный поиск по пайплайну).
+- Flow-рецепты: `flow.AddSearchSources(port)` делает fan-out по источникам и
+  создаёт идемпотентные артефакты `SourceRef`; `flow.AddMaterializeDoc<TDoc>`
+  лениво резолвит ссылки в документы со связью `materialized_from`, опциональным
+  `docFactory`, маппингом полей и callback-ом ошибок.
 
 ## Сценарии, eval и тестирование
 

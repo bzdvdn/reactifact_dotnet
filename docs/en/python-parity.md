@@ -52,9 +52,13 @@ package boundaries.
   indexes/rerank/docstore/archive), retrieval eval, `IndexSource`, `IngestStep`,
   skills, SQLite/PostgreSQL stores, pgvector, Qdrant REST, Chroma HTTP v1,
   GitLab/Confluence/cloud connectors, PDF/DOCX/XLSX/PPTX extractors, job
-  ledger/runner/refresher/CLI/web job API, incremental state, MMR/max-per-doc/ACL.
+  ledger/runner/refresher/CLI/web job API, reusable `MapKnowledge` router,
+  `AddSearchSources`/`AddMaterializeDoc`, `CasesFromDataset`, SQLite durable
+  trace tags, incremental state, MMR/max-per-doc/ACL.
 - **DevOps/Support/Knowledge examples:** ported flows, HITL, guardrails/authz,
   memory, tools, chat/web, trace columns, online evaluation, branches demo.
+  Also `Reactifact.Outbox` (idempotent dispatch cases) and `Reactifact.Masking`
+  (prompt masking free-text/typed report).
 
 ## Design differences
 
@@ -89,8 +93,8 @@ package boundaries.
   and KnowledgeFormats.
 - Python recipes such as `plan_execute`, `map_reduce`, `reflection`, `swarm`,
   `sandbox`, `forklab`, `workspaces` demos are not all packaged as .NET
-  recipes; the primitives they use (flows, scopes, branching, HITL, outbox,
-  tools) are available.
+  recipes; source search/materialize, ingest, LLM step, prompt, approval and
+  tool-agent recipes are available.
 - Price/quota token accounting, media providers (image/speech), A2A and some
   eval LLM-judge features are not yet implemented.
 - No Python-byte-identical canonical JSON hashing; cross-language persisted

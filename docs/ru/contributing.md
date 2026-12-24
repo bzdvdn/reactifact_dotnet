@@ -41,8 +41,10 @@ UPDATE_PUBLIC_API=1 dotnet test --filter PublicApiTests
 
 ### Интеграционные тесты PostgreSQL
 
-Установите `REACTIFACT_TEST_POSTGRES`, чтобы выполнить тесты
-персистентности/knowledge PostgreSQL; без него они возвращаются сразу:
+CI и release-workflow поднимают `pgvector/pgvector:pg16` и выставляют
+`REACTIFACT_TEST_POSTGRES`, поэтому pgvector-тесты реально выполняются. Локально
+установите переменную, чтобы прогнать тесты персистентности/knowledge PostgreSQL;
+без неё они возвращаются сразу:
 
 ```bash
 REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=postgres" \
@@ -60,6 +62,12 @@ REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=p
 2. Добавьте проект в `Reactifact.sln` и `Reactifact.slnx` через `dotnet sln add`.
 3. Добавьте тесты в `tests/Reactifact.Tests` и ссылку из тестового проекта.
 4. Опишите пакет/пример в `README.md`, `docs/en/` и `docs/ru/`.
+5. Проверьте, что `dotnet pack Reactifact.slnx -c Release` проходит
+   (source-generator пакет содержит только анализатор; остальные включают README).
+
+GitHub Actions workflow `release` (вручную или по тегу `v*`) выполняет
+build/format/tests с PostgreSQL/pgvector, пакует все пакеты и tool `reactifact`
+в `artifacts/` и публикует в NuGet при заданном секрете `NUGET_API_KEY`.
 
 ## Стиль коммитов
 

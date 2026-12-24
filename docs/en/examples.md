@@ -97,6 +97,31 @@ dotnet run --project examples/Reactifact.KnowledgeBase -- \
   --cache .kb/embeddings.json --query "authentication" --top-k 3
 ```
 
+## Reactifact.Outbox
+
+Deterministic outbox walkthrough with seven cases: commit → dispatch,
+re-derivation, duplicate producers, merged branches, replay/serialization,
+failed dispatch → `RetryAction`, and app-owned retrying dispatcher. The step
+injects `Outbox` and records a `PendingAction`; no I/O happens inside the node.
+
+```bash
+dotnet run --project examples/Reactifact.Outbox
+```
+
+## Reactifact.Masking
+
+Masks an employee directory (names via `DictionaryDetector`, emails/phones via
+`RegexDetector`) with `MaskingLLM` + `PlaceholderCodec`, shows exactly what the
+vendor receives, and prints the restored free-text answer or typed
+`EmployeeReport` from `StructuredLLM`. The example verifies that no original
+identity/contact value crossed the wire and exits non-zero if a check fails.
+
+```bash
+dotnet run --project examples/Reactifact.Masking # free text
+dotnet run --project examples/Reactifact.Masking -- --json
+dotnet run --project examples/Reactifact.Masking -- --live # configured provider
+```
+
 ## Launch profiles
 
 Web/chat examples include `Properties/launchSettings.json` profiles (`Demo`,

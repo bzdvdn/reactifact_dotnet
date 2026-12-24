@@ -47,5 +47,5 @@ full English documentation. A complete Russian translation lives in
 | AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
 | Web | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, trace UI templates |
 | Persistence | `Reactifact.Sqlite`, `Reactifact.Postgres` |
-| Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud` |
+| Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |
 | Ops | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Mcp`, `Reactifact.Masking` |

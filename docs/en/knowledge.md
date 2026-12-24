@@ -121,16 +121,21 @@ and keeps an operator view of jobs:
   small in-process apps.
 - CLI: `reactifact knowledge sync --assembly <dll> --registry <Type>` and
   `reactifact knowledge jobs` (see [CLI](cli.md)).
-- Web endpoints in the knowledge example:
-  `GET /api/knowledge/jobs`, `GET /api/knowledge/jobs/{id}`,
-  `POST /api/knowledge/jobs/{id}/cancel` with `/knowledge/api/knowledge/*`
-  aliases.
+- Reusable ASP.NET Core router in `Reactifact.Knowledge.AspNetCore`:
+  `app.MapKnowledge(docStore, index, ledger, prefix: "/knowledge",
+  mapRootApi: true)` maps the status page, status JSON, job list/detail/cancel
+  and optional root `/api/knowledge/*` aliases for any host.
 
 ## Bridge, evaluation and skills
 
 - `IndexSource` implements core `ISource` over a pipeline/index; search returns
   chunk refs and resolve expands chunk/section/document text. `FromIndex`
   builds a query-only source. Use `maxPerDocument`, `hybrid`, `principals`, etc.
+- `KnowledgeEval.CasesFromDataset` builds `RetrievalCase`s from an
+  `EvalDataset` (default string/Query+Relevant conventions or custom selectors).
+- Core flow recipes `AddSearchSources` and `AddMaterializeDoc` mount source
+  fan-out and lazy ref → document materialization (with `MaterializedFrom`
+  provenance, reflection or custom `docFactory`, and `onError` no-op).
 - `IngestStep` + `AddIngestStep` mount a pipeline as a flow node returning
   `IngestReportArtifact` (`ingest:{sourceId}`).
 - `SkillLibrary.Load(directory)` parses Markdown skills with frontmatter

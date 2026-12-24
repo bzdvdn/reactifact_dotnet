@@ -3,7 +3,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v0.46.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-359%20passing-15803d)](tests/Reactifact.Tests)
+[![Tests](https://img.shields.io/badge/tests-364%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -47,6 +47,7 @@ AI dependency.
 | `Reactifact.Masking` | Prompt masking with regex/dictionary detectors, placeholders, vault and streaming unmasking. |
 | `Reactifact.Knowledge` | RAG pipeline: connectors, extractors (Markdown/HTML/CSV/JSON/XML/PDF/OOXML), chunkers, embedders, indexes, rerank, retrieval eval, bridge sources, skills, job runner/refresher. |
 | `Reactifact.Knowledge.Sqlite` | SQLite vector/keyword index, docstore, document archive and job ledger. |
+| `Reactifact.Knowledge.AspNetCore` | Reusable `MapKnowledge` ASP.NET Core status page and job endpoints for any app. |
 | `Reactifact.Knowledge.Cloud` | S3, Google Cloud Storage and Azure Blob Storage connectors. |
 | `Reactifact.Mcp` | MCP client (HTTP/SSE/stdio) and MCP server. |
 | `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario`, `knowledge sync|jobs`. |
@@ -104,6 +105,8 @@ dotnet test
 | `Reactifact.Knowledge` | 5082 | `dotnet run --project examples/Reactifact.Knowledge -- web` | Research/evidence/claims, calculation, `/knowledge/` UI, SSE chat |
 | `Reactifact.KnowledgeFormats` | — | `dotnet run --project examples/Reactifact.KnowledgeFormats` | 8 formats through `SqliteJobLedger` + hybrid RRF |
 | `Reactifact.KnowledgeBase` | — | `dotnet run --project examples/Reactifact.KnowledgeBase -- --help` | Minimal KB ingest/query CLI |
+| `Reactifact.Outbox` | — | `dotnet run --project examples/Reactifact.Outbox` | Seven outbox cases: exactly-once send across retries, merges and replay |
+| `Reactifact.Masking` | — | `dotnet run --project examples/Reactifact.Masking` | Prompt masking: placeholders on the wire, restored free-text/typed report |
 
 Every example is a regular .NET project with `appsettings.json`, optional
 `Properties/launchSettings.json` profiles and its own README — see
@@ -131,7 +134,9 @@ var hits = await pipeline.QueryAsync("how to rotate tokens", topK: 5, hybrid: tr
 - Indexes: Memory, SQLite, PostgreSQL/pgvector, Qdrant (REST), Chroma (HTTP v1).
 - Operations: incremental `IDocStore`, archive, `IJobLedger` (SQLite/PostgreSQL),
   `KnowledgeJobRunner`, `KnowledgeRefresher`, CLI `knowledge sync|jobs` and
-  `/api/knowledge/*` status/jobs endpoints.
+  reusable `MapKnowledge` status/job endpoints.
+- Flow recipes: `AddSearchSources`, `AddMaterializeDoc`, `IngestStep`,
+  `KnowledgeEval.CasesFromDataset` and `SourceSearch` fan-out.
 
 ## Observability, safety and persistence
 
@@ -170,9 +175,10 @@ dotnet format Reactifact.sln --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 359 tests including public API approval, trace UI, CLI,
+The test suite covers 364 tests including public API approval, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, online eval and DevOps
-demo scenarios. Update the approved public API intentionally with:
+demo scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
+all packages plus the `reactifact` tool. Update the approved public API intentionally with:
 
 ```bash
 UPDATE_PUBLIC_API=1 dotnet test --filter PublicApiTests

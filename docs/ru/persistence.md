@@ -36,7 +36,9 @@ id. `Replay` сверяет записанные трассы/коммиты с 
 
 - `InMemoryTraceStore` — потокобезопасный, также реализует `ITraceReviewStore`
   с тегами/аннотациями в памяти (веб-примеры/тесты).
-- `SqliteTraceStore` (`Reactifact.Sqlite`) — таблица `reactifact_traces`.
+- `SqliteTraceStore` (`Reactifact.Sqlite`) — таблица `reactifact_traces` плюс
+  durable-теги ревью `reactifact_tags` / `reactifact_run_tags`, заметки,
+  цвета, rename/delete и запросы аннотаций (`ITraceReviewStore`).
 - `PostgresTraceStore` (`Reactifact.Postgres`) — JSONB-трассы с порядком
   сохранения, опциональной retention `maxTraces`, durable-словарём тегов и
   назначениями (`reactifact_tags`, `reactifact_run_tags`), заметками, цветами,

@@ -118,15 +118,21 @@ var report = await pipeline.RunAsync(
   небольших in-process приложений.
 - CLI: `reactifact knowledge sync --assembly <dll> --registry <Type>` и
   `reactifact knowledge jobs` (см. [CLI](cli.md)).
-- Веб-эндпоинты knowledge-примера: `GET /api/knowledge/jobs`,
-  `GET /api/knowledge/jobs/{id}`, `POST /api/knowledge/jobs/{id}/cancel` и
-  алиасы `/knowledge/api/knowledge/*`.
+- Переиспользуемый ASP.NET Core роутер в `Reactifact.Knowledge.AspNetCore`:
+  `app.MapKnowledge(docStore, index, ledger, prefix: "/knowledge",
+  mapRootApi: true)` монтирует страницу статуса, JSON статуса, список/детали/
+  отмену задач и опциональные алиасы `/api/knowledge/*` для любого хоста.
 
 ## Bridge, оценка и skills
 
 - `IndexSource` реализует core `ISource` поверх пайплайна/индекса; поиск
   возвращает chunk-refs, resolve раскрывает chunk/section/document. `FromIndex`
   создаёт query-only источник. Доступны `maxPerDocument`, `hybrid`, `principals`.
+- `KnowledgeEval.CasesFromDataset` строит `RetrievalCase` из `EvalDataset`
+  (по умолчанию string/Query+Relevant или свои селекторы).
+- Core-рецепты `AddSearchSources` и `AddMaterializeDoc` монтируют fan-out по
+  источникам и ленивую материализацию ref → документ (provenance
+  `materialized_from`, reflection или свой `docFactory`, `onError` no-op).
 - `IngestStep` + `AddIngestStep` монтируют пайплайн как узел flow,
   возвращающий `IngestReportArtifact` (`ingest:{sourceId}`).
 - `SkillLibrary.Load(directory)` парсит Markdown-skills с frontmatter
