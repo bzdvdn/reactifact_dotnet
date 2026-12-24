@@ -138,7 +138,7 @@ public class AuditAndHardeningTests
         Assert.NotEqual(first.Data.QueryId, second.Data.QueryId);
         Assert.NotEmpty(first.Data.PolicyVersion);
         Assert.Equal(first.Data.RefundKey, second.Data.RefundKey);
-        Assert.Equal($"refund:ORD-1042:{first.Data.PolicyVersion}", first.Data.RefundKey);
+        Assert.Equal("refund:ORD-1042", first.Data.RefundKey);
 
         var app = SupportFlow.BuildApplication(traces: true);
         var context = new Context();
@@ -151,6 +151,8 @@ public class AuditAndHardeningTests
         Assert.Equal(3600, Convert.ToInt32(notes["ttl_seconds"]));
         var decisionArtifact = waiting.Context.Require<Decision>("decision:ORD-2087");
         Assert.Equal(Audit.DataHash(decisionArtifact.Data), notes["decision_hash"]);
+        Assert.Equal(Audit.HashAlgorithm, notes["decision_hash_algorithm"]);
+        Assert.Equal(Audit.CanonicalizationVersion, notes["decision_hash_canonicalization"]);
         Assert.Equal(decisionArtifact.Data.PolicyVersion, notes["policy_version"]);
         Assert.Equal(decisionArtifact.Data.RefundKey, notes["refund_key"]);
         Assert.True(notes.ContainsKey("requested_at"));

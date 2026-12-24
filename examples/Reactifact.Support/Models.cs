@@ -42,6 +42,14 @@ public sealed record Decision
     public string RefundKey { get; init; } = "";
 }
 
+public enum ApprovalState
+{
+    Approved,
+    Rejected,
+    Stale,
+    Expired,
+}
+
 public sealed record Reply
 {
     public string OrderId { get; init; } = "";
@@ -53,6 +61,8 @@ public sealed record Reply
     public bool NeedsApproval { get; init; }
     public IReadOnlyList<string> Citations { get; init; } = [];
     public bool Escalated { get; init; }
+    /// <summary>Outcome of applying a human approval; null for replies without HITL.</summary>
+    public ApprovalState? ApprovalState { get; init; }
 }
 
 public sealed record ApprovalDecision(bool Approved, string? Reason = null)

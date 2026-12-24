@@ -66,6 +66,7 @@ public class SupportExampleTests
         var reply = second.Require<Reply>().Data;
         Assert.True(reply.Approved);
         Assert.True(reply.Escalated);
+        Assert.Equal(ApprovalState.Approved, reply.ApprovalState);
         Assert.Equal(349, reply.Amount);
         Assert.Contains("manager approved", reply.Text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("$349.00", reply.Text);
@@ -88,6 +89,7 @@ public class SupportExampleTests
         var reply = result.Require<Reply>().Data;
         Assert.False(reply.Approved);
         Assert.True(reply.Escalated);
+        Assert.Equal(ApprovalState.Rejected, reply.ApprovalState);
         Assert.Contains("did not approve", reply.Text);
         Assert.Contains("no, decline it", reply.Text);
     }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Reactifact;
 using Reactifact.AI;
 
@@ -145,6 +146,8 @@ public static class SupportFlow
                             ["currency"] = decision.Currency,
                             ["decision_id"] = decisionArtifact.Id,
                             ["decision_hash"] = Audit.DataHash(decision),
+                            ["decision_hash_algorithm"] = Audit.HashAlgorithm,
+                            ["decision_hash_canonicalization"] = Audit.CanonicalizationVersion,
                             ["policy_version"] = decision.PolicyVersion,
                             ["refund_key"] = decision.RefundKey,
                             ["ttl_seconds"] = policyArtifact.Data.ApprovalTtlSeconds,
@@ -180,9 +183,9 @@ public static class SupportFlow
                 var questionArtifact = questionId.Length > 0
                     ? ctx.Context.Get<PendingQuestion>(questionId)
                     : null;
-                var problem = questionArtifact is null
-                    ? "the approval question is no longer available"
-                    : ApprovalRejection(questionArtifact, decisionArtifact);
+                var (state, problem) = questionArtifact is null
+                    ? (ApprovalState.Stale, "the approval question is no longer available")
+                    : ApprovalProblem(questionArtifact, decisionArtifact);
                 if (problem.Length > 0)
                 {
                     ctx.Progress("The approval no longer matches the decision…");
@@ -197,6 +200,7 @@ public static class SupportFlow
                         NeedsApproval = false,
                         Citations = policyArtifact.Data.Citations,
                         Escalated = true,
+                        ApprovalState = state,
                     };
                     return NodeOutput.Create(
                         invalid,
@@ -211,7 +215,8 @@ public static class SupportFlow
                     ctx, decisionArtifact.Data, orderArtifact.Data, policyArtifact.Data, answer).ConfigureAwait(false);
                 return NodeOutput.Create(
                     BuildReply(decisionArtifact.Data, policyArtifact.Data, text, escalated: true,
-                        approvedOverride: answer.Allows),
+                        approvedOverride: answer.Allows,
+                        approvalState: answer.Allows ? ApprovalState.Approved : ApprovalState.Rejected),
                     id: $"reply:{decisionArtifact.Id}");
             },
             Inputs.Of(
@@ -269,20 +274,39 @@ public static class SupportFlow
             WindowDays = policy.WindowDays,
             AutoRefundLimit = policy.AutoRefundLimit,
             PolicyVersion = policy.PolicyVersion,
-            RefundKey = RefundKey(order.OrderId, policy.PolicyVersion),
+            RefundKey = RefundKey(order.OrderId),
         };
     }
 
-    /// <summary>External refund idempotency key derived from business order and policy version.</summary>
-    public static string RefundKey(string orderId, string policyVersion) =>
-        $"refund:{orderId}:{policyVersion}";
+    /// <summary>
+    /// External refund idempotency key derived only from the business order id.
+    /// Policy changes stay in the Decision hash and approval binding, not in
+    /// the uniqueness key.
+    /// </summary>
+    public static string RefundKey(string orderId) => $"refund:{orderId}";
+
+    /// <summary>
+    /// <see cref="ApprovalState.Stale"/> or <see cref="ApprovalState.Expired"/>
+    /// when an approval cannot be applied; null when valid.
+    /// </summary>
+    public static ApprovalState? GetApprovalState(
+        Artifact<PendingQuestion> question,
+        Artifact<Decision> decision,
+        DateTimeOffset? now = null) =>
+        ApprovalProblem(question, decision, now).State;
 
     /// <summary>
     /// Why an approval may not be applied to <paramref name="decision"/>
     /// (empty string when valid). The approval is bound to the exact decision
-    /// content hash and expires after <c>ttl_seconds</c>.
+    /// content hash, its algorithm/canonicalization tags and a TTL.
     /// </summary>
     public static string ApprovalRejection(
+        Artifact<PendingQuestion> question,
+        Artifact<Decision> decision,
+        DateTimeOffset? now = null) =>
+        ApprovalProblem(question, decision, now).Problem;
+
+    private static (ApprovalState? State, string Problem) ApprovalProblem(
         Artifact<PendingQuestion> question,
         Artifact<Decision> decision,
         DateTimeOffset? now = null)
@@ -292,18 +316,41 @@ public static class SupportFlow
         var data = question.Data;
         if (data.Status != QuestionStatus.Answered)
         {
-            return "the approval question is no longer available";
+            return (ApprovalState.Stale, "the approval question is no longer available");
         }
         var notes = data.Notes;
         if (notes is null || !string.Equals(ReadNote(notes, "decision_id"), decision.Id, StringComparison.Ordinal))
         {
-            return "this approval was issued for a different decision";
+            return (ApprovalState.Stale, "this approval was issued for a different decision");
         }
-        var expectedHash = ReadNote(notes, "decision_hash");
-        if (string.IsNullOrEmpty(expectedHash) ||
-            !string.Equals(expectedHash, Audit.DataHash(decision.Data), StringComparison.Ordinal))
+        var algorithm = ReadNote(notes, "decision_hash_algorithm");
+        if (!string.Equals(algorithm, Audit.HashAlgorithm, StringComparison.Ordinal))
         {
-            return "the refund decision changed while waiting for approval; please confirm the updated amount";
+            return (ApprovalState.Stale,
+                "the approval was bound to a different hash algorithm; please confirm again");
+        }
+        var canonicalization = ReadNote(notes, "decision_hash_canonicalization");
+        if (string.IsNullOrEmpty(canonicalization))
+        {
+            return (ApprovalState.Stale,
+                "the approval is missing its hash canonicalization; please confirm again");
+        }
+        string expectedHash;
+        try
+        {
+            expectedHash = Audit.DataHash(decision.Data, canonicalization);
+        }
+        catch (ArgumentException)
+        {
+            return (ApprovalState.Stale,
+                "the approval was bound to an unsupported hash canonicalization; please confirm again");
+        }
+        var recordedHash = ReadNote(notes, "decision_hash");
+        if (string.IsNullOrEmpty(recordedHash) ||
+            !string.Equals(recordedHash, expectedHash, StringComparison.Ordinal))
+        {
+            return (ApprovalState.Stale,
+                "the refund decision changed while waiting for approval; please confirm the updated amount");
         }
         var ttl = ReadDouble(notes, "ttl_seconds");
         if (ttl is > 0)
@@ -312,10 +359,11 @@ public static class SupportFlow
             var current = now ?? DateTimeOffset.UtcNow;
             if ((current - requestedAt).TotalSeconds > ttl.Value)
             {
-                return "the approval request expired; please start a new refund request";
+                return (ApprovalState.Expired,
+                    "the approval request expired; please start a new refund request");
             }
         }
-        return "";
+        return (null, "");
     }
 
     private static string QuestionIdOf(string answerArtifactId)
@@ -438,7 +486,14 @@ public static class SupportFlow
                 return baseline;
             }
             var required = new[] { decision.OrderId, Money(decision.Amount, decision.Currency) };
-            return required.All(token => text.Contains(token, StringComparison.Ordinal)) ? text : baseline;
+            if (!required.All(token => text.Contains(token, StringComparison.Ordinal)))
+            {
+                return baseline;
+            }
+            // Reject any fabricated/reformatted numeric or currency token, not
+            // only a missing fact: "$1,000" or "€89.00" must fall back too.
+            var allowedTokens = NumberTokens(baseline);
+            return NumberTokens(text).All(allowedTokens.Contains) ? text : baseline;
         }
         catch (OperationCanceledException)
         {
@@ -450,12 +505,27 @@ public static class SupportFlow
         }
     }
 
+    private static readonly Regex NumberTokenPattern = new(
+        @"(?:(?:USD|EUR|GBP)\s*)?[$€£]?\s*\d[\d,]*(?:\.\d+)?",
+        RegexOptions.Compiled);
+
+    private static HashSet<string> NumberTokens(string text)
+    {
+        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match match in NumberTokenPattern.Matches(text))
+        {
+            tokens.Add(string.Join(" ", match.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+        }
+        return tokens;
+    }
+
     private static Reply BuildReply(
         Decision decision,
         Policy policy,
         string text,
         bool escalated,
-        bool? approvedOverride = null) => new()
+        bool? approvedOverride = null,
+        ApprovalState? approvalState = null) => new()
         {
             OrderId = decision.OrderId,
             QueryId = decision.QueryId,
@@ -466,5 +536,6 @@ public static class SupportFlow
             NeedsApproval = false,
             Citations = policy.Citations,
             Escalated = escalated,
+            ApprovalState = approvalState,
         };
 }
