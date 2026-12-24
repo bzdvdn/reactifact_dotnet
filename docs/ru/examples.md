@@ -19,7 +19,11 @@ dotnet run --project examples/Reactifact.Demo
 
 Refund-ассистент Northstar: `Question → lookup-order (@tool fetch_order) +
 retrieve-policy → Join → decide → reply/approval HITL → finalize`. Опциональная
-LLM только перефразирует проверенные факты; approval возобновляется через чат.
+LLM только перефразирует проверенные факты (выдуманные числовые/валютные
+токены приводят к fallback); approval привязан к точному хешу решения с тегами
+алгоритма/канонизации и TTL, использует business-key `refund:{order_id}` и
+возобновляется через чат с `Reply.ApprovalState`
+(approved/rejected/stale/expired).
 
 ```bash
 dotnet run --project examples/Reactifact.Support              # CLI-сценарии
@@ -221,9 +225,10 @@ dotnet run --project examples/Reactifact.Repair -- --csv estimate.csv
 ## Reactifact.FinTechAudit
 
 Детерминированный финансовый аудит по `transactions.csv`, `budget.csv` и
-`policy.md`: вычисленные spend/variance, связи провенанса, отчёт
-`Audit.BuildReport` с версиями кода/модели/промпта и проверка совпадения хеша
-повторного запуска.
+`policy.md`: вычисленные spend/variance, связи провенанса, raw-source
+`SourceCapture`-квитанции для каждого материализованного документа, отчёт
+`Audit.BuildReport` с хеш-схемой, версиями кода/модели/промпта и таблицей
+captures, и проверка совпадения хеша повторного запуска.
 
 ```bash
 dotnet run --project examples/Reactifact.FinTechAudit

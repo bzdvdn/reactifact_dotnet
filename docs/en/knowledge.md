@@ -41,6 +41,34 @@ state commit order). `RunAsync` supports incremental docstores, batching,
 principal/ACL visibility, `minScore`, `maxPerDocument` (diversity),
 MMR and reranking.
 
+### Capture receipts for ingestion
+
+Pass `capture: true` (or `captureStore: ...`, which implies it) to
+`KnowledgePipeline` to pin the extraction step on every changed document:
+
+```csharp
+using Reactifact;
+using Reactifact.Knowledge;
+
+var pipeline = new KnowledgePipeline(
+    new FilesystemConnector("./docs", sourceId: "docs"),
+    new HashEmbedder(16),
+    index: new MemoryIndex(),
+    archive: archive,
+    capture: true,
+    captureStore: new FileCaptureStore(".reactifact/knowledge/captures"));
+```
+
+Each `Document.Metadata["capture"]` then carries a `SourceCapture` with the raw
+`RawDocument` SHA-256/size, content type, source fingerprint/revision, extractor
+identity/config hash and `RawArchived` flag; the archive, chunks and
+`IndexSource` refs propagate it. Failed extraction with
+`DocumentErrorMode.Collect` records the failed capture on
+`IngestFailure.Capture` instead of hiding the attempt. Read it back with
+`Capture.CaptureFromMetadata(document.Metadata)`. This pins reproducibility and
+drift of extraction; it does not certify that the source interpretation is
+correct.
+
 ## Connectors
 
 All connectors implement `IConnector`; listing connectors also implement

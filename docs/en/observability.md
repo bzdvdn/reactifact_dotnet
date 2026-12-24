@@ -144,6 +144,58 @@ var report = Audit.BuildReport(
 Console.WriteLine(Audit.ReportToMarkdown(report));
 ```
 
+Receipts also carry the hash contract: `AuditReport.HashAlgorithm` (`sha256`),
+`HashCanonicalization` (`reactifact-canonical-v1`; .NET's sorted-key canonical
+JSON profile differs from Python's `canonical-json-v1`) and `HashScope` (context
+version, artifact id/type/version/content hash, sorted relations; excludes
+timestamps and code/model/prompt/policy versions), rendered in Markdown.
+`CodeVersionDirty` records `REACTIFACT_CODE_VERSION_DIRTY`
+(`true`/`false`/`null`) or an explicit `BuildReport(..., codeVersionDirty:)`.
+Named canonicalizers keep old receipts verifiable:
+`Audit.RegisterCanonicalizer(tag, fn)` (or `CanonicalJson.RegisterCanonicalizer`)
+plus `canonicalization:` on `DataHash`/`ArtifactHash`/`ContextHash`/`BuildReport`.
+Unknown tags throw `ArgumentException`.
+
+When materialization pins its extraction step, the provenance chain contains
+`SourceCapture` artifacts (`AddMaterializeDoc(..., capture: true)`,
+`ISource.ResolveCapturedAsync`, or `KnowledgePipeline(capture: true)`).
+`AuditReport.Captures` lists each capture's locator, status, raw-source
+SHA-256/size, source revision, extractor identity/config hash, retrieval
+parameters, archive flag and attestation collision flags; `ReportToMarkdown`
+adds a **Captures** table. `Capture.VerifyCaptureBytes(capture, raw)` checks
+bytes; `Capture.VerifyExtraction(capture, raw, artifactHash, extractor)` returns
+`match`, `drift` or `unverifiable` (partial/model/attested captures are
+honestly unverifiable). `InMemoryCaptureStore`/`FileCaptureStore` archive raw
+bytes outside the Context; `Attestation` is verified by a caller-supplied
+delegate, and `DuplicateAttestationKeys`/`DuplicateAttestationOutputs` flag
+aliased attestors or byte-identical outputs (omitted for deterministic
+extractors, where agreement is expected). Captures carry no wall-clock
+timestamp, so enabling capture keeps `ContextHash` reproducible.
+
+Join ambiguity is fail-loud before commit by default. `Flow.Join(...,
+onDuplicate: JoinDuplicatePolicy.Error)` is the default;
+`JoinDuplicatePolicy.LatestBy(artifact => ...)` or `FromSelector(...)` opts
+into explicit precedence. The error is `AmbiguousJoinError` (wrapped in
+`NodeExecutionException` in fail-loud runs, isolated under `IsolateErrors`) and
+carries candidates, agent/event, `RunId`, generation, `ContextVersion` and
+`ContextSha256`, plus `ToDictionary()` as a replay handle. Verify a same-Context
+retry with `Replay.VerifyState(error, context)` (throws
+`ReplayStateMismatch` with `ReplayDrift` missing/changed/added candidates);
+`allowDrift: true` requires a non-empty `reason` and yields
+`ReplayMode.FreshAfterDrift`. Call `Replay.RecordProvenance(context, drift)`
+before retrying so `AuditReport.Replays` (and the **Replay provenance** table)
+distinguish a true `replay` from a drift-accepted fresh run.
+`Flow.Warnings()` reports `join_multiple_producers` without breaking
+`Validate()`/`Compile()`.
+
+Extraction calibration lives in `Calibration`: `FixtureCase`/`FixtureManifest`
+freeze fixture input digests and expected labels (`ManifestSha256`, `Save`/
+`Load`), and `CalibrateExtractorAsync` runs sync or async extractors across
+seeds and reports `CalibrationReport` with manifest hash, extractor identity,
+`N`, `Passed`/`Failed`, status (`ok`/`partial`/`failed`), false-negative/false-
+positive rates and per-case outcomes. It is a measurement on that fixture
+distribution, not a per-run correctness certificate.
+
 ## Offline evaluation
 
 - `Metrics`: `Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`,

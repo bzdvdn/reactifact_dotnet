@@ -144,6 +144,59 @@ var report = Audit.BuildReport(
 Console.WriteLine(Audit.ReportToMarkdown(report));
 ```
 
+Квитанции также содержат контракт хеширования: `AuditReport.HashAlgorithm`
+(`sha256`), `HashCanonicalization` (`reactifact-canonical-v1`; канонический
+JSON .NET с сортировкой ключей отличается от Python `canonical-json-v1`) и
+`HashScope` (версия контекста, id/тип/версия/хеш артефактов, отсортированные
+связи; без таймстемпов и версий кода/модели/промпта/политики), всё это
+отображается в Markdown. `CodeVersionDirty` читает
+`REACTIFACT_CODE_VERSION_DIRTY` (`true`/`false`/`null`) или явный
+`BuildReport(..., codeVersionDirty:)`. Именованные canonicalizer-ы сохраняют
+проверяемость старых квитанций: `Audit.RegisterCanonicalizer(tag, fn)` (или
+`CanonicalJson.RegisterCanonicalizer`) и `canonicalization:` у
+`DataHash`/`ArtifactHash`/`ContextHash`/`BuildReport`. Неизвестный тег бросает
+`ArgumentException`.
+
+Когда materialize фиксирует шаг извлечения, в цепочке провенанса появляются
+`SourceCapture`-артефакты (`AddMaterializeDoc(..., capture: true)`,
+`ISource.ResolveCapturedAsync` или `KnowledgePipeline(capture: true)`).
+`AuditReport.Captures` перечисляет locator, статус, SHA-256/размер сырых
+байтов, revision источника, identity/config-хеш экстрактора, параметры
+retrieval, флаг архива и флаги коллизий аттестаций; `ReportToMarkdown` добавляет
+таблицу **Captures**. `Capture.VerifyCaptureBytes(capture, raw)` проверяет
+байты; `Capture.VerifyExtraction(capture, raw, artifactHash, extractor)`
+возвращает `match`, `drift` или `unverifiable` (partial/model/attested честно
+непроверяемы). `InMemoryCaptureStore`/`FileCaptureStore` архивируют сырые байты
+вне Context; `Attestation` проверяется переданным делегатом, а
+`DuplicateAttestationKeys`/`DuplicateAttestationOutputs` отмечают
+алиасированные ключи или байт-идентичные результаты (для детерминированных
+экстракторов совпадение ожидаемо и не флагуется). В capture нет wall-clock
+таймстемпа, поэтому включение capture сохраняет воспроизводимость
+`ContextHash`.
+
+Неоднозначный join по умолчанию падает до коммита:
+`Flow.Join(..., onDuplicate: JoinDuplicatePolicy.Error)`;
+`JoinDuplicatePolicy.LatestBy(artifact => ...)` или `FromSelector(...)`
+включают явный приоритет. Ошибка `AmbiguousJoinError` (в fail-loud-run
+обёрнута в `NodeExecutionException`, при `IsolateErrors` изолируется) содержит
+кандидатов, agent/event, `RunId`, поколение, `ContextVersion`, `ContextSha256`
+и `ToDictionary()` как replay-handle. Повтор в том же Context проверяется через
+`Replay.VerifyState(error, context)` (бросает `ReplayStateMismatch` с
+`ReplayDrift`: missing/changed/added кандидаты); `allowDrift: true` требует
+непустой `reason` и даёт `ReplayMode.FreshAfterDrift`. Вызовите
+`Replay.RecordProvenance(context, drift)` до повтора, чтобы
+`AuditReport.Replays` (и таблица **Replay provenance**) отличали настоящий
+`replay` от fresh-run с принятым drift. `Flow.Warnings()` сообщает
+`join_multiple_producers`, не ломая `Validate()`/`Compile()`.
+
+Калибровка извлечения находится в `Calibration`: `FixtureCase`/`FixtureManifest`
+фиксируют digest входов и ожидаемые метки (`ManifestSha256`, `Save`/`Load`), а
+`CalibrateExtractorAsync` запускает sync/async экстракторы по seeds и возвращает
+`CalibrationReport` с хешем манифеста, identity экстрактора, `N`,
+`Passed`/`Failed`, статусом (`ok`/`partial`/`failed`), false-negative/false-
+positive долями и исходами по кейсам. Это измерение на данном распределении
+фикстур, а не сертификат корректности каждого запуска.
+
 ## Офлайн-оценка
 
 - `Metrics`: `Exact`, `Text`, `Numeric`, `Contains`, `Json`/`JsonDiff`,

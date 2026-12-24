@@ -71,7 +71,12 @@ flow.Output(enriched);
   Типизированный `AnyOf<T>` требует одинаковый payload; нетипизированный
   поддерживает разные типы через `ctx.GetAny(name)`.
 - `flow.Join(a, b, c, keyA, keyB, keyC)` коррелирует 2–3 триггерных порта по
-  ключу и пробуждается, когда для каждого есть артефакт с общим ключом.
+  ключу и пробуждается, когда для каждого есть артефакт с общим ключом. Каждый
+  тип артефакта может встречаться в группе один раз; несколько same-type
+  артефактов с одним ключом падают fail-loud с `AmbiguousJoinError` до коммита,
+  если не задана явная политика `onDuplicate: JoinDuplicatePolicy.LatestBy(...)`/
+  `FromSelector(...)`. `Replay.VerifyState`/`RecordProvenance` защищают повтор в
+  том же Context, а `flow.Warnings()` сообщает `join_multiple_producers`.
 - `Scope.ByField("QueryId")` (или `Scope.ByKey`) коррелирует входы с
   триггером; `WithOwner<T>()` ограничивает корреляцию артефактами-владельцами
   указанного типа (аналог Python `Scope(field, Model)`). Применяется через

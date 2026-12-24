@@ -29,7 +29,7 @@ Reactifact для .NET — порт Python-фреймворка
 | Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
 
-## Завершённый паритет (v0.51)
+## Завершённый паритет (v0.53)
 
 - **Ядро runtime:** типизированные артефакты/контекст/патчи/коммиты, optimistic
   concurrency, канонический JSON/хеши, provenance/`Why`/`Sources`, реактивные
@@ -69,6 +69,27 @@ Reactifact для .NET — порт Python-фреймворка
 - **Видео и малые примеры (v0.51):** `VideoProvider` (Sora, Runway, Luma,
   OpenRouter; submit/poll/download + env-фабрика) и примеры `FlowQuickstart`,
   `ApprovalGate`, `ChatExample`, `ToolLoopPolicy`.
+- **Capture, аудит и калибровка (v0.52):** `SourceCapture`/`ExtractorIdentity`/
+  `ResolvedSource`/`CaptureStore` (`InMemoryCaptureStore`, `FileCaptureStore`),
+  `Capture.VerifyCaptureBytes`/`VerifyExtraction`/`VerifyAttestation`, флаги
+  коллизий ключей/результатов, `CaptureFromMetadata`;
+  `ISource.ResolveCapturedAsync`/`CaptureIdentity` с сырыми байтами/revision для
+  файловых, CSV и web-источников; `AddMaterializeDoc(..., capture: true)` и
+  проброс capture в knowledge-пайплайне (документ/архив/чанки/ссылки/ошибки);
+  хеш-схема `AuditReport` (`HashAlgorithm`/`HashCanonicalization`/`HashScope`),
+  `CodeVersionDirty`, capture-квитанции, replay-записи и именованные
+  canonicalizer-ы; `FixtureCase`/`FixtureManifest`/`CalibrationReport`/
+  `CalibrateExtractorAsync`; captures в FinTechAudit; усиленный Support-пример
+  (`refund:{order_id}`, теги алгоритма/канонизации хеша решения,
+  `ApprovalState`, строгая проверка числовых/валютных токенов).
+- **Неоднозначные join и replay-провенанс (v0.53):** запрет duplicate
+  artifact type в `Flow.Join`; fail-loud `AmbiguousJoinError` до коммита с
+  кандидатами/node/event/run/generation/context hash и `ToDictionary()`;
+  opt-in `JoinDuplicatePolicy.LatestBy(...)`/`FromSelector(...)`;
+  `Replay.VerifyState`/`ReplayStateMismatch`/`ReplayDrift` и
+  `Replay.RecordProvenance` с `AuditReport.Replays`; `Flow.Warnings()`
+  (`join_multiple_producers`); повтор отложенной генерации в том же Context
+  после неоднозначного join.
 - **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
   колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
   канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval
@@ -100,6 +121,16 @@ Reactifact для .NET — порт Python-фреймворка
 - **Records и явные валидаторы вместо Pydantic.** Сериализация —
   `System.Text.Json`; канонический JSON отличается от Python, поэтому хеши
   детерминированы внутри .NET, но не побайтово совпадают между языками.
+  Тег канонизации .NET по умолчанию — `reactifact-canonical-v1` (не Python
+  `canonical-json-v1`), для старых квитанций есть реестр именованных
+  canonicalizer-ов.
+- **Защита join живёт на `Flow.Join`.** В .NET нет классов
+  `CorrelatedConsume`/`JoinConsume`; запрет duplicate type,
+  `JoinDuplicatePolicy` (`Error`/`LatestBy`/`FromSelector`),
+  `AmbiguousJoinError` и проверка replay применяются к `Flow.Join` и runtime.
+  Fail-loud ошибки узлов используют .NET-обёртку `NodeExecutionException` с
+  `AmbiguousJoinError` внутри; при `IsolateErrors` они записываются как
+  изолированные ошибки узла.
 - **Type id по умолчанию — полные CLR-имена** (`Namespace.Type`) с
   `[ArtifactType("...")]` для стабильных контрактов. Для восстановления
   состояния нужна регистрация типов через `ArtifactTypes.Register<T>()`.

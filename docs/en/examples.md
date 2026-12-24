@@ -19,7 +19,10 @@ dotnet run --project examples/Reactifact.Demo
 
 Northstar refund assistant: `Question → lookup-order (@tool fetch_order) +
 retrieve-policy → Join → decide → reply/approval HITL → finalize`. Optional LLM
-only rephrases verified facts; approvals resume through chat.
+only rephrases verified facts (fabricated numeric/currency tokens fall back);
+approvals are bound to the exact decision hash with algorithm/canonicalization
+tags and a TTL, use the business-only `refund:{order_id}` key, and resume
+through chat with `Reply.ApprovalState` marking approved/rejected/stale/expired.
 
 ```bash
 dotnet run --project examples/Reactifact.Support              # CLI scenarios
@@ -221,8 +224,10 @@ dotnet run --project examples/Reactifact.Repair -- --csv estimate.csv
 ## Reactifact.FinTechAudit
 
 Deterministic finance audit answer over `transactions.csv`, `budget.csv` and
-`policy.md`: computed spend/variance, provenance links, `Audit.BuildReport`
-receipt with code/model/prompt version markers, and a second run hash check.
+`policy.md`: computed spend/variance, provenance links, raw-source
+`SourceCapture` receipts linked to each materialized document, `Audit.BuildReport`
+receipt with hash schema/code/model/prompt version markers and capture tables,
+and a second run hash check.
 
 ```bash
 dotnet run --project examples/Reactifact.FinTechAudit

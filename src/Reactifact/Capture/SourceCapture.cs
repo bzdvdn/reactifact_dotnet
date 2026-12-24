@@ -3,8 +3,8 @@ namespace Reactifact;
 /// <summary>
 /// Pins one source-to-artifact extraction step: raw source digest, extractor
 /// identity/config and retrieval parameters. Stored as an ordinary artifact;
-/// no wall-clock timestamp is kept inside the payload so
-/// <see cref="Audit.ContextHash"/> stays reproducible.
+/// no wall-clock timestamp is kept inside the payload so the context hash
+/// stays reproducible.
 /// </summary>
 public sealed record SourceCapture
 {

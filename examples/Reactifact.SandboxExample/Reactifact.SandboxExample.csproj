@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Reactifact.SandboxExample</AssemblyName>
     <RootNamespace>Reactifact.SandboxExample</RootNamespace>
-    <Version>0.51.0</Version>
+    <Version>0.53.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />

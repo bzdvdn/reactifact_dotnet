@@ -29,7 +29,7 @@ package boundaries.
 | Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
 
-## Completed parity (v0.51)
+## Completed parity (v0.53)
 
 - **Core runtime:** typed artifacts/context/patches/commits, optimistic
   concurrency, canonical JSON/hashes, provenance/`Why`/`Sources`, reactive flows
@@ -69,6 +69,28 @@ package boundaries.
 - **Video and small examples (v0.51):** `VideoProvider` (Sora, Runway, Luma,
   OpenRouter; submit/poll/download + env factory) and examples
   `FlowQuickstart`, `ApprovalGate`, `ChatExample`, `ToolLoopPolicy`.
+- **Capture, audit and calibration (v0.52):** `SourceCapture`/
+  `ExtractorIdentity`/`ResolvedSource`/`CaptureStore` (`InMemoryCaptureStore`,
+  `FileCaptureStore`), `Capture.VerifyCaptureBytes`/`VerifyExtraction`/
+  `VerifyAttestation`, duplicate-key/output collision flags,
+  `CaptureFromMetadata`; `ISource.ResolveCapturedAsync`/`CaptureIdentity` with
+  raw bytes/revision for filesystem, CSV and web sources;
+  `AddMaterializeDoc(..., capture: true)` and knowledge-pipeline capture
+  propagation into document/archive/chunks/index refs/failures;
+  `AuditReport` hash schema (`HashAlgorithm`/`HashCanonicalization`/`HashScope`),
+  `CodeVersionDirty`, capture receipts, replay records and named
+  canonicalizers; `FixtureCase`/`FixtureManifest`/`CalibrationReport`/
+  `CalibrateExtractorAsync`; FinTechAudit captures; hardened Support example
+  (`refund:{order_id}`, decision-hash algorithm/canonicalization tags,
+  `ApprovalState`, strict numeric/currency token validation).
+- **Join ambiguity and replay provenance (v0.53):** duplicate artifact-type
+  rejection in `Flow.Join`; fail-loud `AmbiguousJoinError` before commit with
+  candidates/node/event/run/generation/context hash and `ToDictionary()`;
+  opt-in `JoinDuplicatePolicy.LatestBy(...)`/`FromSelector(...)`;
+  `Replay.VerifyState`/`ReplayStateMismatch`/`ReplayDrift` and
+  `Replay.RecordProvenance` with `AuditReport.Replays`; `Flow.Warnings()`
+  (`join_multiple_producers`); same-Context pending-generation retry for an
+  ambiguous join.
 - **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
   trace columns, tags/annotations, comparison/export, trace redaction, canonical
   chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.
@@ -98,6 +120,16 @@ package boundaries.
 - **Records and explicit validators instead of Pydantic.** Serialization uses
   `System.Text.Json`; canonical JSON profiles differ from Python, so context
   hashes are deterministic within .NET but not byte-identical across languages.
+  The default .NET canonicalization tag is `reactifact-canonical-v1` (not
+  Python's `canonical-json-v1`), with a named canonicalizer registry for old
+  receipts.
+- **Join guards live on `Flow.Join`.** .NET has no `CorrelatedConsume`/
+  `JoinConsume` classes; duplicate-type rejection, `JoinDuplicatePolicy`
+  (`Error`/`LatestBy`/`FromSelector`), `AmbiguousJoinError` and replay
+  verification apply to `Flow.Join` and the runtime. Fail-loud node errors use
+  .NET's `NodeExecutionException` wrapper, with `AmbiguousJoinError` as the
+  inner exception; under `IsolateErrors` they are recorded as isolated node
+  errors.
 - **Type ids default to full CLR names** (`Namespace.Type`), with
   `[ArtifactType("...")]` for stable contracts. Persistent restoration requires
   registering types via `ArtifactTypes.Register<T>()`.

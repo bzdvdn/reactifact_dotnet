@@ -40,6 +40,34 @@ var report = await pipeline.RunAsync(
 отмену. `QueryAsync` — dense или гибридный поиск (RRF), фильтры metadata, ACL
 по principals, `minScore`, `maxPerDocument` (разнообразие), MMR и rerank.
 
+### Capture-квитанции при инжесте
+
+Передайте `capture: true` (или `captureStore: ...`, что включает capture) в
+`KnowledgePipeline`, чтобы фиксировать шаг извлечения для каждого
+изменившегося документа:
+
+```csharp
+using Reactifact;
+using Reactifact.Knowledge;
+
+var pipeline = new KnowledgePipeline(
+    new FilesystemConnector("./docs", sourceId: "docs"),
+    new HashEmbedder(16),
+    index: new MemoryIndex(),
+    archive: archive,
+    capture: true,
+    captureStore: new FileCaptureStore(".reactifact/knowledge/captures"));
+```
+
+Тогда `Document.Metadata["capture"]` содержит `SourceCapture` с SHA-256/размером
+сырых `RawDocument`, content type, fingerprint/revision источника, identity и
+config-хешем экстрактора и флагом `RawArchived`; архив, чанки и ссылки
+`IndexSource` его пробрасывают. При ошибке извлечения с `DocumentErrorMode.Collect`
+проваленная capture записывается в `IngestFailure.Capture`, а не скрывается.
+Прочитать её можно через `Capture.CaptureFromMetadata(document.Metadata)`.
+Это фиксирует воспроизводимость и drift извлечения, но не доказывает, что
+интерпретация источника верна.
+
 ## Коннекторы
 
 Все реализуют `IConnector`; листинговые также `IListingConnector` для

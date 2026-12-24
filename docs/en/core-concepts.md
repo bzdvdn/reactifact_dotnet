@@ -71,7 +71,12 @@ in the web UI.
   `AnyOf<T>` requires the same payload type; untyped `AnyOf` supports mixed
   types via `ctx.GetAny(name)`.
 - `flow.Join(a, b, c, keyA, keyB, keyC)` correlates 2–3 trigger ports by key and
-  wakes once all have matching artifacts.
+  wakes once all have matching artifacts. Each artifact type may appear once in
+  a group; multiple same-type artifacts matching one key fail loud with
+  `AmbiguousJoinError` before commit unless `onDuplicate:
+  JoinDuplicatePolicy.LatestBy(...)`/`FromSelector(...)` is explicit.
+  `Replay.VerifyState`/`RecordProvenance` guard same-Context retries, and
+  `flow.Warnings()` reports `join_multiple_producers`.
 - `Scope.ByField("QueryId")` (or `Scope.ByKey`) correlates inputs to a trigger;
   `WithOwner<T>()` limits correlation to artifacts owned by a type, matching
   the Python `Scope(field, Model)` semantic. Apply with `scope:` on a node or

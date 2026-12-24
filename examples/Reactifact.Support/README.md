@@ -33,7 +33,7 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
 
 | File | Role |
 | --- | --- |
-| `Models.cs` | Typed request/order/policy/refund/reply artifacts and `ApprovalDecision`. |
+| `Models.cs` | Typed request/order/policy/refund/reply artifacts, `ApprovalState` and `ApprovalDecision`. |
 | `Services.cs` | Fake order/policy clients and data loading. |
 | `SupportFlow.cs` | Flow assembly: lookup, retrieve, join, decide, approval HITL, reply, finalize. |
 | `SupportChat.cs` | Chat reply/state/history adaptation. |
@@ -45,21 +45,28 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
 ## Audit and integrity
 
 - **The model does not compute money.** `decide` is deterministic; the model may
-  only rephrase the reply and a response that drops the order id or changes the
-  amount is ignored (the deterministic reply is used).
+  only rephrase the reply and a response that drops the order id, changes the
+  amount or introduces any fabricated numeric/currency token (`$1,000`,
+  `€89.00`) is ignored (the deterministic reply is used).
 - **Idempotency is business-keyed.** `Order`, `Policy` and `Decision` use
-  stable order-scoped ids; `Decision.RefundKey` is
-  `refund:{order_id}:{policy_version}` (`PolicyVersion` is the hash of the
-  refund rules in `policy.json`). The same order asked about in two sessions
-  yields the same external refund idempotency key instead of two credits.
+  stable order-scoped ids; `Decision.RefundKey` is `refund:{order_id}`.
+  `PolicyVersion` stays in the `Decision` content hash and approval binding,
+  not in the external refund idempotency key. The same order asked about in two
+  sessions—or after a policy bump—yields the same `RefundKey` instead of two
+  credits.
 - **Approval is bound to the decision and expires.** The manager approval
-  `PendingQuestion` records the exact `Decision` content hash, policy version,
-  refund key and `approval_ttl_seconds` from `policy.json`; `finalize` refuses a
-  stale or expired approval with an escalated reply instead of applying a
-  recomputed amount.
+  `PendingQuestion` records the exact `Decision` content hash with its
+  `decision_hash_algorithm` (`sha256`) and `decision_hash_canonicalization`
+  tags, policy version, refund key and `approval_ttl_seconds` from
+  `policy.json`. `SupportFlow.GetApprovalState` / `ApprovalRejection` classify
+  invalid approvals as `Stale` or `Expired`; `finalize` refuses them instead of
+  applying a recomputed amount, and `Reply.ApprovalState` records
+  `Approved`/`Rejected`/`Stale`/`Expired` so an expired request is not read as
+  a manager rejection in the audit trail.
 - **Audit receipts.** Build a portable receipt with `Audit.BuildReport(context,
-  reply)` (JSON or Markdown); set `REACTIFACT_CODE_VERSION` to the deployment
-  git SHA and pass `metadata` such as `policy_version`.
+  reply)` (JSON or Markdown); set `REACTIFACT_CODE_VERSION` and optionally
+  `REACTIFACT_CODE_VERSION_DIRTY` to deployment metadata and pass `metadata`
+  such as `policy_version`.
 
 ## Configuration
 

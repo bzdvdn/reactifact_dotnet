@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.51.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-408%20passing-15803d)](tests/Reactifact.Tests)
+[![Version](https://img.shields.io/badge/version-v0.53.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Tests](https://img.shields.io/badge/tests-433%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -37,7 +37,7 @@ AI dependency.
 
 | Package | Description |
 | --- | --- |
-| `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, provenance, hashing, audit receipts, HITL, token/cost budgets, pricing/quota tracking, scenarios, eval JSON/JSONL datasets, parallel eval, recipes (`PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm`), `Source` APIs and `WebSource`. |
+| `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow` with join ambiguity guards, `Runtime`, provenance, hashing, audit/capture receipts, replay provenance, calibration fixtures, HITL, token/cost budgets, pricing/quota tracking, scenarios, eval datasets, recipes (`PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm`), `Source` APIs and `WebSource`. |
 | `Reactifact.AI` | Own AI layer: `ILLMProvider`, OpenAI-compatible/Anthropic/Gemini/Ollama providers, image/speech/transcription providers, `ToolLoop` with token/cost/quota accounting, `AccountedLLMProvider`, `AddToolAgent`, `[Tool]`, structured output, LLM judge, resilience. |
 | `Reactifact.A2A` | Agent2Agent JSON-RPC 0.3 client (`A2AClient`, `A2AAgentTool`), ASP.NET Core server router (`MapA2A`, agent card, tasks, SSE) and remote-agent Flow node with HITL. |
 | `Reactifact.AI.Microsoft` | Optional bridge to `Microsoft.Extensions.AI` (`IChatClient`, `AgentTools`). |
@@ -152,8 +152,10 @@ var hits = await pipeline.QueryAsync("how to rotate tokens", topK: 5, hybrid: tr
 - Operations: incremental `IDocStore`, archive, `IJobLedger` (SQLite/PostgreSQL),
   `KnowledgeJobRunner`, `KnowledgeRefresher`, CLI `knowledge sync|jobs` and
   reusable `MapKnowledge` status/job endpoints.
-- Flow recipes: `AddSearchSources`, `AddMaterializeDoc`, `IngestStep`,
-  `KnowledgeEval.CasesFromDataset` and `SourceSearch` fan-out.
+- Flow recipes: `AddSearchSources`, `AddMaterializeDoc` (optional raw-source
+  capture receipts), `IngestStep`, `KnowledgeEval.CasesFromDataset` and
+  `SourceSearch` fan-out; `KnowledgePipeline(capture: true)` attaches
+  `SourceCapture` metadata to documents, chunks and failures.
 
 ## Observability, safety and persistence
 
@@ -163,6 +165,9 @@ var hits = await pipeline.QueryAsync("how to rotate tokens", topK: 5, hybrid: tr
   `generation`, `agent`, `request_id`) via `Reactifact.Logging`.
 - Guardrails, `PermissionPolicy`/`IAuthorizer`, prompt masking, outbox retry,
   budgets, cancellation and `ScenarioLab` regression scenarios.
+- Audit receipts with canonicalization tags, capture verification/attestation
+  collision flags, replay provenance, join ambiguity replay handles and fixture
+  calibration (`FixtureManifest`, `CalibrationReport`).
 - SQLite/PostgreSQL persistence for sessions, checkpoints and traces; replay
   verification; `Context.Branch`/`Merge` with per-type conflict resolvers.
 
@@ -192,10 +197,11 @@ dotnet format Reactifact.sln --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 408 tests including public API approval, trace UI, CLI,
+The test suite covers 433 tests including public API approval, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
-LLM judge, token/cost/quota accounting, audit receipts, recipes, sandbox,
-A2A/media/video providers and DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
+LLM judge, token/cost/quota accounting, audit/capture/replay receipts,
+calibration, join ambiguity guards, recipes, sandbox, A2A/media/video providers
+and DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
 all packages plus the `reactifact` tool. Update the approved public API intentionally with:
 
 ```bash
@@ -219,7 +225,8 @@ docs/adr/            architecture decision records
 
 Reactifact for .NET tracks the Python v0.46 feature set with v0.47 AI
 production hardening, v0.48 recipe/example parity, v0.49 remaining examples,
-v0.50 A2A/media providers and v0.51 video/small examples: typed runtime,
+v0.50 A2A/media providers, v0.51 video/small examples, v0.52 capture/audit/
+calibration hardening and v0.53 join ambiguity/replay guards: typed runtime,
 provenance/replay, AI tool loop/HITL, token/cost/quota accounting, LLM judge,
 parallel eval with JSON/JSONL datasets, `PlanExecute`/`MapReduce`/
 `ReflectionLoop`/`Swarm` recipes, sandboxed tools, ASP.NET Core web/SSE/traces,

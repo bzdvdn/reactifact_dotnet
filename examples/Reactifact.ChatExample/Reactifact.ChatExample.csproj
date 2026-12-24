@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Reactifact.ChatExample</AssemblyName>
     <RootNamespace>Reactifact.ChatExampleNamespace</RootNamespace>
-    <Version>0.51.0</Version>
+    <Version>0.53.0</Version>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" /></ItemGroup>
 </Project>
