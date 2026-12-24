@@ -47,6 +47,9 @@
     <ProjectReference Include="..\..\examples\Reactifact.KnowledgeFormats\Reactifact.KnowledgeFormats.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.Outbox\Reactifact.Outbox.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.Masking\Reactifact.MaskingExample.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.CodeReview\Reactifact.CodeReview.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.ForkLab\Reactifact.ForkLab.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.Workspaces\Reactifact.Workspaces.csproj" />
   </ItemGroup>
 
 </Project>

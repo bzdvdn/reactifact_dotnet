@@ -25,6 +25,9 @@
     <Project Path="examples/Reactifact.Support/Reactifact.Support.csproj" />
     <Project Path="examples/Reactifact.Outbox/Reactifact.Outbox.csproj" />
     <Project Path="examples/Reactifact.Masking/Reactifact.MaskingExample.csproj" />
+    <Project Path="examples/Reactifact.CodeReview/Reactifact.CodeReview.csproj" />
+    <Project Path="examples/Reactifact.ForkLab/Reactifact.ForkLab.csproj" />
+    <Project Path="examples/Reactifact.Workspaces/Reactifact.Workspaces.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Reactifact.Tests/Reactifact.Tests.csproj" />

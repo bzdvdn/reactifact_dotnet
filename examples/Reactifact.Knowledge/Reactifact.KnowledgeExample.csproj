@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Reactifact.KnowledgeExample</AssemblyName>
     <RootNamespace>Reactifact.KnowledgeExample</RootNamespace>
-    <Version>0.46.0</Version>
+    <Version>0.47.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />

@@ -90,43 +90,7 @@ public static class DevOpsServer
         {
             options.TraceStore = trace;
             options.IncludeTrace = true;
-            options.TraceColumns =
-            [
-                new TraceColumn
-                {
-                    Label = "Question",
-                    Agent = "route",
-                    Type = ArtifactTypes.IdOf(typeof(UserMsg)),
-                    Field = "text",
-                    Direction = TraceColumnDirection.Read,
-                    EventArtifact = true,
-                    Scope = TraceColumnScope.RelatedRun,
-                    Follow = TraceColumnFollow.ResumedQuestion,
-                },
-                new TraceColumn
-                {
-                    Label = "Pending",
-                    Type = ArtifactTypes.IdOf(typeof(PendingQuestion)),
-                    Field = "question",
-                    Direction = TraceColumnDirection.Write,
-                },
-                new TraceColumn
-                {
-                    Label = "User reply",
-                    Type = ArtifactTypes.IdOf(typeof(PendingQuestion)),
-                    Field = "resolution",
-                    Direction = TraceColumnDirection.Read,
-                    Scope = TraceColumnScope.RelatedRun,
-                    Follow = TraceColumnFollow.AnsweredQuestion,
-                },
-                new TraceColumn
-                {
-                    Label = "Answer",
-                    Type = ArtifactTypes.IdOf(typeof(ChatReply)),
-                    Field = "text",
-                    Scope = TraceColumnScope.Session,
-                },
-            ];
+            options.TraceColumns = BuildTraceColumns();
         });
 
         web.MapOnlineEval(DevOpsOnlineEval.BuildEvaluator(trace));
@@ -159,6 +123,45 @@ public static class DevOpsServer
         }
         return web;
     }
+
+    /// <summary>Trace columns shared by the DevOps dashboard and the Workspaces example.</summary>
+    public static IReadOnlyList<TraceColumn> BuildTraceColumns() =>
+    [
+        new TraceColumn
+        {
+            Label = "Question",
+            Agent = "route",
+            Type = ArtifactTypes.IdOf(typeof(UserMsg)),
+            Field = "text",
+            Direction = TraceColumnDirection.Read,
+            EventArtifact = true,
+            Scope = TraceColumnScope.RelatedRun,
+            Follow = TraceColumnFollow.ResumedQuestion,
+        },
+        new TraceColumn
+        {
+            Label = "Pending",
+            Type = ArtifactTypes.IdOf(typeof(PendingQuestion)),
+            Field = "question",
+            Direction = TraceColumnDirection.Write,
+        },
+        new TraceColumn
+        {
+            Label = "User reply",
+            Type = ArtifactTypes.IdOf(typeof(PendingQuestion)),
+            Field = "resolution",
+            Direction = TraceColumnDirection.Read,
+            Scope = TraceColumnScope.RelatedRun,
+            Follow = TraceColumnFollow.AnsweredQuestion,
+        },
+        new TraceColumn
+        {
+            Label = "Answer",
+            Type = ArtifactTypes.IdOf(typeof(ChatReply)),
+            Field = "text",
+            Scope = TraceColumnScope.Session,
+        },
+    ];
 
     private static string? ResolveUser(HttpContext context, out IResult? failure)
     {
