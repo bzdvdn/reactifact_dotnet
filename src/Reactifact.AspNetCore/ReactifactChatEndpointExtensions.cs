@@ -46,25 +46,27 @@ public static class ReactifactChatEndpointExtensions
             MaxRequestBodyBytes = options.MaxRequestBodyBytes,
         });
         var group = endpoints.MapGroup(prefix.TrimEnd('/'));
-        group.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, chat)));
-        group.MapPost("/chat/stream", (Delegate)((HttpContext context) => HandleLegacyChatStreamAsync(context, chat)));
+        group.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, chat, options)));
+        group.MapPost("/chat/stream", (Delegate)((HttpContext context) =>
+            HandleLegacyChatStreamAsync(context, chat, options)));
         group.MapGet("/chat/history/{sessionId}", (string sessionId, HttpContext context) =>
-            HandleLegacyHistoryAsync(options, sessionId, context.RequestAborted));
-        group.MapPost("/api/chat/stream", (Delegate)((HttpContext context) => HandleCanonicalChatStreamAsync(context, chat)));
-        group.MapPost("/api/chat", (Delegate)((HttpContext context) => HandleCanonicalChatAsync(context, chat)));
+            HandleLegacyHistoryAsync(options, chat, sessionId, context));
+        group.MapPost("/api/chat/stream", (Delegate)((HttpContext context) =>
+            HandleCanonicalChatStreamAsync(context, chat, options)));
+        group.MapPost("/api/chat", (Delegate)((HttpContext context) => HandleCanonicalChatAsync(context, chat, options)));
         group.MapGet("/api/runs/{sessionId}", (string sessionId, HttpContext context) =>
-            HandleRunHistoryAsync(sessionId, context, chat));
+            HandleRunHistoryAsync(sessionId, context, chat, options));
         group.MapDelete("/api/runs/{sessionId}", (string sessionId, HttpContext context) =>
-            HandleDeleteRunAsync(sessionId, context, chat));
+            HandleDeleteRunAsync(sessionId, context, chat, options));
         group.MapGet("/runs/{sessionId}", (string sessionId, HttpContext context) =>
-            HandleRunHistoryAsync(sessionId, context, chat));
+            HandleRunHistoryAsync(sessionId, context, chat, options));
         group.MapDelete("/runs/{sessionId}", (string sessionId, HttpContext context) =>
-            HandleDeleteRunAsync(sessionId, context, chat));
+            HandleDeleteRunAsync(sessionId, context, chat, options));
         EndpointSecurity.Apply(endpoints, group, options.RequireAuthorization);
         return group;
     }
 
-    private static async Task<IResult> HandleChatAsync(HttpContext context, Chat chat)
+    private static async Task<IResult> HandleChatAsync(HttpContext context, Chat chat, ReactifactChatOptions options)
     {
         if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
         {
@@ -76,11 +78,21 @@ public static class ReactifactChatEndpointExtensions
             return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
                 JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
         }
+        var ownerId = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        if (await CheckAccessAsync(chat, request.SessionId, ownerId, context.RequestAborted).ConfigureAwait(false)
+            is { } denied)
+        {
+            return denied;
+        }
         try
         {
-            var turn = await chat.InvokeAsync(request.Message, request.SessionId, context.RequestAborted)
+            var turn = await chat.InvokeAsync(request.Message, request.SessionId, ownerId, context.RequestAborted)
                 .ConfigureAwait(false);
             return Results.Json(ToLegacyReply(turn), JsonDefaults.Options);
+        }
+        catch (SessionAccessDeniedException)
+        {
+            return Forbidden();
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -96,7 +108,8 @@ public static class ReactifactChatEndpointExtensions
         }
     }
 
-    private static async Task<IResult> HandleLegacyChatStreamAsync(HttpContext context, Chat chat)
+    private static async Task<IResult> HandleLegacyChatStreamAsync(
+        HttpContext context, Chat chat, ReactifactChatOptions options)
     {
         if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
         {
@@ -108,11 +121,17 @@ public static class ReactifactChatEndpointExtensions
             return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
                 JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
         }
+        var ownerId = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        if (await CheckAccessAsync(chat, request.SessionId, ownerId, context.RequestAborted).ConfigureAwait(false)
+            is { } denied)
+        {
+            return denied;
+        }
         await StartChatSseAsync(context).ConfigureAwait(false);
         try
         {
-            await foreach (var item in chat.StreamAsync(request.Message, request.SessionId, context.RequestAborted)
-                               .ConfigureAwait(false))
+            await foreach (var item in chat.StreamAsync(request.Message, request.SessionId, ownerId,
+                               context.RequestAborted).ConfigureAwait(false))
             {
                 if (item.Kind == ChatEventKind.Session)
                 {
@@ -150,7 +169,8 @@ public static class ReactifactChatEndpointExtensions
         return Results.Empty;
     }
 
-    private static async Task<IResult> HandleCanonicalChatStreamAsync(HttpContext context, Chat chat)
+    private static async Task<IResult> HandleCanonicalChatStreamAsync(
+        HttpContext context, Chat chat, ReactifactChatOptions options)
     {
         if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
         {
@@ -162,11 +182,17 @@ public static class ReactifactChatEndpointExtensions
             return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
                 JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
         }
+        var ownerId = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        if (await CheckAccessAsync(chat, request.Value.SessionId, ownerId, context.RequestAborted)
+                .ConfigureAwait(false) is { } denied)
+        {
+            return denied;
+        }
         await StartChatSseAsync(context).ConfigureAwait(false);
         try
         {
-            await foreach (var item in chat.StreamAsync(request.Value.Message, request.Value.SessionId, context.RequestAborted)
-                               .ConfigureAwait(false))
+            await foreach (var item in chat.StreamAsync(request.Value.Message, request.Value.SessionId, ownerId,
+                               context.RequestAborted).ConfigureAwait(false))
             {
                 switch (item.Kind)
                 {
@@ -219,7 +245,8 @@ public static class ReactifactChatEndpointExtensions
         return Results.Empty;
     }
 
-    private static async Task<IResult> HandleCanonicalChatAsync(HttpContext context, Chat chat)
+    private static async Task<IResult> HandleCanonicalChatAsync(
+        HttpContext context, Chat chat, ReactifactChatOptions options)
     {
         if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
         {
@@ -231,28 +258,80 @@ public static class ReactifactChatEndpointExtensions
             return Results.Json(new Dictionary<string, object?> { ["error"] = error ?? "invalid request" },
                 JsonDefaults.Options, statusCode: StatusCodes.Status400BadRequest);
         }
-        var turn = await chat.InvokeAsync(request.Value.Message, request.Value.SessionId, context.RequestAborted)
-            .ConfigureAwait(false);
-        return Results.Json(turn, JsonDefaults.Options);
+        var ownerId = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        if (await CheckAccessAsync(chat, request.Value.SessionId, ownerId, context.RequestAborted)
+                .ConfigureAwait(false) is { } denied)
+        {
+            return denied;
+        }
+        try
+        {
+            var turn = await chat.InvokeAsync(request.Value.Message, request.Value.SessionId, ownerId,
+                context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(turn, JsonDefaults.Options);
+        }
+        catch (SessionAccessDeniedException)
+        {
+            return Forbidden();
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Results.Json(new Dictionary<string, object?>
+            {
+                ["error"] = chat.Options.ExposeErrorDetails ? ex.Message : "chat_failed",
+            },
+                JsonDefaults.Options, statusCode: StatusCodes.Status500InternalServerError);
+        }
     }
 
-    private static async Task<IResult> HandleRunHistoryAsync(string sessionId, HttpContext context, Chat chat)
+    private static async Task<IResult> HandleRunHistoryAsync(
+        string sessionId, HttpContext context, Chat chat, ReactifactChatOptions options)
     {
-        var state = await chat.HistoryAsync(sessionId, context.RequestAborted).ConfigureAwait(false);
-        return Results.Json(state, JsonDefaults.Options);
+        var ownerId = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        try
+        {
+            var state = await chat.HistoryAsync(sessionId, ownerId, context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(state, JsonDefaults.Options);
+        }
+        catch (SessionAccessDeniedException)
+        {
+            return Forbidden();
+        }
     }
 
-    private static async Task<IResult> HandleDeleteRunAsync(string sessionId, HttpContext context, Chat chat)
+    private static async Task<IResult> HandleDeleteRunAsync(
+        string sessionId, HttpContext context, Chat chat, ReactifactChatOptions options)
     {
-        await chat.DeleteSessionAsync(sessionId, context.RequestAborted).ConfigureAwait(false);
-        return Results.Json(new Dictionary<string, object?> { ["ok"] = true }, JsonDefaults.Options);
+        var ownerId = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        try
+        {
+            await chat.DeleteSessionAsync(sessionId, ownerId, context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(new Dictionary<string, object?> { ["ok"] = true }, JsonDefaults.Options);
+        }
+        catch (SessionAccessDeniedException)
+        {
+            return Forbidden();
+        }
     }
 
     private static async Task<IResult> HandleLegacyHistoryAsync(
-        ReactifactChatOptions options, string sessionId, CancellationToken cancellationToken)
+        ReactifactChatOptions options, Chat chat, string sessionId, HttpContext context)
     {
+        var ownerId = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        try
+        {
+            await chat.CheckAccessAsync(sessionId, ownerId, context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (SessionAccessDeniedException)
+        {
+            return Forbidden();
+        }
         var saved = options.Store is IAsyncSessionStore asyncStore
-            ? await asyncStore.LoadAsync(sessionId, cancellationToken).ConfigureAwait(false)
+            ? await asyncStore.LoadAsync(sessionId, context.RequestAborted).ConfigureAwait(false)
             : options.Store.Load(sessionId);
         if (saved is null)
         {
@@ -341,6 +420,28 @@ public static class ReactifactChatEndpointExtensions
             return ((message!, string.IsNullOrWhiteSpace(sessionId) ? null : sessionId), null);
         }
     }
+
+    private static async ValueTask<IResult?> CheckAccessAsync(
+        Chat chat, string? sessionId, string? ownerId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return null;
+        }
+        try
+        {
+            await chat.CheckAccessAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (SessionAccessDeniedException)
+        {
+            return Forbidden();
+        }
+    }
+
+    private static IResult Forbidden() =>
+        Results.Json(new Dictionary<string, object?> { ["error"] = "session access denied" },
+            JsonDefaults.Options, statusCode: StatusCodes.Status403Forbidden);
 
     private static async Task StartChatSseAsync(HttpContext context)
     {

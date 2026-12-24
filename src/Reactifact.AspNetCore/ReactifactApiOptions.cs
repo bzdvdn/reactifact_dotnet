@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace Reactifact.AspNetCore;
 
 /// <summary>Options for <c>MapReactifact</c>.</summary>
@@ -55,4 +57,16 @@ public sealed class ReactifactApiOptions
 
     /// <summary>Maximum accepted HTTP request body size in bytes; 0 disables the check (default 1 MiB).</summary>
     public long MaxRequestBodyBytes { get; set; } = 1024 * 1024;
+
+    /// <summary>
+    /// Optional resolver for the current owner/principal id. Defaults to the
+    /// authenticated user's name identifier/subject/name.
+    /// </summary>
+    public Func<HttpContext, string?>? OwnerResolver { get; set; }
+
+    /// <summary>
+    /// Show traces without an owner id to authenticated users. False by default
+    /// so legacy unowned traces do not leak across tenants.
+    /// </summary>
+    public bool AllowUnownedTraces { get; set; }
 }

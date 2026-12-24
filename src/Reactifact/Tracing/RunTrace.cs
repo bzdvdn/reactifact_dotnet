@@ -45,6 +45,9 @@ public sealed record RunTrace
     /// <summary>Chat session id associated with this run, when known.</summary>
     public string SessionId { get; init; } = "";
 
+    /// <summary>Owner/principal id associated with this run, when known.</summary>
+    public string OwnerId { get; init; } = "";
+
     /// <summary>Workspace/tenant scope associated with this run, when known.</summary>
     public string Scope { get; init; } = "";
 

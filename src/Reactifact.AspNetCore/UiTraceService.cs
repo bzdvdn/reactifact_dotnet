@@ -29,7 +29,7 @@ internal sealed class UiTraceService
         var byId = new Dictionary<string, RunTrace>(StringComparer.Ordinal);
         foreach (var trace in _store.List())
         {
-            if (!_deleted.Contains(trace.Id))
+            if (!_deleted.Contains(trace.Id) && TraceAccessScope.CanSee(trace))
             {
                 byId[trace.Id] = trace;
             }
@@ -43,7 +43,8 @@ internal sealed class UiTraceService
         {
             return null;
         }
-        return _store.Get(id);
+        var trace = _store.Get(id);
+        return trace is not null && TraceAccessScope.CanSee(trace) ? trace : null;
     }
 
     public IReadOnlyList<Dictionary<string, object?>> Annotations(string traceId)
@@ -136,13 +137,20 @@ internal sealed class UiTraceService
     {
         if (_review is not null)
         {
-            var reviewed = _review.ListTags().Select(item => new Dictionary<string, object?>
-            {
-                ["name"] = item.Name,
-                ["color"] = item.Color,
-                ["count"] = item.Count,
-                ["created_at"] = item.CreatedAt,
-            }).ToArray();
+            var visibleIds = AllTraces().Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
+            var counts = visibleIds
+                .SelectMany(id => _review.Annotations(id))
+                .GroupBy(annotation => annotation.Tag, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+            var reviewed = _review.ListTags()
+                .Where(item => counts.ContainsKey(item.Name))
+                .Select(item => new Dictionary<string, object?>
+                {
+                    ["name"] = item.Name,
+                    ["color"] = item.Color,
+                    ["count"] = counts[item.Name],
+                    ["created_at"] = item.CreatedAt,
+                }).ToArray();
             return new Dictionary<string, object?>
             {
                 ["items"] = reviewed,
@@ -162,9 +170,10 @@ internal sealed class UiTraceService
         lock (_gate)
         {
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            var visible = AllTraces().Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var pair in _annotations)
             {
-                if (_deleted.Contains(pair.Key))
+                if (_deleted.Contains(pair.Key) || !visible.Contains(pair.Key))
                 {
                     continue;
                 }
@@ -234,7 +243,7 @@ internal sealed class UiTraceService
 
     public int UntagRuns(IEnumerable<string> ids, string tag)
     {
-        var traceIds = ids.Distinct(StringComparer.Ordinal).ToArray();
+        var traceIds = ids.Where(id => Find(id) is not null).Distinct(StringComparer.Ordinal).ToArray();
         if (_review is not null)
         {
             return _review.UntagRuns(traceIds, tag);

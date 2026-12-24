@@ -6,7 +6,7 @@ namespace Reactifact.Sqlite;
 /// SQLite-backed session store: one row per session holding the serialized
 /// <see cref="Context"/> snapshot plus an optimistic revision column.
 /// </summary>
-public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore
+public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _connectionString;
@@ -191,6 +191,72 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore
     public IReadOnlyList<string> List() => ListAsync().AsTask().GetAwaiter().GetResult();
 
     /// <inheritdoc />
+    public async ValueTask<string?> GetOwnerAsync(string sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT owner_id FROM reactifact_sessions WHERE session_id = $id;";
+            command.Parameters.AddWithValue("$id", sessionId);
+            var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            return value is string owner && owner.Length > 0 ? owner : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> TryClaimOwnerAsync(string sessionId, string ownerId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE reactifact_sessions
+                SET owner_id = $owner
+                WHERE session_id = $id AND (owner_id IS NULL OR owner_id = $owner);
+                """;
+            command.Parameters.AddWithValue("$owner", ownerId);
+            command.Parameters.AddWithValue("$id", sessionId);
+            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RemoveOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE reactifact_sessions SET owner_id = NULL WHERE session_id = $id;";
+            command.Parameters.AddWithValue("$id", sessionId);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -237,28 +303,31 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore
                 session_id TEXT PRIMARY KEY NOT NULL,
                 json TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                revision INTEGER NOT NULL DEFAULT 0
+                revision INTEGER NOT NULL DEFAULT 0,
+                owner_id TEXT NULL
             );
             """;
         command.ExecuteNonQuery();
-        using var columns = connection.CreateCommand();
-        columns.CommandText = "PRAGMA table_info(reactifact_sessions);";
-        var hasRevision = false;
-        using (var reader = columns.ExecuteReader())
+        var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var columns = connection.CreateCommand())
         {
+            columns.CommandText = "PRAGMA table_info(reactifact_sessions);";
+            using var reader = columns.ExecuteReader();
             while (reader.Read())
             {
-                if (string.Equals(reader.GetString(1), "revision", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasRevision = true;
-                    break;
-                }
+                existingColumns.Add(reader.GetString(1));
             }
         }
-        if (!hasRevision)
+        if (!existingColumns.Contains("revision"))
         {
             using var migrate = connection.CreateCommand();
             migrate.CommandText = "ALTER TABLE reactifact_sessions ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;";
+            migrate.ExecuteNonQuery();
+        }
+        if (!existingColumns.Contains("owner_id"))
+        {
+            using var migrate = connection.CreateCommand();
+            migrate.CommandText = "ALTER TABLE reactifact_sessions ADD COLUMN owner_id TEXT NULL;";
             migrate.ExecuteNonQuery();
         }
     }

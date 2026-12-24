@@ -13,7 +13,7 @@ namespace Reactifact.Postgres;
 /// Tables live in the <c>reactifact</c> schema by default; pass
 /// <c>schema: "public"</c> or <c>schema: null</c> for legacy/search_path tables.
 /// </summary>
-public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore
+public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore
 {
     private const string Table = "reactifact_sessions";
     private const string LogTable = "reactifact_session_log";
@@ -269,6 +269,78 @@ public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore
         }
     }
 
+    /// <inheritdoc />
+    public async ValueTask<string?> GetOwnerAsync(string sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureSchema();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT owner_id FROM {TableName()} WHERE session_id = @id;";
+            command.Parameters.AddWithValue("id", sessionId);
+            var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            return value is string owner && owner.Length > 0 ? owner : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> TryClaimOwnerAsync(string sessionId, string ownerId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureSchema();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            using var command = connection.CreateCommand();
+            command.CommandText = $"""
+                UPDATE {TableName()}
+                SET owner_id = @owner
+                WHERE session_id = @id AND (owner_id IS NULL OR owner_id = @owner);
+                """;
+            command.Parameters.AddWithValue("owner", ownerId);
+            command.Parameters.AddWithValue("id", sessionId);
+            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RemoveOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureSchema();
+            await using var connection = new NpgsqlConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            using var command = connection.CreateCommand();
+            command.CommandText = $"UPDATE {TableName()} SET owner_id = NULL WHERE session_id = @id;";
+            command.Parameters.AddWithValue("id", sessionId);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private static ContextSnapshot Merge(string baseJson, IReadOnlyList<SessionDelta> deltas)
     {
         var baseSnapshot = JsonSerializer.Deserialize<ContextSnapshot>(baseJson, JsonDefaults.Options)
@@ -484,10 +556,13 @@ public sealed class PostgresSessionStore : IAsyncConcurrentSessionStore
                     session_id TEXT PRIMARY KEY NOT NULL,
                     json JSONB NOT NULL,
                     updated_at TIMESTAMPTZ NOT NULL,
-                    revision BIGINT NOT NULL DEFAULT 0
+                    revision BIGINT NOT NULL DEFAULT 0,
+                    owner_id TEXT NULL
                 );
                 ALTER TABLE {TableName()}
                     ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0;
+                ALTER TABLE {TableName()}
+                    ADD COLUMN IF NOT EXISTS owner_id TEXT NULL;
                 """;
             sessions.ExecuteNonQuery();
         }

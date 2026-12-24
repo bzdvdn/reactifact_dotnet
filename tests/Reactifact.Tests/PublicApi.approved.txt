@@ -423,10 +423,15 @@ type Reactifact.Chat : System.Object
   ctor (Reactifact.Application, Reactifact.ChatConfig)
   prop Reactifact.Application Application { get; }
   prop Reactifact.ChatConfig Options { get; }
+  method System.Threading.Tasks.ValueTask CheckAccessAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Boolean DeleteSession(System.String)
+  method System.Threading.Tasks.Task<System.Boolean> DeleteSessionAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<System.Boolean> DeleteSessionAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.Task<System.Object> HistoryAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<System.Object> HistoryAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.Task<Reactifact.ChatTurnResult> InvokeAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<Reactifact.ChatTurnResult> InvokeAsync(System.String, System.String, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.ChatEvent> StreamAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
   method System.Collections.Generic.IAsyncEnumerable<Reactifact.ChatEvent> StreamAsync(System.String, System.String, System.Threading.CancellationToken)
 type Reactifact.ChatConfig : System.Object
   ctor ()
@@ -908,19 +913,22 @@ type Reactifact.FileKeyValueStore : System.Object | Reactifact.IKeyValueStore
   method System.String Get(System.String)
   method System.Collections.Generic.IReadOnlyList<System.String> Keys()
   method System.Void Set(System.String, System.String)
-type Reactifact.FileSessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionStore
+type Reactifact.FileSessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionOwnerStore, Reactifact.ISessionStore
   ctor (System.String)
   prop System.String DirectoryPath { get; }
   method System.Boolean Delete(System.String)
   method System.Threading.Tasks.ValueTask<System.Boolean> DeleteAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.String> GetOwnerAsync(System.String, System.Threading.CancellationToken)
   method System.Collections.Generic.IReadOnlyList<System.String> List()
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken)
   method Reactifact.Context Load(System.String)
   method System.Threading.Tasks.ValueTask<Reactifact.Context> LoadAsync(System.String, System.Threading.CancellationToken)
   method Reactifact.Context LoadVersioned(System.String, System.Int64&)
   method System.Threading.Tasks.ValueTask<System.ValueTuple<Reactifact.Context, System.Int64>> LoadVersionedAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask RemoveOwnerAsync(System.String, System.Threading.CancellationToken)
   method System.Void Save(System.String, Reactifact.Context)
   method System.Threading.Tasks.ValueTask SaveAsync(System.String, Reactifact.Context, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Boolean> TryClaimOwnerAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Boolean TrySave(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Int64&)
   method System.Threading.Tasks.ValueTask<System.ValueTuple<System.Boolean, System.Int64>> TrySaveAsync(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Threading.CancellationToken)
 type Reactifact.FileSystemSource : System.Object | Reactifact.ISource
@@ -1174,6 +1182,10 @@ type Reactifact.IReflectionReview : void
   prop System.Int32 Round { get; set; }
   prop System.Double Score { get; set; }
   prop System.String TopicId { get; set; }
+type Reactifact.ISessionOwnerStore : void
+  method abstract System.Threading.Tasks.ValueTask<System.String> GetOwnerAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask RemoveOwnerAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.Boolean> TryClaimOwnerAsync(System.String, System.String, System.Threading.CancellationToken)
 type Reactifact.ISessionStore : void
   method abstract System.Boolean Delete(System.String)
   method abstract System.Collections.Generic.IReadOnlyList<System.String> List()
@@ -1215,18 +1227,21 @@ type Reactifact.InMemoryQuotaStore : System.Object | Reactifact.IQuotaStore
   ctor ()
   method Reactifact.QuotaWindow Get(System.String)
   method System.Void Set(System.String, Reactifact.QuotaWindow)
-type Reactifact.InMemorySessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionStore
+type Reactifact.InMemorySessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionOwnerStore, Reactifact.ISessionStore
   ctor ()
   method System.Boolean Delete(System.String)
   method System.Threading.Tasks.ValueTask<System.Boolean> DeleteAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.String> GetOwnerAsync(System.String, System.Threading.CancellationToken)
   method System.Collections.Generic.IReadOnlyList<System.String> List()
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken)
   method Reactifact.Context Load(System.String)
   method System.Threading.Tasks.ValueTask<Reactifact.Context> LoadAsync(System.String, System.Threading.CancellationToken)
   method Reactifact.Context LoadVersioned(System.String, System.Int64&)
   method System.Threading.Tasks.ValueTask<System.ValueTuple<Reactifact.Context, System.Int64>> LoadVersionedAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask RemoveOwnerAsync(System.String, System.Threading.CancellationToken)
   method System.Void Save(System.String, Reactifact.Context)
   method System.Threading.Tasks.ValueTask SaveAsync(System.String, Reactifact.Context, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Boolean> TryClaimOwnerAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Boolean TrySave(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Int64&)
   method System.Threading.Tasks.ValueTask<System.ValueTuple<System.Boolean, System.Int64>> TrySaveAsync(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Threading.CancellationToken)
 type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceReviewStore, Reactifact.ITraceStore
@@ -2338,6 +2353,7 @@ type Reactifact.ResolvedSource : System.Object | System.IEquatable<Reactifact.Re
   method static System.Boolean op_Inequality(Reactifact.ResolvedSource, Reactifact.ResolvedSource)
 type Reactifact.ResourceContext : System.Object | System.IEquatable<Reactifact.ResourceContext>
   ctor ()
+  prop System.String OwnerId { get; set; }
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Request { get; set; }
   prop System.String SessionId { get; set; }
   prop System.Nullable<System.Int32> Tick { get; set; }
@@ -2459,6 +2475,7 @@ type Reactifact.RunTrace : System.Object | System.IEquatable<Reactifact.RunTrace
   prop System.Collections.Generic.IReadOnlyList<Reactifact.LlmCallSpan> LlmCalls { get; set; }
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Metadata { get; set; }
   prop Reactifact.RunOutcome Outcome { get; set; }
+  prop System.String OwnerId { get; set; }
   prop System.String ParentRunId { get; set; }
   prop System.String ResumedQuestionId { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> ResumedQuestionIds { get; set; }
@@ -2578,6 +2595,9 @@ type Reactifact.Scope : System.Object
   method Reactifact.Scope WithOwner<TOwner>()
   method Reactifact.Scope WithOwner(System.Type)
   method static Reactifact.Scope op_Implicit(System.String)
+type Reactifact.SessionAccessDeniedException : System.UnauthorizedAccessException | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  prop System.String SessionId { get; }
 type Reactifact.SessionConcurrencyException : System.InvalidOperationException | System.Runtime.Serialization.ISerializable
   ctor (System.String)
   prop System.String SessionId { get; }

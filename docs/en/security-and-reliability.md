@@ -75,6 +75,20 @@ loopback, private/link-local/metadata IP ranges, disables automatic redirects
 and re-validates every redirect hop. The default HTTP client resolves and pins
 validated addresses during connection.
 
+## Session and trace ownership
+
+- Stores implementing `ISessionOwnerStore` (`InMemory`, `File`, `Sqlite`,
+  `Postgres`) persist the session owner. `Chat` checks the resolved owner on
+  every turn/history/delete operation and claims ownership on first owned save.
+- HTTP adapters resolve the owner from `HttpContext.User` by default
+  (`NameIdentifier` / `sub` / `oid` / `Name`) or a custom `OwnerResolver`.
+  Chat endpoints return `403` on owner mismatch and `Chat` throws
+  `SessionAccessDeniedException`.
+- Runs carry `ResourceContext.OwnerId` into `RunTrace.OwnerId`. Trace dashboard
+  endpoints filter reads/mutations to traces owned by the current principal;
+  unowned legacy traces are hidden by default (`AllowUnownedTraces = false`).
+- Legacy unowned sessions remain claimable by the first owner that saves them.
+
 ## Operational limits
 
 - HTTP adapters reject request bodies larger than `MaxRequestBodyBytes`

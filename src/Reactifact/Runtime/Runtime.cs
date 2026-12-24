@@ -147,6 +147,10 @@ internal sealed class Runtime(
                 if (resourceContext is not null)
                 {
                     trace = trace with { SessionId = resourceContext.SessionId };
+                    if (!string.IsNullOrWhiteSpace(resourceContext.OwnerId))
+                    {
+                        trace = trace with { OwnerId = resourceContext.OwnerId };
+                    }
                     if (resourceContext.Request.TryGetValue("scope", out var scope) && scope is not null)
                     {
                         trace = trace with { Scope = scope.ToString() ?? "" };

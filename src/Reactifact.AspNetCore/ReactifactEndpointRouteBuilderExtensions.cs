@@ -66,7 +66,8 @@ public static class ReactifactEndpointRouteBuilderExtensions
         ReactifactPagesEndpointExtensions.MapContractsPages(
             group, effective, prefix, "Reactifact contracts", options.TemplateDirectory);
         ReactifactPagesEndpointExtensions.MapTracePages(
-            group, store, prefix, "Reactifact traces", options.TemplateDirectory, options.TraceColumns);
+            group, store, prefix, "Reactifact traces", options.TemplateDirectory, options.TraceColumns,
+            options.OwnerResolver, options.AllowUnownedTraces);
         EndpointSecurity.Apply(endpoints, group, options.RequireAuthorization);
         return group;
     }
@@ -88,10 +89,11 @@ public static class ReactifactEndpointRouteBuilderExtensions
         }
         var runContext = new Context();
         runContext.Create(seed!);
+        var ownedApplication = WithOwner(application, context, options);
         try
         {
-            var run = await application.RunAsync(runContext, cancellationToken: context.RequestAborted).ConfigureAwait(false);
-            return Results.Json(RunResponseFactory.From(application, run, options.IncludeTrace), JsonDefaults.Options);
+            var run = await ownedApplication.RunAsync(runContext, cancellationToken: context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(RunResponseFactory.From(ownedApplication, run, options.IncludeTrace), JsonDefaults.Options);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -141,11 +143,12 @@ public static class ReactifactEndpointRouteBuilderExtensions
         });
         var writer = new ChannelProgress(channel.Writer);
         var drain = DrainProgressAsync(context.Response, channel.Reader, context.RequestAborted);
+        var ownedApplication = WithOwner(application, context, options);
         RunResult? run = null;
         Exception? error = null;
         try
         {
-            run = await application
+            run = await ownedApplication
                 .RunAsync(runContext, budget: null, progress: writer, cancellationToken: context.RequestAborted)
                 .ConfigureAwait(false);
         }
@@ -177,8 +180,16 @@ public static class ReactifactEndpointRouteBuilderExtensions
         await WriteSseAsync(
             context.Response,
             "result",
-            RunResponseFactory.From(application, run!, includeTrace: true),
+            RunResponseFactory.From(ownedApplication, run!, includeTrace: true),
             context.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static Application WithOwner(Application application, HttpContext context, ReactifactApiOptions options)
+    {
+        var owner = PrincipalResolver.Resolve(context, options.OwnerResolver);
+        return string.IsNullOrWhiteSpace(owner)
+            ? application
+            : application.WithResourceContext(application.ResourceContext with { OwnerId = owner });
     }
 
     private static async Task<(object? Seed, IResult? Error)> ReadSeedAsync(HttpContext context, Type seedType)

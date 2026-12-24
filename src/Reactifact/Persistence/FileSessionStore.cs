@@ -9,7 +9,7 @@ namespace Reactifact;
 /// Writes are atomic (temp file + move), session ids are encoded so any string
 /// is a safe file name, and optimistic revisions detect concurrent writers.
 /// </summary>
-public sealed class FileSessionStore : IAsyncConcurrentSessionStore
+public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _directory;
@@ -153,6 +153,11 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore
         try
         {
             var path = PathFor(sessionId);
+            var ownerPath = OwnerPathFor(sessionId);
+            if (File.Exists(ownerPath))
+            {
+                File.Delete(ownerPath);
+            }
             if (!File.Exists(path))
             {
                 return false;
@@ -194,6 +199,75 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore
     }
 
     private string PathFor(string sessionId) => Path.Combine(_directory, Encode(sessionId) + ".json");
+
+    private string OwnerPathFor(string sessionId) => Path.Combine(_directory, Encode(sessionId) + ".owner");
+
+    /// <inheritdoc />
+    public async ValueTask<string?> GetOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ValidateSessionId(sessionId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var path = OwnerPathFor(sessionId);
+            return File.Exists(path)
+                ? (await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false)).Trim()
+                : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> TryClaimOwnerAsync(string sessionId, string ownerId,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateSessionId(sessionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            if (!File.Exists(PathFor(sessionId)))
+            {
+                return false;
+            }
+            var ownerPath = OwnerPathFor(sessionId);
+            if (File.Exists(ownerPath))
+            {
+                var existing = (await File.ReadAllTextAsync(ownerPath, Encoding.UTF8, cancellationToken)
+                    .ConfigureAwait(false)).Trim();
+                return string.Equals(existing, ownerId, StringComparison.Ordinal);
+            }
+            await WriteAtomicAsync(ownerPath, ownerId, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RemoveOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ValidateSessionId(sessionId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var path = OwnerPathFor(sessionId);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     private async ValueTask<FileStream> AcquireLockFileAsync(string sessionId, CancellationToken cancellationToken)
     {

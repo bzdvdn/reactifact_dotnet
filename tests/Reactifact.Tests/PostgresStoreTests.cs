@@ -166,6 +166,10 @@ public class PostgresStoreTests
             var (asyncSaved, asyncRevision) = await store.TrySaveAsync("async", context, null);
             Assert.True(asyncSaved);
             Assert.Equal(1, asyncRevision);
+            Assert.True(await store.TryClaimOwnerAsync("async", "alice"));
+            Assert.Equal("alice", await store.GetOwnerAsync("async"));
+            Assert.False(await store.TryClaimOwnerAsync("async", "bob"));
+            Assert.True(await store.TryClaimOwnerAsync("async", "alice"));
             var (asyncLoaded, asyncLoadedRevision) = await store.LoadVersionedAsync("async");
             Assert.NotNull(asyncLoaded);
             Assert.Equal(1, asyncLoadedRevision);

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace Reactifact.AspNetCore;
 
 /// <summary>Options for session-based HTTP chat endpoints.</summary>
@@ -43,6 +45,12 @@ public sealed class ReactifactChatOptions
 
     /// <summary>Maximum accepted HTTP request body size in bytes; 0 disables the check (default 1 MiB).</summary>
     public long MaxRequestBodyBytes { get; init; } = 1024 * 1024;
+
+    /// <summary>
+    /// Optional resolver for the current owner/principal id. Defaults to the
+    /// authenticated user's name identifier/subject/name.
+    /// </summary>
+    public Func<HttpContext, string?>? OwnerResolver { get; init; }
 }
 
 /// <summary>Request body for <c>POST /chat</c>.</summary>

@@ -13,11 +13,22 @@ internal static class UiTraceEndpointMapper
         ITraceStore? store,
         string basePath,
         string? templateDirectory,
-        IReadOnlyList<TraceColumn>? columns = null)
+        IReadOnlyList<TraceColumn>? columns = null,
+        Func<HttpContext, string?>? ownerResolver = null,
+        bool allowUnownedTraces = false)
     {
         var safeStore = store ?? new InMemoryTraceStore(1000);
         var service = new UiTraceService(safeStore, columns);
         var baseUrl = (basePath ?? "").TrimEnd('/');
+        if (group is RouteGroupBuilder routeGroup)
+        {
+            routeGroup.AddEndpointFilter(async (invocationContext, next) =>
+            {
+                var owner = PrincipalResolver.Resolve(invocationContext.HttpContext, ownerResolver);
+                using var scope = TraceAccessScope.Enter(owner, allowUnownedTraces);
+                return await next(invocationContext);
+            });
+        }
 
         group.MapGet("/traces/assets/app.css", () =>
             Results.Text(HtmlTemplates.LoadRaw("app.css", templateDirectory), "text/css; charset=utf-8"));

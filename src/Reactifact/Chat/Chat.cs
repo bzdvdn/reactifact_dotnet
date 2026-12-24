@@ -39,21 +39,41 @@ public sealed class Chat
     /// → message. Never throws for application-level failures in the turn; a
     /// fallback message frame is emitted instead.
     /// </summary>
-    public async IAsyncEnumerable<ChatEvent> StreamAsync(
+    public IAsyncEnumerable<ChatEvent> StreamAsync(
         string message,
         string? sessionId = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        StreamCoreAsync(message, sessionId, ownerId: null, cancellationToken);
+
+    /// <summary>
+    /// Streams one owner-scoped turn. When the session belongs to another
+    /// owner, <see cref="SessionAccessDeniedException"/> is thrown before any
+    /// frame is yielded.
+    /// </summary>
+    public IAsyncEnumerable<ChatEvent> StreamAsync(
+        string message,
+        string? sessionId,
+        string? ownerId,
+        CancellationToken cancellationToken = default) =>
+        StreamCoreAsync(message, sessionId, ownerId, cancellationToken);
+
+    private async IAsyncEnumerable<ChatEvent> StreamCoreAsync(
+        string message,
+        string? sessionId,
+        string? ownerId,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         var sid = string.IsNullOrWhiteSpace(sessionId) ? Guid.NewGuid().ToString("N") : sessionId;
         using var lease = await AcquireAsync(sid, cancellationToken).ConfigureAwait(false);
+        await CheckAccessAsync(sid, ownerId, cancellationToken).ConfigureAwait(false);
         var channel = Channel.CreateUnbounded<ChatEvent>(new UnboundedChannelOptions
         {
             SingleReader = true,
             SingleWriter = false,
             AllowSynchronousContinuations = false,
         });
-        var producer = RunTurnAsync(sid, message, channel.Writer, cancellationToken);
+        var producer = RunTurnAsync(sid, message, ownerId, channel.Writer, cancellationToken);
         try
         {
             yield return new ChatEvent { Kind = ChatEventKind.Session, SessionId = sid };
@@ -77,13 +97,21 @@ public sealed class Chat
     }
 
     /// <summary>Runs one turn and returns its terminal result.</summary>
-    public async Task<ChatTurnResult> InvokeAsync(
+    public Task<ChatTurnResult> InvokeAsync(
         string message,
         string? sessionId = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(message, sessionId, ownerId: null, cancellationToken);
+
+    /// <summary>Runs one owner-scoped turn and returns its terminal result.</summary>
+    public async Task<ChatTurnResult> InvokeAsync(
+        string message,
+        string? sessionId,
+        string? ownerId,
         CancellationToken cancellationToken = default)
     {
         ChatTurnResult? result = null;
-        await foreach (var item in StreamAsync(message, sessionId, cancellationToken).ConfigureAwait(false))
+        await foreach (var item in StreamAsync(message, sessionId, ownerId, cancellationToken).ConfigureAwait(false))
         {
             if (item.Kind == ChatEventKind.Message && item.Result is not null)
             {
@@ -104,10 +132,16 @@ public sealed class Chat
     /// when supplied, otherwise a default projection with <c>messages</c>,
     /// <c>artifacts</c>, <c>waiting</c> and <c>pendingQuestion</c>.
     /// </summary>
-    public async Task<object?> HistoryAsync(string sessionId, CancellationToken cancellationToken = default)
+    public Task<object?> HistoryAsync(string sessionId, CancellationToken cancellationToken = default) =>
+        HistoryAsync(sessionId, ownerId: null, cancellationToken);
+
+    /// <summary>Reads owner-scoped session history; denied sessions throw <see cref="SessionAccessDeniedException"/>.</summary>
+    public async Task<object?> HistoryAsync(string sessionId, string? ownerId,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await CheckAccessAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false);
         var context = (await LoadSessionAsync(sessionId, cancellationToken).ConfigureAwait(false)).Context;
         if (context is null)
         {
@@ -124,13 +158,49 @@ public sealed class Chat
     }
 
     /// <summary>Deletes a persisted session; returns true when it existed.</summary>
-    public async Task<bool> DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+    public Task<bool> DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default) =>
+        DeleteSessionAsync(sessionId, ownerId: null, cancellationToken);
+
+    /// <summary>Deletes an owner-scoped session; denied sessions throw <see cref="SessionAccessDeniedException"/>.</summary>
+    public async Task<bool> DeleteSessionAsync(string sessionId, string? ownerId,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
-        return _options.Store is IAsyncSessionStore asyncStore
+        await CheckAccessAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false);
+        var deleted = _options.Store is IAsyncSessionStore asyncStore
             ? await asyncStore.DeleteAsync(sessionId, cancellationToken).ConfigureAwait(false)
             : _options.Store.Delete(sessionId);
+        if (_options.Store is ISessionOwnerStore owners)
+        {
+            await owners.RemoveOwnerAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        }
+        return deleted;
+    }
+
+    /// <summary>
+    /// Checks whether <paramref name="ownerId"/> may access the session.
+    /// Unowned sessions remain open when no owner id is supplied, and are
+    /// claimed by an owner on first save. Owned sessions require matching ids.
+    /// </summary>
+    public async ValueTask CheckAccessAsync(string sessionId, string? ownerId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        if (_options.Store is not ISessionOwnerStore owners)
+        {
+            if (!string.IsNullOrWhiteSpace(ownerId))
+            {
+                throw new InvalidOperationException(
+                    "owner-scoped sessions require a session store implementing ISessionOwnerStore");
+            }
+            return;
+        }
+        var owner = await owners.GetOwnerAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        if (owner is not null && !string.Equals(owner, ownerId, StringComparison.Ordinal))
+        {
+            throw new SessionAccessDeniedException(sessionId);
+        }
     }
 
     /// <summary>Deletes a persisted session synchronously; returns true when it existed.</summary>
@@ -174,6 +244,7 @@ public sealed class Chat
     private async Task RunTurnAsync(
         string sessionId,
         string message,
+        string? ownerId,
         ChannelWriter<ChatEvent> writer,
         CancellationToken cancellationToken)
     {
@@ -211,7 +282,11 @@ public sealed class Chat
             }
             var progress = new WriterProgress(this, sessionId, writer);
             var runApplication = _application.WithResourceContext(
-                _application.ResourceContext with { SessionId = sessionId });
+                _application.ResourceContext with
+                {
+                    SessionId = sessionId,
+                    OwnerId = ownerId ?? _application.ResourceContext.OwnerId,
+                });
             var result = await runApplication
                 .RunAsync(context, budget: null, progress: progress, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
@@ -220,6 +295,11 @@ public sealed class Chat
                 await ApplyMemoryAsync(context, memory, cancellationToken).ConfigureAwait(false);
             }
             await SaveSessionAsync(sessionId, context, loaded, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(ownerId) && _options.Store is ISessionOwnerStore owners &&
+                !await owners.TryClaimOwnerAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false))
+            {
+                throw new SessionAccessDeniedException(sessionId);
+            }
             var waiting = context.LatestPendingQuestion();
             var turn = new ChatTurnResult(
                 sessionId,

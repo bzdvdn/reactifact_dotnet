@@ -1,10 +1,11 @@
 namespace Reactifact;
 
 /// <summary>Thread-safe in-memory session store; saves serialized snapshots, not live references.</summary>
-public sealed class InMemorySessionStore : IAsyncConcurrentSessionStore
+public sealed class InMemorySessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, StoredSession> _sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _owners = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
     public void Save(string sessionId, Context context)
@@ -77,8 +78,54 @@ public sealed class InMemorySessionStore : IAsyncConcurrentSessionStore
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         lock (_gate)
         {
+            _owners.Remove(sessionId);
             return _sessions.Remove(sessionId);
         }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<string?> GetOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        lock (_gate)
+        {
+            return ValueTask.FromResult(_owners.TryGetValue(sessionId, out var owner) ? owner : null);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> TryClaimOwnerAsync(string sessionId, string ownerId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
+        lock (_gate)
+        {
+            if (!_sessions.ContainsKey(sessionId))
+            {
+                return ValueTask.FromResult(false);
+            }
+            if (_owners.TryGetValue(sessionId, out var existing))
+            {
+                return ValueTask.FromResult(string.Equals(existing, ownerId, StringComparison.Ordinal));
+            }
+            _owners[sessionId] = ownerId;
+            return ValueTask.FromResult(true);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask RemoveOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        lock (_gate)
+        {
+            _owners.Remove(sessionId);
+        }
+        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />
