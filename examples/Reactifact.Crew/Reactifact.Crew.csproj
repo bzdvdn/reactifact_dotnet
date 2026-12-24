@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Reactifact.Crew</AssemblyName>
+    <RootNamespace>Reactifact.CrewExample</RootNamespace>
+    <Version>0.48.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
+  </ItemGroup>
+</Project>

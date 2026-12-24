@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Reactifact.MedicLab</AssemblyName>
+    <RootNamespace>Reactifact.MedicLabExample</RootNamespace>
+    <Version>0.48.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="pages\**\*.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

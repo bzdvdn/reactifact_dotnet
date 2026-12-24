@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Reactifact/Reactifact.csproj" />
     <Project Path="src/Reactifact.AI/Reactifact.AI.csproj" />
+    <Project Path="src/Reactifact.Sandbox/Reactifact.Sandbox.csproj" />
     <Project Path="src/Reactifact.AI.Microsoft/Reactifact.AI.Microsoft.csproj" />
     <Project Path="src/Reactifact.AspNetCore/Reactifact.AspNetCore.csproj" />
     <Project Path="src/Reactifact.Cli/Reactifact.Cli.csproj" />
@@ -28,6 +29,10 @@
     <Project Path="examples/Reactifact.CodeReview/Reactifact.CodeReview.csproj" />
     <Project Path="examples/Reactifact.ForkLab/Reactifact.ForkLab.csproj" />
     <Project Path="examples/Reactifact.Workspaces/Reactifact.Workspaces.csproj" />
+    <Project Path="examples/Reactifact.Crew/Reactifact.Crew.csproj" />
+    <Project Path="examples/Reactifact.MedicLab/Reactifact.MedicLab.csproj" />
+    <Project Path="examples/Reactifact.Repair/Reactifact.Repair.csproj" />
+    <Project Path="examples/Reactifact.Tour/Reactifact.Tour.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Reactifact.Tests/Reactifact.Tests.csproj" />

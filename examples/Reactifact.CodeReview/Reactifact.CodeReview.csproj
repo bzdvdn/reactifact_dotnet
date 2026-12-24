@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Reactifact.CodeReview</AssemblyName>
     <RootNamespace>Reactifact.CodeReviewExample</RootNamespace>
-    <Version>0.47.0</Version>
+    <Version>0.48.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
