@@ -32,6 +32,10 @@
     <Project Path="examples/Reactifact.Crew/Reactifact.Crew.csproj" />
     <Project Path="examples/Reactifact.MedicLab/Reactifact.MedicLab.csproj" />
     <Project Path="examples/Reactifact.Repair/Reactifact.Repair.csproj" />
+    <Project Path="examples/Reactifact.FinTechAudit/Reactifact.FinTechAudit.csproj" />
+    <Project Path="examples/Reactifact.SandboxExample/Reactifact.SandboxExample.csproj" />
+    <Project Path="examples/Reactifact.StarterApp/Reactifact.StarterApp.csproj" />
+    <Project Path="examples/Reactifact.RepoAgent/Reactifact.RepoAgent.csproj" />
     <Project Path="examples/Reactifact.Tour/Reactifact.Tour.csproj" />
   </Folder>
   <Folder Name="/tests/">

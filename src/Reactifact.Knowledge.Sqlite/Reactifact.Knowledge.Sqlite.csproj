@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.Knowledge.Sqlite</PackageId>
-    <Version>0.48.1</Version>
+    <Version>0.49.0</Version>
     <Description>SQLite index, document store, archive and job ledger for Reactifact.Knowledge.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

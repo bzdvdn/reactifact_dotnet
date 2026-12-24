@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Reactifact.SandboxExample</AssemblyName>
+    <RootNamespace>Reactifact.SandboxExample</RootNamespace>
+    <Version>0.49.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Sandbox\Reactifact.Sandbox.csproj" />
+  </ItemGroup>
+</Project>

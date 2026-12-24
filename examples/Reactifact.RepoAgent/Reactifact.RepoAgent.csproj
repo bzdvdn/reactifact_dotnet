@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Reactifact.RepoAgent</AssemblyName>
+    <RootNamespace>Reactifact.RepoAgentExample</RootNamespace>
+    <Version>0.49.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="sample_repo\**\*" CopyToOutputDirectory="PreserveNewest" Link="sample_repo\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

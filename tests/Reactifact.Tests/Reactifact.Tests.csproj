@@ -54,6 +54,10 @@
     <ProjectReference Include="..\..\examples\Reactifact.Crew\Reactifact.Crew.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.MedicLab\Reactifact.MedicLab.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.Repair\Reactifact.Repair.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.FinTechAudit\Reactifact.FinTechAudit.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.SandboxExample\Reactifact.SandboxExample.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.StarterApp\Reactifact.StarterApp.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.RepoAgent\Reactifact.RepoAgent.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.Tour\Reactifact.Tour.csproj" />
   </ItemGroup>
 
