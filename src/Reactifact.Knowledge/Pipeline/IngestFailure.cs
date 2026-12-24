@@ -9,4 +9,6 @@ public sealed record IngestFailure
     public string Stage { get; init; } = "";
     /// <summary>Error message.</summary>
     public string Error { get; init; } = "";
+    /// <summary>Failed source capture when pipeline capture is enabled.</summary>
+    public SourceCapture? Capture { get; init; }
 }

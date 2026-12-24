@@ -10,7 +10,7 @@ namespace Reactifact;
 public sealed partial class WebSource : ISource, IDisposable
 {
     private readonly List<(string Url, string Title)> _urls = [];
-    private readonly Dictionary<string, (string Title, string Text)> _cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CachedWebPage> _cache = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private readonly SemaphoreSlim _slots;
     private readonly HttpClient _client;
@@ -105,13 +105,14 @@ public sealed partial class WebSource : ISource, IDisposable
         var results = new List<SourceRef>();
         foreach (var (url, registeredTitle) in Urls)
         {
-            (string Title, string Text) entry;
+            CachedWebPage? entry = null;
             lock (_gate)
             {
-                if (!_cache.TryGetValue(url, out entry))
-                {
-                    continue;
-                }
+                _cache.TryGetValue(url, out entry);
+            }
+            if (entry is null)
+            {
+                continue;
             }
             var score = TokenScorer.Score(entry.Text, query);
             if (score <= 0)
@@ -138,6 +139,23 @@ public sealed partial class WebSource : ISource, IDisposable
         return entry.Text;
     }
 
+    /// <summary>Returns cleaned text plus raw response bytes/revision for capture.</summary>
+    public async ValueTask<ResolvedSource> ResolveCapturedAsync(
+        SourceRef reference,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        var page = await EnsureAsync(reference.Locator, reference.Title, cancellationToken).ConfigureAwait(false);
+        return new ResolvedSource
+        {
+            Content = page.Text,
+            Raw = page.Raw,
+            ContentType = page.ContentType,
+            SourceRevision = page.SourceRevision,
+            Complete = true,
+        };
+    }
+
     private async Task EnsureAllAsync(CancellationToken cancellationToken)
     {
         var urls = Urls;
@@ -148,7 +166,7 @@ public sealed partial class WebSource : ISource, IDisposable
         await Task.WhenAll(urls.Select(item => EnsureAsync(item.Url, item.Title, cancellationToken))).ConfigureAwait(false);
     }
 
-    private async Task<(string Title, string Text)> EnsureAsync(string url, string title, CancellationToken cancellationToken)
+    private async Task<CachedWebPage> EnsureAsync(string url, string title, CancellationToken cancellationToken)
     {
         lock (_gate)
         {
@@ -168,6 +186,9 @@ public sealed partial class WebSource : ISource, IDisposable
                 }
             }
             string html;
+            byte[] raw;
+            string contentType;
+            string revision;
             try
             {
                 using var response = await _client.GetAsync(url, cancellationToken).ConfigureAwait(false);
@@ -176,6 +197,11 @@ public sealed partial class WebSource : ISource, IDisposable
                     throw new HttpRequestException($"HTTP GET {url} returned {(int)response.StatusCode}");
                 }
                 html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                raw = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                contentType = response.Content.Headers.ContentType?.MediaType ?? "";
+                revision = response.Headers.ETag?.ToString()
+                           ?? response.Content.Headers.LastModified?.ToString("R")
+                           ?? "";
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
@@ -187,7 +213,7 @@ public sealed partial class WebSource : ISource, IDisposable
                 var match = TitleRegex().Match(html);
                 pageTitle = match.Success ? WebUtility.HtmlDecode(match.Groups[1].Value).Trim() : url;
             }
-            var entry = (pageTitle, ToText(html));
+            var entry = new CachedWebPage(pageTitle, ToText(html), raw, contentType, revision);
             lock (_gate)
             {
                 _cache[url] = entry;
@@ -199,6 +225,13 @@ public sealed partial class WebSource : ISource, IDisposable
             _slots.Release();
         }
     }
+
+    private sealed record CachedWebPage(
+        string Title,
+        string Text,
+        byte[] Raw,
+        string ContentType,
+        string SourceRevision);
 
     private static string ToText(string html)
     {

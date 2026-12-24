@@ -45,7 +45,7 @@ public sealed class CsvSource : ISource
             List<List<string>> rows;
             try
             {
-                rows = ReadRows(path);
+                rows = ReadRows(File.ReadAllText(path, Encoding.UTF8));
             }
             catch (IOException)
             {
@@ -88,17 +88,40 @@ public sealed class CsvSource : ISource
         {
             throw new FileNotFoundException($"File not found: {fullPath}");
         }
-        var rows = ReadRows(fullPath);
-        if (rows.Count == 0)
-        {
-            return ValueTask.FromResult<object?>(new SourceTable([], []));
-        }
-        return ValueTask.FromResult<object?>(new SourceTable(rows[0], rows.Skip(1).Select(row => (IReadOnlyList<string>)row).ToArray()));
+        var rows = ReadRows(File.ReadAllText(fullPath, Encoding.UTF8));
+        return ValueTask.FromResult<object?>(ToTable(rows));
     }
 
-    private static List<List<string>> ReadRows(string path)
+    /// <summary>Returns parsed rows plus the original CSV bytes' digest.</summary>
+    public async ValueTask<ResolvedSource> ResolveCapturedAsync(
+        SourceRef reference,
+        CancellationToken cancellationToken = default)
     {
-        var text = File.ReadAllText(path, Encoding.UTF8);
+        ArgumentNullException.ThrowIfNull(reference);
+        cancellationToken.ThrowIfCancellationRequested();
+        var fullPath = Path.Combine(_root, reference.Locator);
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException($"File not found: {fullPath}");
+        }
+        var data = await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        var rows = ReadRows(Encoding.UTF8.GetString(data));
+        return new ResolvedSource
+        {
+            Content = ToTable(rows),
+            Raw = data,
+            ContentType = "text/csv",
+            Complete = true,
+        };
+    }
+
+    private static SourceTable ToTable(List<List<string>> rows) =>
+        rows.Count == 0
+            ? new SourceTable([], [])
+            : new SourceTable(rows[0], rows.Skip(1).Select(row => (IReadOnlyList<string>)row).ToArray());
+
+    private static List<List<string>> ReadRows(string text)
+    {
         var rows = new List<List<string>>();
         var row = new List<string>();
         var field = new StringBuilder();

@@ -111,11 +111,15 @@ public static class SourceRecipes
         bool refresh = true,
         Action<SourceRef, Exception?>? onError = null,
         string? provenance = null,
-        string name = "materialize")
+        string name = "materialize",
+        bool capture = false,
+        ExtractorIdentity? extractor = null,
+        ICaptureStore? captureStore = null,
+        Action<SourceCapture>? onCapture = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         return flow.AddMaterializeDoc(source.Created, docFactory, textField, fieldMap, relation, refresh,
-            onError, provenance, name);
+            onError, provenance, name, capture, extractor, captureStore, onCapture);
     }
 
     /// <summary>
@@ -136,7 +140,11 @@ public static class SourceRecipes
         bool refresh = true,
         Action<SourceRef, Exception?>? onError = null,
         string? provenance = null,
-        string name = "materialize")
+        string name = "materialize",
+        bool capture = false,
+        ExtractorIdentity? extractor = null,
+        ICaptureStore? captureStore = null,
+        Action<SourceCapture>? onCapture = null)
     {
         ArgumentNullException.ThrowIfNull(flow);
         ArgumentNullException.ThrowIfNull(source);
@@ -149,20 +157,72 @@ public static class SourceRecipes
                 var refArtifact = ctx.Get<SourceRef>("ref_art");
                 var reference = refArtifact.Data;
                 var docId = $"resolved:{refArtifact.Id}";
+                var captureId = $"capture:{docId}";
                 if (!refresh && ctx.Context.Get(docId) is not null)
                 {
                     return NodeOutput<TDoc>.None;
                 }
+                var retrieval = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["source_id"] = reference.SourceId,
+                    ["locator"] = reference.Locator,
+                };
+                if (!string.IsNullOrEmpty(reference.Fragment))
+                {
+                    retrieval["fragment"] = reference.Fragment;
+                }
+                if (!string.IsNullOrEmpty(reference.QueryId))
+                {
+                    retrieval["query_id"] = reference.QueryId;
+                }
+
+                NodeOutput<TDoc> FailedCapture(ExtractorIdentity identity, string error)
+                {
+                    var failed = Capture.Build(
+                        sourceId: reference.SourceId,
+                        locator: reference.Locator,
+                        fragment: reference.Fragment,
+                        resolution: null,
+                        extractor: identity,
+                        status: CaptureStatus.Failed,
+                        error: error,
+                        retrieval: retrieval);
+                    ctx.Changes.Create(failed, captureId);
+                    ctx.Changes.Link(captureId, Relations.MaterializedFrom, refArtifact.Id);
+                    onCapture?.Invoke(failed);
+                    return NodeOutput<TDoc>.None;
+                }
+
                 var resolvedSource = ctx.Resources.GetSource(reference.SourceId);
                 if (resolvedSource is null)
                 {
                     onError?.Invoke(reference, null);
+                    if (capture)
+                    {
+                        return FailedCapture(
+                            extractor ?? new ExtractorIdentity
+                            {
+                                Id = "missing-source",
+                                Version = Capture.PackageVersion(),
+                            },
+                            $"source '{reference.SourceId}' is not registered");
+                    }
                     return NodeOutput<TDoc>.None;
                 }
                 object? content;
+                ResolvedSource? resolution = null;
                 try
                 {
-                    content = await resolvedSource.ResolveAsync(reference, ctx.CancellationToken).ConfigureAwait(false);
+                    if (capture)
+                    {
+                        resolution = await resolvedSource.ResolveCapturedAsync(reference, ctx.CancellationToken)
+                            .ConfigureAwait(false);
+                        content = resolution.Content;
+                    }
+                    else
+                    {
+                        content = await resolvedSource.ResolveAsync(reference, ctx.CancellationToken).ConfigureAwait(false);
+                    }
                 }
                 catch (OperationCanceledException) when (ctx.CancellationToken.IsCancellationRequested)
                 {
@@ -171,6 +231,12 @@ public static class SourceRecipes
                 catch (Exception ex)
                 {
                     onError?.Invoke(reference, ex);
+                    if (capture)
+                    {
+                        return FailedCapture(
+                            extractor ?? resolvedSource.CaptureIdentity(reference),
+                            $"{ex.GetType().Name}: {ex.Message}");
+                    }
                     return NodeOutput<TDoc>.None;
                 }
                 var document = docFactory is not null
@@ -180,7 +246,33 @@ public static class SourceRecipes
                 {
                     return NodeOutput<TDoc>.None;
                 }
-                return NodeOutput.Create(document, docId, new ProvenanceLink(relation, refArtifact.Id));
+                if (!capture)
+                {
+                    return NodeOutput.Create(document, docId, new ProvenanceLink(relation, refArtifact.Id));
+                }
+                var identity = extractor ?? resolvedSource.CaptureIdentity(reference);
+                var rawArchived = false;
+                if (captureStore is not null && resolution!.Raw is not null)
+                {
+                    await captureStore.PutAsync(resolution.Raw, ctx.CancellationToken).ConfigureAwait(false);
+                    rawArchived = true;
+                }
+                var receipt = Capture.Build(
+                    sourceId: reference.SourceId,
+                    locator: reference.Locator,
+                    fragment: reference.Fragment,
+                    resolution: resolution,
+                    extractor: identity,
+                    retrieval: retrieval,
+                    rawArchived: rawArchived);
+                ctx.Changes.Create(receipt, captureId);
+                ctx.Changes.Link(captureId, Relations.MaterializedFrom, refArtifact.Id);
+                onCapture?.Invoke(receipt);
+                return NodeOutput.Create(
+                    document,
+                    docId,
+                    new ProvenanceLink(relation, refArtifact.Id),
+                    new ProvenanceLink(Relations.ExtractedFrom, captureId));
             },
             Inputs.Of(("ref_art", source)),
             provenance: provenance);

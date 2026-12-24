@@ -13,14 +13,21 @@ internal static class ChunkSupport
         return string.IsNullOrEmpty(section.Heading) ? section.Body : $"# {section.Heading}\n\n{section.Body}";
     }
 
-    public static Dictionary<string, object?> Metadata(Document document, int sectionIndex, string heading, int chunkIndex) =>
-        new()
+    public static Dictionary<string, object?> Metadata(Document document, int sectionIndex, string heading, int chunkIndex)
+    {
+        var metadata = new Dictionary<string, object?>
         {
             ["title"] = document.Title,
             ["heading"] = heading,
             ["section_index"] = sectionIndex,
             ["chunk_index"] = chunkIndex,
         };
+        if (document.Metadata.TryGetValue("capture", out var capture))
+        {
+            metadata["capture"] = capture;
+        }
+        return metadata;
+    }
 
     public static List<string> SplitText(string text, int maxTokens, int overlap)
     {

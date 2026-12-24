@@ -152,6 +152,22 @@ type Reactifact.Artifact<T> : System.Object | Reactifact.IArtifact, System.IEqua
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
   method virtual System.String ToString()
+type Reactifact.Attestation : System.Object | System.IEquatable<Reactifact.Attestation>
+  ctor ()
+  prop System.String Algorithm { get; set; }
+  prop System.String AttestorId { get; set; }
+  prop System.String KeyId { get; set; }
+  prop System.String Nonce { get; set; }
+  prop System.String OutputSha256 { get; set; }
+  prop System.String Signature { get; set; }
+  prop System.String SubjectSha256 { get; set; }
+  method Reactifact.Attestation <Clone>$()
+  method System.Boolean Equals(Reactifact.Attestation)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Attestation, Reactifact.Attestation)
+  method static System.Boolean op_Inequality(Reactifact.Attestation, Reactifact.Attestation)
 type Reactifact.Audit : System.Object
   method static System.String ArtifactHash(Reactifact.IArtifact)
   method static Reactifact.AuditReport BuildReport(Reactifact.Context, Reactifact.IArtifact, System.Collections.Generic.IEnumerable<System.String>, System.String, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
@@ -241,6 +257,36 @@ type Reactifact.CanonicalJson : System.Object
   method static System.String Serialize(System.Object)
   method static System.String Serialize(System.Text.Json.Nodes.JsonNode)
   method static System.Text.Json.Nodes.JsonNode ToNode(System.Object)
+type Reactifact.Capture : System.Object
+  method static Reactifact.SourceCapture Build(System.String, System.String, System.String, Reactifact.ResolvedSource, Reactifact.ExtractorIdentity, System.Nullable<Reactifact.CaptureStatus>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.String, System.String, System.Boolean)
+  method static System.Byte[] CanonicalContentBytes(System.Object)
+  method static Reactifact.SourceCapture CaptureFromMetadata(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>)
+  method static System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyList<Reactifact.Attestation>> DuplicateAttestationKeys(System.Collections.Generic.IEnumerable<Reactifact.Attestation>)
+  method static System.Collections.Generic.IReadOnlyDictionary<System.String, System.Collections.Generic.IReadOnlyList<Reactifact.Attestation>> DuplicateAttestationOutputs(System.Collections.Generic.IEnumerable<Reactifact.Attestation>)
+  method static System.String PackageVersion()
+  method static System.String RawDigest(System.Byte[])
+  method static System.Boolean VerifyAttestation(Reactifact.Attestation, System.String, System.Func<Reactifact.Attestation, System.String, System.Boolean>)
+  method static System.Boolean VerifyCaptureBytes(Reactifact.SourceCapture, System.Byte[])
+  method static Reactifact.ExtractionCheck VerifyExtraction(Reactifact.SourceCapture, System.Byte[], System.String, System.Func<System.Byte[], System.Object>)
+type Reactifact.CaptureStatus : System.ValueType | System.IEquatable<Reactifact.CaptureStatus>
+  ctor (System.String)
+  prop static Reactifact.CaptureStatus Failed { get; }
+  prop static Reactifact.CaptureStatus Ok { get; }
+  prop static Reactifact.CaptureStatus Partial { get; }
+  prop static Reactifact.CaptureStatus Skipped { get; }
+  prop System.String Value { get; }
+  method System.Boolean Equals(Reactifact.CaptureStatus)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.CaptureStatus, Reactifact.CaptureStatus)
+  method static System.Boolean op_Equality(Reactifact.CaptureStatus, System.String)
+  method static System.Boolean op_Equality(System.String, Reactifact.CaptureStatus)
+  method static System.String op_Implicit(Reactifact.CaptureStatus)
+  method static Reactifact.CaptureStatus op_Implicit(System.String)
+  method static System.Boolean op_Inequality(Reactifact.CaptureStatus, Reactifact.CaptureStatus)
+  method static System.Boolean op_Inequality(Reactifact.CaptureStatus, System.String)
+  method static System.Boolean op_Inequality(System.String, Reactifact.CaptureStatus)
 type Reactifact.Changes : System.Object
   ctor (Reactifact.NodeContext)
   method Reactifact.EffectHandle<T> Create<T>(T, System.String)
@@ -534,6 +580,7 @@ type Reactifact.CsvSource : System.Object | Reactifact.ISource
   prop System.Boolean Preferred { get; }
   prop System.String SourceId { get; }
   method System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.ResolvedSource> ResolveCapturedAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
 type Reactifact.DeleteOperation : Reactifact.PatchOperation | System.IEquatable<Reactifact.DeleteOperation>, System.IEquatable<Reactifact.PatchOperation>
   ctor (System.String)
@@ -672,6 +719,61 @@ type Reactifact.EventType : System.Enum | System.IComparable, System.IConvertibl
   enum-value ArtifactUpdated
   enum-value ArtifactDeleted
   enum-value ArtifactStale
+type Reactifact.ExtractionCheck : System.Object | System.IEquatable<Reactifact.ExtractionCheck>
+  field static System.String Drift
+  field static System.String Match
+  field static System.String Unverifiable
+  ctor ()
+  prop System.String ActualSha256 { get; set; }
+  prop System.String ExpectedSha256 { get; set; }
+  prop System.String Reason { get; set; }
+  prop System.String Status { get; set; }
+  method Reactifact.ExtractionCheck <Clone>$()
+  method System.Boolean Equals(Reactifact.ExtractionCheck)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ExtractionCheck, Reactifact.ExtractionCheck)
+  method static System.Boolean op_Inequality(Reactifact.ExtractionCheck, Reactifact.ExtractionCheck)
+type Reactifact.ExtractionKind : System.ValueType | System.IEquatable<Reactifact.ExtractionKind>
+  ctor (System.String)
+  prop static Reactifact.ExtractionKind Attested { get; }
+  prop static Reactifact.ExtractionKind Deterministic { get; }
+  prop static Reactifact.ExtractionKind Model { get; }
+  prop System.String Value { get; }
+  method System.Boolean Equals(Reactifact.ExtractionKind)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ExtractionKind, Reactifact.ExtractionKind)
+  method static System.Boolean op_Equality(Reactifact.ExtractionKind, System.String)
+  method static System.Boolean op_Equality(System.String, Reactifact.ExtractionKind)
+  method static System.String op_Implicit(Reactifact.ExtractionKind)
+  method static Reactifact.ExtractionKind op_Implicit(System.String)
+  method static System.Boolean op_Inequality(Reactifact.ExtractionKind, Reactifact.ExtractionKind)
+  method static System.Boolean op_Inequality(Reactifact.ExtractionKind, System.String)
+  method static System.Boolean op_Inequality(System.String, Reactifact.ExtractionKind)
+type Reactifact.ExtractorIdentity : System.Object | System.IEquatable<Reactifact.ExtractorIdentity>
+  ctor ()
+  prop System.String ConfigSha256 { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String ImplementationSha256 { get; set; }
+  prop Reactifact.ExtractionKind Kind { get; set; }
+  prop System.String ModelId { get; set; }
+  prop System.String PromptHash { get; set; }
+  prop System.String Version { get; set; }
+  method Reactifact.ExtractorIdentity <Clone>$()
+  method System.Boolean Equals(Reactifact.ExtractorIdentity)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ExtractorIdentity, Reactifact.ExtractorIdentity)
+  method static System.Boolean op_Inequality(Reactifact.ExtractorIdentity, Reactifact.ExtractorIdentity)
+type Reactifact.FileCaptureStore : System.Object | Reactifact.ICaptureStore
+  ctor (System.String)
+  prop System.String Root { get; }
+  method System.Threading.Tasks.ValueTask<System.Byte[]> GetAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.String> PutAsync(System.Byte[], System.Threading.CancellationToken)
 type Reactifact.FileKeyValueStore : System.Object | Reactifact.IKeyValueStore
   ctor (System.String)
   prop System.String Path { get; }
@@ -692,6 +794,7 @@ type Reactifact.FileSystemSource : System.Object | Reactifact.ISource
   prop System.String Root { get; }
   prop System.String SourceId { get; }
   method System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.ResolvedSource> ResolveCapturedAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
 type Reactifact.Flow : System.Object
   ctor (System.String)
@@ -809,6 +912,9 @@ type Reactifact.IArtifact : void
   prop System.Int32 Version { get; }
 type Reactifact.IAuthorizer : void
   method abstract System.Boolean Authorize(Reactifact.Principal, System.String, System.String)
+type Reactifact.ICaptureStore : void
+  method abstract System.Threading.Tasks.ValueTask<System.Byte[]> GetAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<System.String> PutAsync(System.Byte[], System.Threading.CancellationToken)
 type Reactifact.ICheckpointStore : void
   method abstract System.Boolean Delete()
   method abstract Reactifact.Context Load()
@@ -881,7 +987,9 @@ type Reactifact.ISessionStore : void
 type Reactifact.ISource : void
   prop System.Boolean Preferred { get; }
   prop System.String SourceId { get; }
+  method virtual Reactifact.ExtractorIdentity CaptureIdentity(Reactifact.SourceRef)
   method abstract System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
+  method virtual System.Threading.Tasks.ValueTask<Reactifact.ResolvedSource> ResolveCapturedAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method virtual System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
 type Reactifact.ITraceReviewStore : void
   method abstract System.Collections.Generic.IReadOnlyList<Reactifact.TraceTagAssignment> Annotations(System.String)
@@ -897,6 +1005,11 @@ type Reactifact.ITraceStore : void
   method abstract Reactifact.RunTrace Latest()
   method abstract System.Collections.Generic.IReadOnlyList<Reactifact.RunTrace> List()
   method abstract System.Void Save(Reactifact.RunTrace)
+type Reactifact.InMemoryCaptureStore : System.Object | Reactifact.ICaptureStore
+  ctor ()
+  prop System.Int32 Count { get; }
+  method System.Threading.Tasks.ValueTask<System.Byte[]> GetAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.String> PutAsync(System.Byte[], System.Threading.CancellationToken)
 type Reactifact.InMemoryKeyValueStore : System.Object | Reactifact.IKeyValueStore
   ctor ()
   method System.Boolean Delete(System.String)
@@ -1912,6 +2025,21 @@ type Reactifact.ReplayReport : System.Object | System.IEquatable<Reactifact.Repl
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.ReplayReport, Reactifact.ReplayReport)
   method static System.Boolean op_Inequality(Reactifact.ReplayReport, Reactifact.ReplayReport)
+type Reactifact.ResolvedSource : System.Object | System.IEquatable<Reactifact.ResolvedSource>
+  ctor ()
+  prop System.Boolean Complete { get; set; }
+  prop System.Object Content { get; set; }
+  prop System.String ContentType { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Notes { get; set; }
+  prop System.Byte[] Raw { get; set; }
+  prop System.String SourceRevision { get; set; }
+  method Reactifact.ResolvedSource <Clone>$()
+  method System.Boolean Equals(Reactifact.ResolvedSource)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ResolvedSource, Reactifact.ResolvedSource)
+  method static System.Boolean op_Inequality(Reactifact.ResolvedSource, Reactifact.ResolvedSource)
 type Reactifact.ResourceContext : System.Object | System.IEquatable<Reactifact.ResourceContext>
   ctor ()
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Request { get; set; }
@@ -2183,9 +2311,35 @@ type Reactifact.SkillLibrary : System.Object
   prop System.Collections.Generic.IReadOnlyList<Reactifact.Skill> Skills { get; }
   method static Reactifact.SkillLibrary Load(System.String)
   method System.Collections.Generic.IReadOnlyList<Reactifact.Skill> Match(System.String)
+type Reactifact.SourceCapture : System.Object | System.IEquatable<Reactifact.SourceCapture>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Attestation> Attestations { get; set; }
+  prop System.String ContentType { get; set; }
+  prop System.String Error { get; set; }
+  prop Reactifact.ExtractorIdentity Extractor { get; set; }
+  prop System.String Fragment { get; set; }
+  prop System.String Locator { get; set; }
+  prop System.Boolean RawArchived { get; set; }
+  prop System.Int32 RawBytes { get; set; }
+  prop System.String RawSha256 { get; set; }
+  prop System.Collections.Generic.Dictionary<System.String, System.Object> Retrieval { get; set; }
+  prop System.Int32 SchemaVersion { get; set; }
+  prop System.String SourceId { get; set; }
+  prop System.String SourceRevision { get; set; }
+  prop Reactifact.CaptureStatus Status { get; set; }
+  method Reactifact.SourceCapture <Clone>$()
+  method System.Boolean Equals(Reactifact.SourceCapture)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.SourceCapture, Reactifact.SourceCapture)
+  method static System.Boolean op_Inequality(Reactifact.SourceCapture, Reactifact.SourceCapture)
+type Reactifact.SourceCaptureExtensions : System.Object
+  method static Reactifact.ExtractorIdentity CaptureIdentity(Reactifact.ISource, Reactifact.SourceRef)
+  method static System.Threading.Tasks.ValueTask<Reactifact.ResolvedSource> ResolveCapturedAsync(Reactifact.ISource, Reactifact.SourceRef, System.Threading.CancellationToken)
 type Reactifact.SourceRecipes : System.Object
-  method static Reactifact.Port<TDoc> AddMaterializeDoc<TDoc>(Reactifact.Flow, Reactifact.NodeHandle<Reactifact.SourceRef>, System.Func<Reactifact.NodeContext, Reactifact.Artifact<Reactifact.SourceRef>, System.Object, TDoc>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Boolean, System.Action<Reactifact.SourceRef, System.Exception>, System.String, System.String)
-  method static Reactifact.Port<TDoc> AddMaterializeDoc<TDoc>(Reactifact.Flow, Reactifact.Port<Reactifact.SourceRef>, System.Func<Reactifact.NodeContext, Reactifact.Artifact<Reactifact.SourceRef>, System.Object, TDoc>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Boolean, System.Action<Reactifact.SourceRef, System.Exception>, System.String, System.String)
+  method static Reactifact.Port<TDoc> AddMaterializeDoc<TDoc>(Reactifact.Flow, Reactifact.NodeHandle<Reactifact.SourceRef>, System.Func<Reactifact.NodeContext, Reactifact.Artifact<Reactifact.SourceRef>, System.Object, TDoc>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Boolean, System.Action<Reactifact.SourceRef, System.Exception>, System.String, System.String, System.Boolean, Reactifact.ExtractorIdentity, Reactifact.ICaptureStore, System.Action<Reactifact.SourceCapture>)
+  method static Reactifact.Port<TDoc> AddMaterializeDoc<TDoc>(Reactifact.Flow, Reactifact.Port<Reactifact.SourceRef>, System.Func<Reactifact.NodeContext, Reactifact.Artifact<Reactifact.SourceRef>, System.Object, TDoc>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Boolean, System.Action<Reactifact.SourceRef, System.Exception>, System.String, System.String, System.Boolean, Reactifact.ExtractorIdentity, Reactifact.ICaptureStore, System.Action<Reactifact.SourceCapture>)
   method static Reactifact.Port<Reactifact.SourceRef> AddSearchSources<TSource>(Reactifact.Flow, Reactifact.NodeHandle<TSource>, System.Func<Reactifact.Artifact<TSource>, System.String>, System.Func<Reactifact.Artifact<TSource>, System.String>, System.Int32, System.Func<Reactifact.Artifact<TSource>, System.String>, System.Func<Reactifact.Artifact<TSource>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>>, System.Action<System.String>, System.Action<System.String, System.Int32>, System.String, System.String)
   method static Reactifact.Port<Reactifact.SourceRef> AddSearchSources<TSource>(Reactifact.Flow, Reactifact.Port<TSource>, System.Func<Reactifact.Artifact<TSource>, System.String>, System.Func<Reactifact.Artifact<TSource>, System.String>, System.Int32, System.Func<Reactifact.Artifact<TSource>, System.String>, System.Func<Reactifact.Artifact<TSource>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>>, System.Action<System.String>, System.Action<System.String, System.Int32>, System.String, System.String)
 type Reactifact.SourceRef : System.Object | System.IEquatable<Reactifact.SourceRef>
@@ -2462,6 +2616,7 @@ type Reactifact.WebSource : System.Object | Reactifact.ISource
   method System.Void AddUrl(System.String, System.String)
   method System.Void Dispose()
   method System.Threading.Tasks.ValueTask<System.Object> ResolveAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.ResolvedSource> ResolveCapturedAsync(Reactifact.SourceRef, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.SourceRef>> SearchAsync(System.String, System.Int32, System.Threading.CancellationToken)
 type Reactifact.WiringReport : System.Object | System.IEquatable<Reactifact.WiringReport>
   ctor (System.String, System.Collections.Generic.IReadOnlyList<Reactifact.InputWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.OutputWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.NodeWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.StageWiring>, System.Collections.Generic.IReadOnlyList<Reactifact.EdgeWiring>)

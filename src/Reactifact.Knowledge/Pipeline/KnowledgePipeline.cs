@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -21,6 +22,8 @@ public sealed class KnowledgePipeline
     private readonly IReadOnlyList<string>? _acl;
     private readonly OffloadPolicy _offload;
     private readonly int _documentConcurrency;
+    private readonly bool _capture;
+    private readonly ICaptureStore? _captureStore;
 
     /// <summary>Creates a pipeline from explicit collaborators.</summary>
     public KnowledgePipeline(
@@ -33,7 +36,9 @@ public sealed class KnowledgePipeline
         string? sourceId = null,
         IReadOnlyList<string>? acl = null,
         int documentConcurrency = 1,
-        OffloadPolicy? offload = null)
+        OffloadPolicy? offload = null,
+        bool capture = false,
+        ICaptureStore? captureStore = null)
     {
         _connector = connector ?? throw new ArgumentNullException(nameof(connector));
         _embedder = embedder ?? throw new ArgumentNullException(nameof(embedder));
@@ -54,6 +59,8 @@ public sealed class KnowledgePipeline
         _acl = acl is { Count: > 0 } ? acl.ToArray() : null;
         _documentConcurrency = documentConcurrency;
         _offload = offload ?? OffloadPolicy.Default;
+        _capture = capture || captureStore is not null;
+        _captureStore = captureStore;
     }
 
     /// <summary>Source id used for stored points and incremental state.</summary>
@@ -70,6 +77,12 @@ public sealed class KnowledgePipeline
 
     /// <summary>Extractor used to turn raw documents into canonical documents.</summary>
     public IExtractor Extractor => _extractor;
+
+    /// <summary>True when extracted documents carry <see cref="SourceCapture"/> metadata.</summary>
+    public bool CaptureEnabled => _capture;
+
+    /// <summary>Optional content-addressed archive for raw source bytes.</summary>
+    public ICaptureStore? CaptureStore => _captureStore;
 
     /// <summary>Fingerprint of transformation settings (not content).</summary>
     public string Signature()
@@ -523,6 +536,21 @@ public sealed class KnowledgePipeline
                 acquired = true;
                 var document = await _offload.RunAsync(
                     _offload.Parsers, token => _extractor.ExtractAsync(artifact, token), linked.Token).ConfigureAwait(false);
+                if (_capture)
+                {
+                    var listed = state.Metas.TryGetValue(artifact.Uri, out var meta) ? meta : null;
+                    var capture = BuildDocumentCapture(artifact, listed, CaptureStatus.Ok);
+                    if (_captureStore is not null)
+                    {
+                        await _captureStore.PutAsync(artifact.Data, linked.Token).ConfigureAwait(false);
+                        capture = capture with { RawArchived = true };
+                    }
+                    var metadata = new Dictionary<string, object?>(document.Metadata, StringComparer.Ordinal)
+                    {
+                        ["capture"] = capture,
+                    };
+                    document = document with { Metadata = metadata };
+                }
                 var chunks = await _chunker.ChunkAsync(document, linked.Token).ConfigureAwait(false);
                 return new DocumentOutcome(artifact, hash, stored, document, chunks, null);
             }
@@ -665,7 +693,21 @@ public sealed class KnowledgePipeline
         logger.LogWarning(outcome.Error,
             "knowledge document failed source={SourceId} uri={Uri} stage={Stage}",
             SourceId, artifact.Uri, "extract");
-        state.Failures.Add(new IngestFailure { Uri = artifact.Uri, Stage = "extract", Error = outcome.Error?.Message ?? "" });
+        var listed = state.Metas.TryGetValue(artifact.Uri, out var meta) ? meta : null;
+        var failedCapture = _capture
+            ? BuildDocumentCapture(
+                artifact,
+                listed,
+                CaptureStatus.Failed,
+                $"{outcome.Error?.GetType().Name}: {outcome.Error?.Message}")
+            : null;
+        state.Failures.Add(new IngestFailure
+        {
+            Uri = artifact.Uri,
+            Stage = "extract",
+            Error = outcome.Error?.Message ?? "",
+            Capture = failedCapture,
+        });
         if (outcome.Stored is not null)
         {
             state.Current[artifact.Uri] = outcome.Stored.Content;
@@ -684,6 +726,98 @@ public sealed class KnowledgePipeline
             Chunks = state.Indexed,
             Failed = state.Failed,
         });
+    }
+
+    private SourceCapture BuildDocumentCapture(
+        RawDocument artifact,
+        DocumentMeta? listed,
+        CaptureStatus status,
+        string error = "")
+    {
+        var revision = listed?.Fingerprint ?? "";
+        if (string.IsNullOrEmpty(revision))
+        {
+            foreach (var key in new[] { "source_revision", "etag", "version" })
+            {
+                if (!artifact.Metadata.TryGetValue(key, out var value) || value is null)
+                {
+                    continue;
+                }
+                var text = value switch
+                {
+                    string stringValue => stringValue,
+                    JsonElement { ValueKind: JsonValueKind.String } element => element.GetString() ?? "",
+                    _ => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                };
+                if (!string.IsNullOrEmpty(text))
+                {
+                    revision = text;
+                    break;
+                }
+            }
+        }
+        var identity = new ExtractorIdentity
+        {
+            Id = _extractor.GetType().Name,
+            Version = Capture.PackageVersion(),
+            ConfigSha256 = Hashing.ContentHash(new Dictionary<string, object?>
+            {
+                ["extractor"] = ExtractorSignature(),
+            }),
+        };
+        var resolution = status == CaptureStatus.Ok
+            ? new ResolvedSource
+            {
+                Content = artifact.Data,
+                Raw = artifact.Data,
+                ContentType = artifact.ContentType,
+                SourceRevision = revision,
+                Complete = true,
+            }
+            : null;
+        return Capture.Build(
+            sourceId: SourceId,
+            locator: artifact.Uri,
+            resolution: resolution,
+            extractor: identity,
+            status: status,
+            error: error,
+            retrieval: new Dictionary<string, object?>
+            {
+                ["source_id"] = SourceId,
+                ["uri"] = artifact.Uri,
+                ["step_id"] = artifact.StepId,
+            });
+    }
+
+    private string ExtractorSignature()
+    {
+        var type = _extractor.GetType();
+        var attributes = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!property.CanRead || property.GetIndexParameters().Length > 0)
+            {
+                continue;
+            }
+            var propertyType = property.PropertyType;
+            if (propertyType != typeof(string) && propertyType != typeof(int) &&
+                propertyType != typeof(long) && propertyType != typeof(double) &&
+                propertyType != typeof(float) && propertyType != typeof(bool) &&
+                Nullable.GetUnderlyingType(propertyType) is null)
+            {
+                continue;
+            }
+            try
+            {
+                attributes[property.Name] = property.GetValue(_extractor);
+            }
+            catch (Exception ex) when (ex is TargetInvocationException or MethodAccessException)
+            {
+                // A throwing property is omitted from the best-effort signature.
+            }
+        }
+        return $"{type.FullName ?? type.Name}:{CanonicalJson.Serialize(attributes)}";
     }
 
     private sealed record DocumentOutcome(

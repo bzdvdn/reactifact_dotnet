@@ -18,6 +18,7 @@ public static class ArtifactTypes
         Register(typeof(PendingQuestion));
         Register(typeof(PendingAction));
         Register(typeof(Deletion));
+        Register(typeof(SourceCapture));
     }
 
     /// <summary>

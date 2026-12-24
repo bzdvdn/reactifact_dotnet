@@ -84,4 +84,28 @@ public sealed class FileSystemSource : ISource
         }
         return ValueTask.FromResult<object?>(File.ReadAllText(fullPath));
     }
+
+    /// <summary>Reads raw file bytes and pins their digest with the decoded text.</summary>
+    public async ValueTask<ResolvedSource> ResolveCapturedAsync(
+        SourceRef reference,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        cancellationToken.ThrowIfCancellationRequested();
+        var fullPath = Path.Combine(_root, reference.Locator);
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException($"File not found: {fullPath}");
+        }
+        var data = await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        var suffix = Path.GetExtension(fullPath).ToLowerInvariant();
+        var contentType = suffix is ".md" or ".markdown" ? "text/markdown" : "text/plain";
+        return new ResolvedSource
+        {
+            Content = System.Text.Encoding.UTF8.GetString(data),
+            Raw = data,
+            ContentType = contentType,
+            Complete = true,
+        };
+    }
 }
