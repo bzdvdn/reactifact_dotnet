@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 
 namespace Reactifact;
@@ -38,7 +39,12 @@ public sealed partial class WebSource : ISource, IDisposable
         }
         else
         {
-            _client = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(15) };
+            var handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectCallback = ConnectValidatedAsync,
+            };
+            _client = new HttpClient(handler) { Timeout = timeout ?? TimeSpan.FromSeconds(15) };
             _ownsClient = true;
         }
         _client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
@@ -75,6 +81,11 @@ public sealed partial class WebSource : ISource, IDisposable
     public void AddUrl(string url, string title = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed))
+        {
+            throw new ArgumentException("web source URL must be an absolute http(s) URI", nameof(url));
+        }
+        ValidateUri(parsed, nameof(url));
         lock (_gate)
         {
             if (!_urls.Any(item => string.Equals(item.Url, url, StringComparison.Ordinal)))
@@ -191,17 +202,7 @@ public sealed partial class WebSource : ISource, IDisposable
             string revision;
             try
             {
-                using var response = await _client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    throw new HttpRequestException($"HTTP GET {url} returned {(int)response.StatusCode}");
-                }
-                html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                raw = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-                contentType = response.Content.Headers.ContentType?.MediaType ?? "";
-                revision = response.Headers.ETag?.ToString()
-                           ?? response.Content.Headers.LastModified?.ToString("R")
-                           ?? "";
+                (html, raw, contentType, revision) = await FetchAsync(url, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
@@ -224,6 +225,142 @@ public sealed partial class WebSource : ISource, IDisposable
         {
             _slots.Release();
         }
+    }
+
+    private async Task<(string Html, byte[] Raw, string ContentType, string Revision)> FetchAsync(
+        string url, CancellationToken cancellationToken)
+    {
+        var current = new Uri(url, UriKind.Absolute);
+        for (var hop = 0; hop <= 5; hop++)
+        {
+            await EnsureAllowedAsync(current, cancellationToken).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            using var response = await _client
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            if ((int)response.StatusCode is >= 300 and <= 399 && response.Headers.Location is { } location)
+            {
+                if (hop == 5)
+                {
+                    throw new HttpRequestException($"too many redirects fetching {url}");
+                }
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+                continue;
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException($"HTTP GET {current} returned {(int)response.StatusCode}");
+            }
+            var html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var raw = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            var contentType = response.Content.Headers.ContentType?.MediaType ?? "";
+            var revision = response.Headers.ETag?.ToString()
+                           ?? response.Content.Headers.LastModified?.ToString("R")
+                           ?? "";
+            return (html, raw, contentType, revision);
+        }
+        throw new HttpRequestException($"too many redirects fetching {url}");
+    }
+
+    private async Task EnsureAllowedAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        ValidateUri(uri, nameof(uri));
+        if (!_ownsClient)
+        {
+            return;
+        }
+        var addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, cancellationToken).ConfigureAwait(false);
+        if (addresses.Length == 0)
+        {
+            throw new HttpRequestException($"URL host could not be resolved: {uri.Host}");
+        }
+        if (addresses.Any(IsBlockedAddress))
+        {
+            throw new HttpRequestException($"URL host resolves to a blocked address: {uri.Host}");
+        }
+    }
+
+    private static async ValueTask<Stream> ConnectValidatedAsync(
+        SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    {
+        var host = context.DnsEndPoint.Host;
+        var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+        if (addresses.Length == 0 || addresses.Any(IsBlockedAddress))
+        {
+            throw new HttpRequestException($"URL host is not allowed or resolves to a blocked address: {host}");
+        }
+        Exception? lastError = null;
+        foreach (var address in addresses)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+            {
+                NoDelay = true,
+            };
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken)
+                    .ConfigureAwait(false);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastError = ex;
+                socket.Dispose();
+            }
+        }
+        throw new HttpRequestException($"could not connect to {host}: {lastError?.Message}", lastError);
+    }
+
+    private static void ValidateUri(Uri uri, string paramName)
+    {
+        if (!uri.IsAbsoluteUri ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException("web source URL must use http or https", paramName);
+        }
+        if (uri.UserInfo.Length > 0)
+        {
+            throw new ArgumentException("web source URL must not contain user information", paramName);
+        }
+        var host = uri.IdnHost.TrimEnd('.');
+        if (host.Length == 0 ||
+            string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"web source host is not allowed: {uri.Host}", paramName);
+        }
+        if (IPAddress.TryParse(host, out var address) && IsBlockedAddress(address))
+        {
+            throw new ArgumentException($"web source address is not allowed: {uri.Host}", paramName);
+        }
+    }
+
+    private static bool IsBlockedAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+        {
+            return true;
+        }
+        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = address.GetAddressBytes();
+            return b[0] == 10 ||
+                   (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+                   (b[0] == 192 && b[1] == 168) ||
+                   (b[0] == 169 && b[1] == 254) ||
+                   (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
+                   b[0] == 0 ||
+                   b[0] >= 224;
+        }
+        var bytes = address.GetAddressBytes();
+        return address.IsIPv6LinkLocal ||
+               address.IsIPv6SiteLocal ||
+               (bytes.Length >= 2 && (bytes[0] & 0xFE) == 0xFC) ||
+               address.IsIPv6Multicast;
     }
 
     private sealed record CachedWebPage(

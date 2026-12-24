@@ -13,7 +13,7 @@ namespace Reactifact.Postgres;
 /// Tables live in the <c>reactifact</c> schema by default; pass
 /// <c>schema: "public"</c> or <c>schema: null</c> for legacy/search_path tables.
 /// </summary>
-public sealed class PostgresSessionStore : ISessionStore
+public sealed class PostgresSessionStore : IConcurrentSessionStore
 {
     private const string Table = "reactifact_sessions";
     private const string LogTable = "reactifact_session_log";
@@ -58,59 +58,18 @@ public sealed class PostgresSessionStore : ISessionStore
             EnsureSchema();
             using var connection = Open();
             using var transaction = connection.BeginTransaction();
-            var baseSnapshot = LoadBaseSnapshot(connection, transaction, sessionId);
-            var baseVersion = baseSnapshot?.Version;
-            var entryCount = CountLog(connection, transaction, sessionId);
-            var needsSnapshot = baseSnapshot is null ||
-                                (baseVersion is { } version && context.Version < version) ||
-                                (_compactEvery is { } every && entryCount + 1 >= every);
-            if (needsSnapshot)
-            {
-                using var upsert = connection.CreateCommand();
-                upsert.Transaction = transaction;
-                upsert.CommandText = $"""
-                    INSERT INTO {TableName()} (session_id, json, updated_at)
-                    VALUES (@id, @json::jsonb, @at)
-                    ON CONFLICT (session_id) DO UPDATE SET
-                        json = EXCLUDED.json,
-                        updated_at = EXCLUDED.updated_at;
-                    """;
-                upsert.Parameters.AddWithValue("id", sessionId);
-                upsert.Parameters.AddWithValue("json", ContextSerializer.ToJson(context));
-                upsert.Parameters.AddWithValue("at", DateTimeOffset.UtcNow);
-                upsert.ExecuteNonQuery();
-                using var clear = connection.CreateCommand();
-                clear.Transaction = transaction;
-                clear.CommandText = $"DELETE FROM {LogTableName()} WHERE session_id = @id;";
-                clear.Parameters.AddWithValue("id", sessionId);
-                clear.ExecuteNonQuery();
-            }
-            else
-            {
-                var current = ContextSerializer.ToSnapshot(context);
-                var delta = SessionDelta.FromSnapshots(baseSnapshot!, current);
-                using var append = connection.CreateCommand();
-                append.Transaction = transaction;
-                append.CommandText = $"""
-                    INSERT INTO {LogTableName()} (session_id, entry)
-                    VALUES (@id, @entry::jsonb);
-                    """;
-                append.Parameters.AddWithValue("id", sessionId);
-                append.Parameters.AddWithValue("entry", JsonSerializer.Serialize(delta, JsonDefaults.Options));
-                append.ExecuteNonQuery();
-                using var touch = connection.CreateCommand();
-                touch.Transaction = transaction;
-                touch.CommandText = $"UPDATE {TableName()} SET updated_at = @at WHERE session_id = @id;";
-                touch.Parameters.AddWithValue("at", DateTimeOffset.UtcNow);
-                touch.Parameters.AddWithValue("id", sessionId);
-                touch.ExecuteNonQuery();
-            }
+            AcquireSessionLock(connection, transaction, sessionId);
+            var (baseJson, baseRevision) = LoadBaseInfo(connection, transaction, sessionId);
+            SaveCore(connection, transaction, sessionId, context, baseJson, baseRevision);
             transaction.Commit();
         }
     }
 
     /// <inheritdoc />
-    public Context? Load(string sessionId)
+    public Context? Load(string sessionId) => LoadVersioned(sessionId, out _);
+
+    /// <inheritdoc />
+    public Context? LoadVersioned(string sessionId, out long revision)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         lock (_gate)
@@ -118,10 +77,11 @@ public sealed class PostgresSessionStore : ISessionStore
             EnsureSchema();
             using var connection = Open();
             using var transaction = connection.BeginTransaction();
-            var baseJson = LoadBaseJson(connection, transaction, sessionId);
+            var (baseJson, baseRevision) = LoadBaseInfo(connection, transaction, sessionId);
             if (baseJson is null)
             {
                 transaction.Commit();
+                revision = 0;
                 return null;
             }
             List<SessionDelta> deltas;
@@ -145,10 +105,47 @@ public sealed class PostgresSessionStore : ISessionStore
                 }
             }
             transaction.Commit();
+            revision = baseRevision;
             var snapshot = deltas.Count == 0
                 ? ContextSerializer.FromJson(baseJson)
                 : ContextSerializer.FromJson(JsonSerializer.Serialize(Merge(baseJson, deltas), JsonDefaults.Options));
             return snapshot;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TrySave(string sessionId, Context context, long? expectedRevision, out long revision)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentNullException.ThrowIfNull(context);
+        lock (_gate)
+        {
+            EnsureSchema();
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            AcquireSessionLock(connection, transaction, sessionId);
+            var (baseJson, baseRevision) = LoadBaseInfo(connection, transaction, sessionId);
+            if (expectedRevision is null)
+            {
+                if (baseJson is not null)
+                {
+                    transaction.Commit();
+                    revision = 0;
+                    return false;
+                }
+                revision = SaveCore(connection, transaction, sessionId, context, null, 0);
+                transaction.Commit();
+                return true;
+            }
+            if (baseJson is null || baseRevision != expectedRevision.Value)
+            {
+                transaction.Commit();
+                revision = 0;
+                return false;
+            }
+            revision = SaveCore(connection, transaction, sessionId, context, baseJson, baseRevision);
+            transaction.Commit();
+            return true;
         }
     }
 
@@ -270,21 +267,86 @@ public sealed class PostgresSessionStore : ISessionStore
         };
     }
 
-    private ContextSnapshot? LoadBaseSnapshot(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId)
-    {
-        var json = LoadBaseJson(connection, transaction, sessionId);
-        return json is null
-            ? null
-            : JsonSerializer.Deserialize<ContextSnapshot>(json, JsonDefaults.Options);
-    }
-
-    private string? LoadBaseJson(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId)
+    private (string? Json, long Revision) LoadBaseInfo(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, string sessionId)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = $"SELECT json::text FROM {TableName()} WHERE session_id = @id;";
+        command.CommandText = $"SELECT json::text, revision FROM {TableName()} WHERE session_id = @id;";
         command.Parameters.AddWithValue("id", sessionId);
-        return command.ExecuteScalar() as string;
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? (reader.GetString(0), reader.GetInt64(1)) : (null, 0);
+    }
+
+    private static void AcquireSessionLock(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT pg_advisory_xact_lock(hashtextextended(@id::text, 0));";
+        command.Parameters.AddWithValue("id", sessionId);
+        command.ExecuteNonQuery();
+    }
+
+    private long SaveCore(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId,
+        Context context, string? baseJson, long baseRevision)
+    {
+        var baseSnapshot = baseJson is null
+            ? null
+            : JsonSerializer.Deserialize<ContextSnapshot>(baseJson, JsonDefaults.Options);
+        var entryCount = baseSnapshot is null ? 0 : CountLog(connection, transaction, sessionId);
+        var needsSnapshot = baseSnapshot is null ||
+                            context.Version < baseSnapshot.Version ||
+                            (_compactEvery is { } every && entryCount + 1 >= every);
+        var nextRevision = baseRevision + 1;
+        if (needsSnapshot)
+        {
+            using var upsert = connection.CreateCommand();
+            upsert.Transaction = transaction;
+            upsert.CommandText = baseSnapshot is null
+                ? $"""
+                    INSERT INTO {TableName()} (session_id, json, updated_at, revision)
+                    VALUES (@id, @json::jsonb, @at, @rev);
+                    """
+                : $"""
+                    UPDATE {TableName()}
+                    SET json = @json::jsonb, updated_at = @at, revision = @rev
+                    WHERE session_id = @id;
+                    """;
+            upsert.Parameters.AddWithValue("id", sessionId);
+            upsert.Parameters.AddWithValue("json", ContextSerializer.ToJson(context));
+            upsert.Parameters.AddWithValue("at", DateTimeOffset.UtcNow);
+            upsert.Parameters.AddWithValue("rev", nextRevision);
+            upsert.ExecuteNonQuery();
+            using var clear = connection.CreateCommand();
+            clear.Transaction = transaction;
+            clear.CommandText = $"DELETE FROM {LogTableName()} WHERE session_id = @id;";
+            clear.Parameters.AddWithValue("id", sessionId);
+            clear.ExecuteNonQuery();
+        }
+        else
+        {
+            var current = ContextSerializer.ToSnapshot(context);
+            var delta = SessionDelta.FromSnapshots(baseSnapshot!, current);
+            using var append = connection.CreateCommand();
+            append.Transaction = transaction;
+            append.CommandText = $"""
+                INSERT INTO {LogTableName()} (session_id, entry)
+                VALUES (@id, @entry::jsonb);
+                """;
+            append.Parameters.AddWithValue("id", sessionId);
+            append.Parameters.AddWithValue("entry", JsonSerializer.Serialize(delta, JsonDefaults.Options));
+            append.ExecuteNonQuery();
+            using var touch = connection.CreateCommand();
+            touch.Transaction = transaction;
+            touch.CommandText = $"""
+                UPDATE {TableName()} SET updated_at = @at, revision = @rev WHERE session_id = @id;
+                """;
+            touch.Parameters.AddWithValue("at", DateTimeOffset.UtcNow);
+            touch.Parameters.AddWithValue("rev", nextRevision);
+            touch.Parameters.AddWithValue("id", sessionId);
+            touch.ExecuteNonQuery();
+        }
+        return nextRevision;
     }
 
     private int CountLog(NpgsqlConnection connection, NpgsqlTransaction transaction, string sessionId)
@@ -324,8 +386,11 @@ public sealed class PostgresSessionStore : ISessionStore
                 CREATE TABLE IF NOT EXISTS {TableName()} (
                     session_id TEXT PRIMARY KEY NOT NULL,
                     json JSONB NOT NULL,
-                    updated_at TIMESTAMPTZ NOT NULL
+                    updated_at TIMESTAMPTZ NOT NULL,
+                    revision BIGINT NOT NULL DEFAULT 0
                 );
+                ALTER TABLE {TableName()}
+                    ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0;
                 """;
             sessions.ExecuteNonQuery();
         }

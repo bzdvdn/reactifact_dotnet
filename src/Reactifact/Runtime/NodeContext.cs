@@ -14,6 +14,7 @@ public class NodeContext
     private readonly Action<ProgressEvent>? _reportProgress;
     private readonly string _flowName;
     private readonly int _generation;
+    private readonly IReadOnlyContext _context;
 
     internal NodeContext(
         Context context,
@@ -30,7 +31,7 @@ public class NodeContext
         _reportProgress = reportProgress;
         _flowName = flowName ?? "";
         _generation = generation;
-        Context = context;
+        _context = new ReadOnlyContextView(context);
         _node = node;
         _trigger = trigger;
         _inputs = inputs;
@@ -47,7 +48,7 @@ public class NodeContext
     internal NodeContext(NodeContext source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        Context = source.Context;
+        _context = source._context;
         _node = source._node;
         _trigger = source._trigger;
         _inputs = source._inputs;
@@ -61,7 +62,7 @@ public class NodeContext
     }
 
     /// <summary>Read-only view of the context snapshot this generation reads.</summary>
-    public IReadOnlyContext Context { get; }
+    public IReadOnlyContext Context => _context;
 
     /// <summary>Name of the executing node.</summary>
     public string NodeName => _node.Name;

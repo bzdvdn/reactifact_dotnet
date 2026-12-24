@@ -64,11 +64,8 @@ internal sealed class Runtime(
         runActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
         var collector = config.Traces ? new TraceCollector(pipeline.Name, DateTimeOffset.UtcNow, runId) : null;
         var effectiveResources = resources ?? config.Resources ?? new RuntimeResources(config.Services);
-        var previousUsage = effectiveResources.UsageTracker;
-        var previousBudget = effectiveResources.Budget;
         var usage = new UsageTracker();
-        effectiveResources.UsageTracker = usage;
-        effectiveResources.Budget = budget;
+        using var runScope = effectiveResources.BeginRun(budget, usage);
         var state = new TurnState
         {
             Context = context,
@@ -96,10 +93,7 @@ internal sealed class Runtime(
         }
         if (state.QuotaExceeded())
         {
-            var denied = state.ToStats();
-            effectiveResources.UsageTracker = previousUsage;
-            effectiveResources.Budget = previousBudget;
-            return denied;
+            return state.ToStats();
         }
         runLogger.LogInformation(
             "run started flow={Flow} max_iterations={MaxIterations} max_runs={MaxRuns}",
@@ -214,11 +208,6 @@ internal sealed class Runtime(
                 Timestamp = DateTimeOffset.UtcNow,
             });
             throw;
-        }
-        finally
-        {
-            state.Resources.UsageTracker = previousUsage;
-            state.Resources.Budget = previousBudget;
         }
     }
 
@@ -636,17 +625,13 @@ internal sealed class Runtime(
         }
         var writes = new IReadOnlyList<string>?[executions.Count];
         var committed = 0;
+        var commits = context.ApplyPatches(patches);
         for (var i = 0; i < executions.Count; i++)
         {
-            var patch = patches[i];
-            if (patch is { Operations.Count: > 0 })
+            if (commits[i] is { } commit)
             {
-                var commit = context.ApplyPatch(patch);
-                if (commit is not null)
-                {
-                    committed++;
-                    writes[i] = commit.Writes;
-                }
+                committed++;
+                writes[i] = commit.Writes;
             }
         }
         state.Runs += executions.Count;

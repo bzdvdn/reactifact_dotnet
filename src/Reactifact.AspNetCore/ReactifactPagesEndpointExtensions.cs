@@ -30,6 +30,7 @@ public static class ReactifactPagesEndpointExtensions
         var normalized = NormalizePrefix(prefix);
         var group = endpoints.MapGroup(normalized);
         MapTracePages(group, store, normalized, title, templateDirectory, traceColumns);
+        EndpointSecurity.ApplyAuto(endpoints, group);
         return group;
     }
 
@@ -51,6 +52,7 @@ public static class ReactifactPagesEndpointExtensions
         var normalized = NormalizePrefix(prefix);
         var group = endpoints.MapGroup(normalized);
         MapContractsPages(group, application, normalized, title, templateDirectory);
+        EndpointSecurity.ApplyAuto(endpoints, group);
         return group;
     }
 

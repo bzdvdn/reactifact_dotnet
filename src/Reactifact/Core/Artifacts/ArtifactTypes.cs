@@ -34,7 +34,16 @@ public static class ArtifactTypes
             var attribute = t.GetCustomAttribute<ArtifactTypeAttribute>();
             return attribute?.Id ?? (t.FullName ?? t.Name).Replace('+', '.');
         });
-        ById.TryAdd(id, type);
+        if (ById.TryAdd(id, type))
+        {
+            return id;
+        }
+        if (!ById.TryGetValue(id, out var existing) || existing != type)
+        {
+            throw new InvalidOperationException(
+                $"artifact type id '{id}' is already registered for '{existing?.FullName ?? "unknown"}'; " +
+                $"cannot register '{type.FullName}' with the same id");
+        }
         return id;
     }
 

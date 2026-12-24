@@ -28,6 +28,21 @@ public sealed class ReactifactChatOptions
 
     /// <summary>Optional route prefix for chat endpoints.</summary>
     public string PathPrefix { get; init; } = "";
+
+    /// <summary>
+    /// Require an authorized user on chat endpoints. Null auto-detects
+    /// registered ASP.NET Core authorization services; false allows anonymous access.
+    /// </summary>
+    public bool? RequireAuthorization { get; init; }
+
+    /// <summary>Include exception messages in HTTP error responses (default false).</summary>
+    public bool ExposeErrorDetails { get; init; }
+
+    /// <summary>Apply the default <see cref="RegexRedactor"/> to traces when none is configured (default true).</summary>
+    public bool RedactTraces { get; init; } = true;
+
+    /// <summary>Maximum accepted HTTP request body size in bytes; 0 disables the check (default 1 MiB).</summary>
+    public long MaxRequestBodyBytes { get; init; } = 1024 * 1024;
 }
 
 /// <summary>Request body for <c>POST /chat</c>.</summary>

@@ -29,7 +29,12 @@ public static class ReactifactChatEndpointExtensions
         {
             prefix = "/" + prefix;
         }
-        var chat = new Chat(application, new ChatConfig
+        var effective = application;
+        if (options.RedactTraces && effective.Resources.Redactor is null)
+        {
+            effective = effective.WithResources(effective.Resources.WithRedactor(new RegexRedactor()));
+        }
+        var chat = new Chat(effective, new ChatConfig
         {
             Store = options.Store,
             SeedFactory = (message, _) => options.SeedFactory(message),
@@ -37,6 +42,8 @@ public static class ReactifactChatEndpointExtensions
             ReplyFactory = options.ReplyFactory,
             DataFactory = options.DataFactory,
             HistoryFactory = options.HistoryFactory,
+            ExposeErrorDetails = options.ExposeErrorDetails,
+            MaxRequestBodyBytes = options.MaxRequestBodyBytes,
         });
         var group = endpoints.MapGroup(prefix.TrimEnd('/'));
         group.MapPost("/chat", (Delegate)((HttpContext context) => HandleChatAsync(context, chat)));
@@ -52,11 +59,16 @@ public static class ReactifactChatEndpointExtensions
             HandleRunHistoryAsync(sessionId, context, chat));
         group.MapDelete("/runs/{sessionId}", (string sessionId, HttpContext context) =>
             HandleDeleteRunAsync(sessionId, context, chat));
+        EndpointSecurity.Apply(endpoints, group, options.RequireAuthorization);
         return group;
     }
 
     private static async Task<IResult> HandleChatAsync(HttpContext context, Chat chat)
     {
+        if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
+        {
+            return tooLarge;
+        }
         var (request, error) = await ReadChatRequestAsync(context).ConfigureAwait(false);
         if (error is not null || request is null)
         {
@@ -75,13 +87,20 @@ public static class ReactifactChatEndpointExtensions
         }
         catch (Exception ex)
         {
-            return Results.Json(new Dictionary<string, object?> { ["error"] = ex.Message },
+            return Results.Json(new Dictionary<string, object?>
+            {
+                ["error"] = chat.Options.ExposeErrorDetails ? ex.Message : "chat_failed",
+            },
                 JsonDefaults.Options, statusCode: StatusCodes.Status500InternalServerError);
         }
     }
 
     private static async Task<IResult> HandleLegacyChatStreamAsync(HttpContext context, Chat chat)
     {
+        if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
+        {
+            return tooLarge;
+        }
         var (request, error) = await ReadChatRequestAsync(context).ConfigureAwait(false);
         if (error is not null || request is null)
         {
@@ -122,13 +141,20 @@ public static class ReactifactChatEndpointExtensions
         catch (Exception ex)
         {
             await WriteSseAsync(context.Response, "error",
-                new Dictionary<string, object?> { ["error"] = ex.Message }, context.RequestAborted).ConfigureAwait(false);
+                new Dictionary<string, object?>
+                {
+                    ["error"] = chat.Options.ExposeErrorDetails ? ex.Message : "chat_failed",
+                }, context.RequestAborted).ConfigureAwait(false);
         }
         return Results.Empty;
     }
 
     private static async Task<IResult> HandleCanonicalChatStreamAsync(HttpContext context, Chat chat)
     {
+        if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
+        {
+            return tooLarge;
+        }
         var (request, error) = await ReadCanonicalChatRequestAsync(context).ConfigureAwait(false);
         if (error is not null || request is null)
         {
@@ -183,10 +209,10 @@ public static class ReactifactChatEndpointExtensions
             {
                 ["error"] = new Dictionary<string, object?>
                 {
-                    ["code"] = ex.GetType().Name,
-                    ["message"] = ex.Message,
+                    ["code"] = chat.Options.ExposeErrorDetails ? ex.GetType().Name : "chat_failed",
+                    ["message"] = chat.Options.ExposeErrorDetails ? ex.Message : "chat_failed",
                 },
-                ["message"] = ex.Message,
+                ["message"] = chat.Options.ExposeErrorDetails ? ex.Message : "chat_failed",
             }, context.RequestAborted).ConfigureAwait(false);
         }
         return Results.Empty;
@@ -194,6 +220,10 @@ public static class ReactifactChatEndpointExtensions
 
     private static async Task<IResult> HandleCanonicalChatAsync(HttpContext context, Chat chat)
     {
+        if (RequestSizeLimit.Enforce(context, chat.Options.MaxRequestBodyBytes) is { } tooLarge)
+        {
+            return tooLarge;
+        }
         var (request, error) = await ReadCanonicalChatRequestAsync(context).ConfigureAwait(false);
         if (error is not null || request is null)
         {

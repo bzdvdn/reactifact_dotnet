@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -42,14 +43,19 @@ public static class KnowledgeEndpointExtensions
         var normalized = NormalizePrefix(prefix);
         var template = pageTemplate ?? EmbeddedTemplate.Value;
 
-        endpoints.MapGet(normalized.Length == 0 ? "/" : normalized, () =>
+        var root = endpoints.MapGroup("");
+        root.MapGet(normalized.Length == 0 ? "/" : normalized, () =>
             Results.Content(RenderPage(template, normalized), "text/html; charset=utf-8"));
-        RegisterApi(endpoints, normalized + "/api/knowledge", docStore, index, ledger);
+        RegisterApi(root, normalized + "/api/knowledge", docStore, index, ledger);
         if (mapRootApi)
         {
-            RegisterApi(endpoints, "/api/knowledge", docStore, index, ledger);
+            RegisterApi(root, "/api/knowledge", docStore, index, ledger);
         }
-        return endpoints;
+        if (endpoints.ServiceProvider.GetService(typeof(IAuthorizationService)) is not null)
+        {
+            root.RequireAuthorization();
+        }
+        return root;
     }
 
     private static void RegisterApi(

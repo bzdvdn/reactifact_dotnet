@@ -39,11 +39,44 @@ Guardrails проверяют или переписывают типизиров
 - Стриминг через `StreamUnmasker`; JSON-aware восстановление; fail-closed
   `MaskBlockedException`/`MaskLimitExceededException`; телеметрия `MaskEvent`.
 
+## HTTP-настройки по умолчанию
+
+Если в хосте зарегистрированы ASP.NET Core authorization services,
+`MapReactifact`, `MapReactifactChat`, страницы трасс/контрактов, `MapOnlineEval`
+и `MapKnowledge` автоматически требуют авторизацию. Явно разрешить анонимный
+доступ можно через `RequireAuthorization = false`. Детали исключений в
+HTTP-ответах по умолчанию скрыты (`ExposeErrorDetails = false`).
+
+## Конкурентность сессий
+
+`InMemorySessionStore`, `FileSessionStore`, `SqliteSessionStore` и
+`PostgresSessionStore` реализуют `IConcurrentSessionStore`: `Chat` загружает
+ревизию и сохраняет через compare-and-set, сообщая о конфликте вместо
+молчаливой перезаписи чужого хода. PostgreSQL дополнительно берёт
+transaction-scoped advisory lock на сессию. Для multi-instance развёртываний
+всё же рекомендуется retry на уровне приложения.
+
+## Внешние URL
+
+`WebSource` принимает только абсолютные `http`/`https` URL, блокирует
+user-info, loopback, private/link-local/metadata диапазоны, отключает
+автоматические redirects и перепроверяет каждый redirect hop. Встроенный
+HTTP-клиент валидирует и пиннит адреса при подключении.
+
 ## Редактирование трасс
 
 `IRedactor` (например `RegexRedactor` с паттернами email/SSN/IBAN/bearer/API-
 key) применяется только к записываемому тексту трасс, не к живому контексту.
 Настраивается через `RuntimeResources.Redactor`.
+
+## Эксплуатационные лимиты
+
+- HTTP-адаптеры отклоняют тела запросов больше `MaxRequestBodyBytes`
+  (по умолчанию 1 МиБ; `0` отключает проверку) с HTTP 413.
+- `InMemoryTraceStore` поддерживает лимит хранения (`maxTraces`); ASP.NET-адаптер
+  использует ограниченный store по умолчанию (`MaxInMemoryTraces`, 1000).
+- Поиск provenance и зависимостей stale в `Context` использует ленивые индексы
+  по source-связям и читателям коммитов.
 
 ## Outbox и идемпотентность
 
@@ -94,6 +127,8 @@ key) применяется только к записываемому текс�
 
 - Не логируйте секреты; логи Reactifact намеренно исключают промпты, аргументы
   инструментов и payload артефактов. Для трасс используйте redaction.
-- HTTP-аутентификация, TLS, CORS и rate limiting — ответственность деплоя.
+- TLS, CORS и rate limiting — ответственность деплоя; Reactifact включает
+  авторизацию автоматически, если в хосте настроены authorization services.
+  Трассы включают payload-превью, поэтому проверяйте настройки redaction.
 - Legacy approval `AgentChat.WithTools` отказывает синхронно вместо паузы;
   предпочитайте HITL `ToolLoop`/`AddToolAgent` с `PendingQuestion`.

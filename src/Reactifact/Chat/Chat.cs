@@ -16,7 +16,7 @@ public sealed class Chat
 {
     private readonly Application _application;
     private readonly ChatConfig _options;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SessionGate> _locks = new(StringComparer.Ordinal);
 
     /// <summary>Creates a chat facade over an application.</summary>
     /// <param name="application">Compiled application executed per turn.</param>
@@ -46,8 +46,7 @@ public sealed class Chat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         var sid = string.IsNullOrWhiteSpace(sessionId) ? Guid.NewGuid().ToString("N") : sessionId;
-        var gate = _locks.GetOrAdd(sid, static _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var lease = await AcquireAsync(sid, cancellationToken).ConfigureAwait(false);
         var channel = Channel.CreateUnbounded<ChatEvent>(new UnboundedChannelOptions
         {
             SingleReader = true,
@@ -73,10 +72,6 @@ public sealed class Chat
             catch (OperationCanceledException)
             {
                 // Client cancelled the stream; producer unwound and completed the channel.
-            }
-            finally
-            {
-                gate.Release();
             }
         }
     }
@@ -112,59 +107,65 @@ public sealed class Chat
     public async Task<object?> HistoryAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        var gate = _locks.GetOrAdd(sessionId, static _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var context = _options.Store.Load(sessionId);
+        if (context is null)
         {
-            var context = _options.Store.Load(sessionId);
-            if (context is null)
+            return new Dictionary<string, object?>
             {
-                return new Dictionary<string, object?>
-                {
-                    ["sessionId"] = sessionId,
-                    ["messages"] = Array.Empty<object>(),
-                    ["waiting"] = false,
-                    ["pendingQuestion"] = null,
-                    ["artifacts"] = Array.Empty<object>(),
-                };
-            }
-            return _options.HistoryFactory?.Invoke(context) ?? BuildDefaultHistory(sessionId, context);
+                ["sessionId"] = sessionId,
+                ["messages"] = Array.Empty<object>(),
+                ["waiting"] = false,
+                ["pendingQuestion"] = null,
+                ["artifacts"] = Array.Empty<object>(),
+            };
         }
-        finally
-        {
-            gate.Release();
-        }
+        return _options.HistoryFactory?.Invoke(context) ?? BuildDefaultHistory(sessionId, context);
     }
 
     /// <summary>Deletes a persisted session; returns true when it existed.</summary>
     public async Task<bool> DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        var gate = _locks.GetOrAdd(sessionId, static _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return _options.Store.Delete(sessionId);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        using var lease = await AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        return _options.Store.Delete(sessionId);
     }
 
     /// <summary>Deletes a persisted session synchronously; returns true when it existed.</summary>
     public bool DeleteSession(string sessionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        var gate = _locks.GetOrAdd(sessionId, static _ => new SemaphoreSlim(1, 1));
-        gate.Wait();
-        try
+        using var lease = AcquireAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        return _options.Store.Delete(sessionId);
+    }
+
+    private async ValueTask<SessionLease> AcquireAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        while (true)
         {
-            return _options.Store.Delete(sessionId);
+            var gate = _locks.GetOrAdd(sessionId, static _ => new SessionGate());
+            if (!gate.TryRetain())
+            {
+                continue;
+            }
+            try
+            {
+                await gate.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+                return new SessionLease(this, sessionId, gate);
+            }
+            catch
+            {
+                ReleaseReference(sessionId, gate);
+                throw;
+            }
         }
-        finally
+    }
+
+    private void ReleaseReference(string sessionId, SessionGate gate)
+    {
+        if (gate.ReleaseReference())
         {
-            gate.Release();
+            _locks.TryRemove(new KeyValuePair<string, SessionGate>(sessionId, gate));
         }
     }
 
@@ -176,7 +177,12 @@ public sealed class Chat
     {
         try
         {
-            var context = _options.Store.Load(sessionId) ?? new Context();
+            var concurrent = _options.Store as IConcurrentSessionStore;
+            long revision = 0;
+            var existing = concurrent is not null
+                ? concurrent.LoadVersioned(sessionId, out revision)
+                : _options.Store.Load(sessionId);
+            var context = existing ?? new Context();
             var pending = context.LatestPendingQuestion();
             if (pending is not null)
             {
@@ -214,7 +220,17 @@ public sealed class Chat
             {
                 await ApplyMemoryAsync(context, memory, cancellationToken).ConfigureAwait(false);
             }
-            _options.Store.Save(sessionId, context);
+            if (concurrent is not null)
+            {
+                if (!concurrent.TrySave(sessionId, context, existing is null ? null : revision, out _))
+                {
+                    throw new SessionConcurrencyException(sessionId);
+                }
+            }
+            else
+            {
+                _options.Store.Save(sessionId, context);
+            }
             var waiting = context.LatestPendingQuestion();
             var turn = new ChatTurnResult(
                 sessionId,
@@ -245,7 +261,10 @@ public sealed class Chat
                 PendingQuestion: null,
                 Hash: "",
                 RunOutcome.Completed,
-                new Dictionary<string, object?> { ["error"] = ex.Message });
+                new Dictionary<string, object?>
+                {
+                    ["error"] = _options.ExposeErrorDetails ? ex.Message : "turn_failed",
+                });
             writer.TryWrite(new ChatEvent
             {
                 Kind = ChatEventKind.Message,
@@ -376,6 +395,58 @@ public sealed class Chat
             {
                 writer.TryWrite(item);
             }
+        }
+    }
+
+    private sealed class SessionGate
+    {
+        private readonly object _sync = new();
+        private int _references;
+        private bool _removed;
+
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+
+        public bool TryRetain()
+        {
+            lock (_sync)
+            {
+                if (_removed)
+                {
+                    return false;
+                }
+                _references++;
+                return true;
+            }
+        }
+
+        public bool ReleaseReference()
+        {
+            lock (_sync)
+            {
+                _references--;
+                if (_references == 0)
+                {
+                    _removed = true;
+                    return true;
+                }
+                return false;
+            }
+        }
+    }
+
+    private sealed class SessionLease(Chat owner, string sessionId, SessionGate gate) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            gate.Semaphore.Release();
+            owner.ReleaseReference(sessionId, gate);
         }
     }
 }

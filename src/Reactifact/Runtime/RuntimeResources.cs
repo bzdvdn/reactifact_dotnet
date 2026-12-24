@@ -18,6 +18,11 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     private readonly List<object> _owned = [];
     private readonly Dictionary<string, object?> _extras = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ISource> _sources = new(StringComparer.Ordinal);
+    private readonly AsyncLocal<RunOverlay?> _run = new();
+    private Budget? _budget;
+    private UsageTracker? _usageTracker;
+    private Pricer? _pricer;
+    private QuotaTracker? _quota;
     private bool _disposed;
 
     /// <summary>Creates an empty registry with an optional fallback service provider and id factory.</summary>
@@ -37,16 +42,77 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     public GuardrailPolicy? Guardrails { get; set; }
 
     /// <summary>Optional injectable cost model for token usage accounting.</summary>
-    public Pricer? Pricer { get; set; }
+    public Pricer? Pricer
+    {
+        get => _run.Value?.Pricer ?? _pricer;
+        set => _pricer = value;
+    }
 
     /// <summary>Optional cross-turn quota tracker checked at turn start and recorded by LLM calls.</summary>
-    public QuotaTracker? Quota { get; set; }
+    public QuotaTracker? Quota
+    {
+        get => _run.Value?.Quota ?? _quota;
+        set => _quota = value;
+    }
 
-    /// <summary>Active per-turn budget, populated by the runtime while a run executes.</summary>
-    public Budget? Budget { get; set; }
+    /// <summary>
+    /// Active per-turn budget. During a run this value is scoped to the
+    /// async execution flow, so concurrent runs on one shared registry do not
+    /// overwrite each other's budget. Assigning outside a run sets the default.
+    /// </summary>
+    public Budget? Budget
+    {
+        get => _run.Value is { } active ? active.Budget : _budget;
+        set
+        {
+            if (_run.Value is { } active)
+            {
+                active.Budget = value;
+            }
+            else
+            {
+                _budget = value;
+            }
+        }
+    }
 
-    /// <summary>Per-turn token/cost usage accumulator, populated by the runtime while a run executes.</summary>
-    public UsageTracker? UsageTracker { get; set; }
+    /// <summary>
+    /// Per-turn token/cost usage accumulator. During a run this value is
+    /// scoped to the async execution flow. Assigning outside a run sets the default.
+    /// </summary>
+    public UsageTracker? UsageTracker
+    {
+        get => _run.Value is { } active ? active.UsageTracker : _usageTracker;
+        set
+        {
+            if (_run.Value is { } active)
+            {
+                active.UsageTracker = value;
+            }
+            else
+            {
+                _usageTracker = value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Starts an isolated per-run scope for budget, usage, pricer and quota
+    /// overlays. The overlay flows through async calls and parallel tasks,
+    /// keeping concurrent runs on the same registry independent.
+    /// </summary>
+    internal IDisposable BeginRun(Budget budget, UsageTracker usage)
+    {
+        var previous = _run.Value;
+        _run.Value = new RunOverlay
+        {
+            Budget = budget,
+            UsageTracker = usage,
+            Pricer = _pricer,
+            Quota = _quota,
+        };
+        return new RunScope(this, previous);
+    }
 
     /// <summary>Key a quota tracker counts against: the principal id when set, otherwise <c>default</c>.</summary>
     public string QuotaKey() => Principal?.Id ?? "default";
@@ -320,6 +386,14 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
         }
     }
 
+    /// <summary>Returns a shallow copy whose trace redactor is replaced.</summary>
+    public RuntimeResources WithRedactor(IRedactor? redactor)
+    {
+        var copy = Clone();
+        copy.Redactor = redactor;
+        return copy;
+    }
+
     private RuntimeResources Clone()
     {
         var copy = new RuntimeResources(Services, IdFactory)
@@ -329,6 +403,10 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
             Principal = Principal,
             Authorizer = Authorizer,
             LoggerFactory = LoggerFactory,
+            _pricer = _pricer,
+            _quota = _quota,
+            _budget = _budget,
+            _usageTracker = _usageTracker,
         };
         foreach (var pair in _typed)
         {
@@ -343,5 +421,28 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
             copy._sources[pair.Key] = pair.Value;
         }
         return copy;
+    }
+
+    private sealed class RunOverlay
+    {
+        public Budget? Budget { get; set; }
+        public UsageTracker? UsageTracker { get; set; }
+        public Pricer? Pricer { get; set; }
+        public QuotaTracker? Quota { get; set; }
+    }
+
+    private sealed class RunScope(RuntimeResources owner, RunOverlay? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            owner._run.Value = previous;
+        }
     }
 }

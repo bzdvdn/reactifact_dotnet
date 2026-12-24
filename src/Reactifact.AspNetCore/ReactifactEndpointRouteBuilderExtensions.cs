@@ -36,24 +36,38 @@ public static class ReactifactEndpointRouteBuilderExtensions
                 $"flow '{application.Name}' has {inputTypes.Count} input types; " +
                 $"set {nameof(ReactifactApiOptions)}.{nameof(ReactifactApiOptions.SeedType)} to use /run and /stream"));
         var effective = application;
+        var store = options.TraceStore ?? effective.Config.TraceStore;
         if (options.TraceStore is not null)
         {
             effective = effective.WithTraceStore(options.TraceStore);
+        }
+        else if (store is null && options.CollectTraces)
+        {
+            if (options.MaxInMemoryTraces < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), "MaxInMemoryTraces must be positive");
+            }
+            store = new InMemoryTraceStore(options.MaxInMemoryTraces);
+            effective = effective.WithTraceStore(store);
         }
         else if (options.CollectTraces)
         {
             effective = effective.WithTraces(true);
         }
+        if (options.RedactTraces && effective.Resources.Redactor is null)
+        {
+            effective = effective.WithResources(effective.Resources.WithRedactor(new RegexRedactor()));
+        }
         var prefix = NormalizePrefix(options.PathPrefix);
         var group = endpoints.MapGroup(prefix);
         group.MapPost("/run", (Delegate)((HttpContext context) => HandleRunAsync(context, effective, seedType, options)));
-        group.MapPost("/stream", (Delegate)((HttpContext context) => HandleStreamAsync(context, effective, seedType)));
+        group.MapPost("/stream", (Delegate)((HttpContext context) => HandleStreamAsync(context, effective, seedType, options)));
         group.MapGet("/ui", () => Results.Redirect(prefix + "/traces"));
-        var store = options.TraceStore ?? effective.Config.TraceStore;
         ReactifactPagesEndpointExtensions.MapContractsPages(
             group, effective, prefix, "Reactifact contracts", options.TemplateDirectory);
         ReactifactPagesEndpointExtensions.MapTracePages(
             group, store, prefix, "Reactifact traces", options.TemplateDirectory, options.TraceColumns);
+        EndpointSecurity.Apply(endpoints, group, options.RequireAuthorization);
         return group;
     }
 
@@ -63,6 +77,10 @@ public static class ReactifactEndpointRouteBuilderExtensions
         Type seedType,
         ReactifactApiOptions options)
     {
+        if (RequestSizeLimit.Enforce(context, options.MaxRequestBodyBytes) is { } tooLarge)
+        {
+            return tooLarge;
+        }
         var (seed, readError) = await ReadSeedAsync(context, seedType).ConfigureAwait(false);
         if (readError is not null)
         {
@@ -81,16 +99,27 @@ public static class ReactifactEndpointRouteBuilderExtensions
         }
         catch (NodeExecutionException ex)
         {
-            return Error(StatusCodes.Status500InternalServerError, ex.Message, ex.NodeName);
+            return Error(
+                StatusCodes.Status500InternalServerError,
+                options.ExposeErrorDetails ? ex.Message : "run_failed",
+                options.ExposeErrorDetails ? ex.NodeName : null);
         }
         catch (Exception ex)
         {
-            return Error(StatusCodes.Status500InternalServerError, ex.Message);
+            return Error(
+                StatusCodes.Status500InternalServerError,
+                options.ExposeErrorDetails ? ex.Message : "run_failed");
         }
     }
 
-    private static async Task HandleStreamAsync(HttpContext context, Application application, Type seedType)
+    private static async Task HandleStreamAsync(HttpContext context, Application application, Type seedType,
+        ReactifactApiOptions options)
     {
+        if (RequestSizeLimit.Enforce(context, options.MaxRequestBodyBytes) is { } tooLarge)
+        {
+            await tooLarge.ExecuteAsync(context).ConfigureAwait(false);
+            return;
+        }
         var (seed, readError) = await ReadSeedForStreamAsync(context, seedType).ConfigureAwait(false);
         if (readError is not null)
         {
@@ -134,8 +163,11 @@ public static class ReactifactEndpointRouteBuilderExtensions
         await drain.ConfigureAwait(false);
         if (error is not null)
         {
-            var payload = new Dictionary<string, object?> { ["error"] = error.Message };
-            if (error is NodeExecutionException nodeError)
+            var payload = new Dictionary<string, object?>
+            {
+                ["error"] = options.ExposeErrorDetails ? error.Message : "run_failed",
+            };
+            if (options.ExposeErrorDetails && error is NodeExecutionException nodeError)
             {
                 payload["node"] = nodeError.NodeName;
             }

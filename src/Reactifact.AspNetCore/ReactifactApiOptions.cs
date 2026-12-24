@@ -31,4 +31,28 @@ public sealed class ReactifactApiOptions
 
     /// <summary>Optional artifact/timeline columns shown on the traces dashboard and returned as <c>fields</c>.</summary>
     public IReadOnlyList<TraceColumn> TraceColumns { get; set; } = [];
+
+    /// <summary>
+    /// Require an authorized user on all mapped endpoints. When null (default),
+    /// authorization is required automatically if the host registered
+    /// ASP.NET Core authorization services; set false to explicitly allow anonymous access.
+    /// </summary>
+    public bool? RequireAuthorization { get; set; }
+
+    /// <summary>
+    /// Include exception messages in HTTP error responses (default false; enable only for trusted development hosts).
+    /// </summary>
+    public bool ExposeErrorDetails { get; set; }
+
+    /// <summary>
+    /// Apply a default pattern-based <see cref="RegexRedactor"/> to trace text
+    /// when the application has no redactor configured (default true).
+    /// </summary>
+    public bool RedactTraces { get; set; } = true;
+
+    /// <summary>Maximum number of traces kept by the default in-memory store (default 1000).</summary>
+    public int MaxInMemoryTraces { get; set; } = 1000;
+
+    /// <summary>Maximum accepted HTTP request body size in bytes; 0 disables the check (default 1 MiB).</summary>
+    public long MaxRequestBodyBytes { get; set; } = 1024 * 1024;
 }

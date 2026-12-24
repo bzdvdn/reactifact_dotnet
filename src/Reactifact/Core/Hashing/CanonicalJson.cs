@@ -155,7 +155,7 @@ public static class CanonicalJson
         }
         if (value.TryGetValue<decimal>(out var exact))
         {
-            writer.WriteNumberValue(exact);
+            writer.WriteRawValue(NormalizeDecimal(exact));
             return;
         }
         writer.WriteRawValue(value.ToJsonString(JsonDefaults.Options));
@@ -182,4 +182,7 @@ public static class CanonicalJson
     }
 
     private static double Normalize(double value) => value == 0 ? 0 : value;
+
+    private static string NormalizeDecimal(decimal value) =>
+        value.ToString("0.#############################", System.Globalization.CultureInfo.InvariantCulture);
 }

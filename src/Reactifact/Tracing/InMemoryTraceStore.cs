@@ -7,6 +7,21 @@ public sealed class InMemoryTraceStore : ITraceStore, ITraceReviewStore
     private readonly List<RunTrace> _traces = [];
     private readonly Dictionary<string, TraceTag> _tags = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, TraceTagAssignment>> _assignments = new(StringComparer.Ordinal);
+    private readonly int? _maxTraces;
+
+    /// <summary>Creates an in-memory store, optionally evicting the oldest traces above a limit.</summary>
+    /// <param name="maxTraces">Maximum retained traces; null keeps all traces.</param>
+    public InMemoryTraceStore(int? maxTraces = null)
+    {
+        if (maxTraces is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxTraces), "maxTraces must be positive or null");
+        }
+        _maxTraces = maxTraces;
+    }
+
+    /// <summary>Configured retention limit, or null when unbounded.</summary>
+    public int? MaxTraces => _maxTraces;
 
     /// <inheritdoc />
     public void Save(RunTrace trace)
@@ -15,6 +30,15 @@ public sealed class InMemoryTraceStore : ITraceStore, ITraceReviewStore
         lock (_gate)
         {
             _traces.Add(trace);
+            if (_maxTraces is { } max && _traces.Count > max)
+            {
+                var remove = _traces.Count - max;
+                for (var i = 0; i < remove; i++)
+                {
+                    _assignments.Remove(_traces[i].Id);
+                }
+                _traces.RemoveRange(0, remove);
+            }
         }
     }
 

@@ -43,7 +43,43 @@ leave the process:
 
 `IRedactor` (for example `RegexRedactor` with email/SSN/IBAN/bearer/API-key
 patterns) is applied to recorded trace text only, never to live context data.
-Configure via `RuntimeResources.Redactor`.
+Configure via `RuntimeResources.Redactor`. ASP.NET adapters apply
+`RegexRedactor` by default when no redactor is configured (`RedactTraces`).
+
+## HTTP defaults
+
+When ASP.NET Core authorization services are registered, `MapReactifact`,
+`MapReactifactChat`, trace/contract pages, `MapOnlineEval` and `MapKnowledge`
+require authorization automatically. Set `RequireAuthorization = false` to
+explicitly allow anonymous access. Error responses hide exception details by
+default (`ExposeErrorDetails = false`).
+
+## Session concurrency
+
+`InMemorySessionStore`, `FileSessionStore`, `SqliteSessionStore` and
+`PostgresSessionStore` implement `IConcurrentSessionStore`: `Chat` loads a
+revision and saves with compare-and-set, reporting a conflict instead of
+silently overwriting another writer's turn. PostgreSQL also takes a
+transaction-scoped advisory lock per session. File/SQLite/Postgres stores
+serialize writes across processes; File/SQLite/InMemory still cannot lock a
+whole LLM turn across multiple app instances, so business-level retries are
+recommended for multi-instance deployments.
+
+## External URLs
+
+`WebSource` accepts only absolute `http`/`https` URLs, blocks user-info,
+loopback, private/link-local/metadata IP ranges, disables automatic redirects
+and re-validates every redirect hop. The default HTTP client resolves and pins
+validated addresses during connection.
+
+## Operational limits
+
+- HTTP adapters reject request bodies larger than `MaxRequestBodyBytes`
+  (default 1 MiB; set `0` to disable) with HTTP 413.
+- `InMemoryTraceStore` supports a retention limit (`maxTraces`); the ASP.NET
+  adapter uses a bounded default store (`MaxInMemoryTraces`, default 1000).
+- Context provenance lookups and stale-dependency resolution use lazy indexes
+  for source relations and commit readers.
 
 ## Outbox and idempotency
 

@@ -27,4 +27,13 @@ public sealed class ChatConfig
 
     /// <summary>Reply used when a turn fails before producing a terminal result.</summary>
     public string FallbackReply { get; init; } = "No reply assembled.";
+
+    /// <summary>
+    /// Whether terminal error data includes the exception message. Set to
+    /// false in HTTP adapters to avoid leaking internal details to clients.
+    /// </summary>
+    public bool ExposeErrorDetails { get; init; } = true;
+
+    /// <summary>Maximum accepted HTTP request body size in bytes; used by HTTP adapters (default 1 MiB).</summary>
+    public long MaxRequestBodyBytes { get; init; } = 1024 * 1024;
 }

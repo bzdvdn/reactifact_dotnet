@@ -136,4 +136,46 @@ public class PostgresStoreTests
             }
         }
     }
+
+    [Fact]
+    public async Task Postgres_Session_Store_Rejects_Stale_Revisions_When_Dsn_Configured()
+    {
+        var dsn = Environment.GetEnvironmentVariable("REACTIFACT_TEST_POSTGRES");
+        if (string.IsNullOrWhiteSpace(dsn))
+        {
+            return;
+        }
+        var schema = "reactifact_rev_" + Guid.NewGuid().ToString("N")[..12];
+        try
+        {
+            var store = new PostgresSessionStore(dsn, schema);
+            var context = new Context();
+            context.Create(new Seed("one"), "seed");
+            Assert.Null(store.LoadVersioned("s", out var missing));
+            Assert.Equal(0, missing);
+            Assert.True(store.TrySave("s", context, null, out var first));
+            Assert.Equal(1, first);
+            Assert.NotNull(store.LoadVersioned("s", out var loadedRevision));
+            Assert.Equal(1, loadedRevision);
+            Assert.False(store.TrySave("s", context, null, out _));
+            Assert.False(store.TrySave("s", context, 0, out _));
+            Assert.True(store.TrySave("s", context, 1, out var second));
+            Assert.Equal(2, second);
+            Assert.False(store.TrySave("s", context, 1, out _));
+        }
+        finally
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(dsn);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE;", connection);
+                await command.ExecuteNonQueryAsync();
+            }
+            catch (Exception)
+            {
+                // Cleanup is best-effort for local integration tests.
+            }
+        }
+    }
 }

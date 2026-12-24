@@ -21,6 +21,8 @@ public sealed class Context : IReadOnlyContext
     private Dictionary<string, List<ArtifactVersion>> _versions = new(StringComparer.Ordinal);
     private Dictionary<string, IArtifact> _deletedSnapshots = new(StringComparer.Ordinal);
     private List<Relation> _relations = [];
+    private Dictionary<string, List<Relation>>? _relationsBySource;
+    private Dictionary<string, List<string>>? _staleDependents;
     private List<ArtifactEvent> _events = [];
     private List<Commit> _commits = [];
     private int _version;
@@ -339,10 +341,8 @@ public sealed class Context : IReadOnlyContext
         var order = new List<string>(_order);
         var relations = new List<Relation>(_relations);
         var deletedSnapshots = new Dictionary<string, IArtifact>(_deletedSnapshots, StringComparer.Ordinal);
-        var newVersions = _versions.ToDictionary(
-            pair => pair.Key,
-            pair => new List<ArtifactVersion>(pair.Value),
-            StringComparer.Ordinal);
+        var newVersions = new Dictionary<string, List<ArtifactVersion>>(_versions, StringComparer.Ordinal);
+        var clonedVersionLists = new HashSet<string>(StringComparer.Ordinal);
         var stagedEvents = new List<ArtifactEvent>();
         var writes = new List<string>();
         var writeSet = new HashSet<string>(StringComparer.Ordinal);
@@ -351,13 +351,26 @@ public sealed class Context : IReadOnlyContext
 
         var recordedVersions = new List<(string Id, int Index)>();
 
-        void RecordVersion(ArtifactVersion version)
+        List<ArtifactVersion> EditableVersions(string artifactId)
         {
-            if (!newVersions.TryGetValue(version.ArtifactId, out var list))
+            if (!newVersions.TryGetValue(artifactId, out var list))
             {
                 list = [];
-                newVersions[version.ArtifactId] = list;
+                newVersions[artifactId] = list;
+                clonedVersionLists.Add(artifactId);
+                return list;
             }
+            if (clonedVersionLists.Add(artifactId))
+            {
+                list = new List<ArtifactVersion>(list);
+                newVersions[artifactId] = list;
+            }
+            return newVersions[artifactId];
+        }
+
+        void RecordVersion(ArtifactVersion version)
+        {
+            var list = EditableVersions(version.ArtifactId);
             recordedVersions.Add((version.ArtifactId, list.Count));
             list.Add(version);
         }
@@ -373,22 +386,15 @@ public sealed class Context : IReadOnlyContext
         void EmitStaleFor(string id)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var commit in _commits)
+            foreach (var dependent in StaleDependents(id))
             {
-                if (!commit.Reads.Contains(id, StringComparer.Ordinal))
+                if (!working.TryGetValue(dependent, out var artifact))
                 {
                     continue;
                 }
-                foreach (var dependent in commit.Writes)
+                if (seen.Add(dependent))
                 {
-                    if (dependent == id || !working.TryGetValue(dependent, out var artifact))
-                    {
-                        continue;
-                    }
-                    if (seen.Add(dependent))
-                    {
-                        stagedEvents.Add(new ArtifactEvent(EventType.ArtifactStale, artifact.DataType, dependent));
-                    }
+                    stagedEvents.Add(new ArtifactEvent(EventType.ArtifactStale, artifact.DataType, dependent));
                 }
             }
         }
@@ -544,6 +550,8 @@ public sealed class Context : IReadOnlyContext
         _artifacts = working;
         _order = order;
         _relations = relations;
+        _relationsBySource = null;
+        _staleDependents = null;
         _deletedSnapshots = deletedSnapshots;
         _versions = newVersions;
         _version = versionNumber;
@@ -553,25 +561,51 @@ public sealed class Context : IReadOnlyContext
         return _commits[^1];
     }
 
+    /// <summary>
+    /// Applies a generation of patches atomically: either every non-null patch
+    /// commits or the context stays untouched. Returns commits aligned with the
+    /// input patches (null for skipped/no-op entries).
+    /// </summary>
+    internal Commit?[] ApplyPatches(IReadOnlyList<Patch?> patches)
+    {
+        if (patches.Count == 0)
+        {
+            return [];
+        }
+        var working = Clone();
+        var results = new Commit?[patches.Count];
+        for (var i = 0; i < patches.Count; i++)
+        {
+            if (patches[i] is { Operations.Count: > 0 } patch)
+            {
+                results[i] = working.ApplyPatch(patch);
+            }
+        }
+        _artifacts = working._artifacts;
+        _order = working._order;
+        _versions = working._versions;
+        _deletedSnapshots = working._deletedSnapshots;
+        _relations = working._relations;
+        _relationsBySource = null;
+        _staleDependents = null;
+        _events = working._events;
+        _commits = working._commits;
+        _version = working._version;
+        return results;
+    }
+
     private void EmitStaleEvents(string id)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var commit in _commits)
+        foreach (var dependent in StaleDependents(id))
         {
-            if (!commit.Reads.Contains(id, StringComparer.Ordinal))
+            if (!_artifacts.TryGetValue(dependent, out var artifact))
             {
                 continue;
             }
-            foreach (var dependent in commit.Writes)
+            if (seen.Add(dependent))
             {
-                if (dependent == id || !_artifacts.TryGetValue(dependent, out var artifact))
-                {
-                    continue;
-                }
-                if (seen.Add(dependent))
-                {
-                    _events.Add(new ArtifactEvent(EventType.ArtifactStale, artifact.DataType, dependent));
-                }
+                _events.Add(new ArtifactEvent(EventType.ArtifactStale, artifact.DataType, dependent));
             }
         }
     }
@@ -588,25 +622,84 @@ public sealed class Context : IReadOnlyContext
         if (!_relations.Contains(edge))
         {
             _relations.Add(edge);
+            _relationsBySource = null;
         }
         return edge;
     }
 
     /// <summary>Removes provenance edges matching the source and optional filters.</summary>
-    public int Unlink(string sourceId, string? relation = null, string? targetId = null) =>
-        _relations.RemoveAll(r =>
+    public int Unlink(string sourceId, string? relation = null, string? targetId = null)
+    {
+        var removed = _relations.RemoveAll(r =>
             r.SourceId == sourceId &&
             (relation is null || r.RelationName == relation) &&
             (targetId is null || r.TargetId == targetId));
+        if (removed > 0)
+        {
+            _relationsBySource = null;
+        }
+        return removed;
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<Relation> Relations(string? sourceId = null, string? relation = null,
-        string? targetId = null) =>
-        _relations.Where(r =>
+        string? targetId = null)
+    {
+        var candidates = sourceId is not null ? SourceRelations(sourceId) : _relations;
+        return candidates
+            .Where(r =>
                 (sourceId is null || r.SourceId == sourceId) &&
                 (relation is null || r.RelationName == relation) &&
                 (targetId is null || r.TargetId == targetId))
             .ToArray();
+    }
+
+    private List<Relation> SourceRelations(string sourceId)
+    {
+        if (_relationsBySource is null)
+        {
+            var index = new Dictionary<string, List<Relation>>(StringComparer.Ordinal);
+            foreach (var edge in _relations)
+            {
+                if (!index.TryGetValue(edge.SourceId, out var list))
+                {
+                    list = [];
+                    index[edge.SourceId] = list;
+                }
+                list.Add(edge);
+            }
+            _relationsBySource = index;
+        }
+        return _relationsBySource.TryGetValue(sourceId, out var found) ? found : [];
+    }
+
+    private List<string> StaleDependents(string artifactId)
+    {
+        if (_staleDependents is null)
+        {
+            var index = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var commit in _commits)
+            {
+                foreach (var read in commit.Reads)
+                {
+                    if (!index.TryGetValue(read, out var dependents))
+                    {
+                        dependents = [];
+                        index[read] = dependents;
+                    }
+                    foreach (var dependent in commit.Writes)
+                    {
+                        if (dependent != read && !dependents.Contains(dependent, StringComparer.Ordinal))
+                        {
+                            dependents.Add(dependent);
+                        }
+                    }
+                }
+            }
+            _staleDependents = index;
+        }
+        return _staleDependents.TryGetValue(artifactId, out var found) ? found : [];
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<Relation> Incoming(string targetId, string? relation = null) =>
@@ -660,12 +753,8 @@ public sealed class Context : IReadOnlyContext
             {
                 continue;
             }
-            foreach (var edge in _relations)
+            foreach (var edge in SourceRelations(current))
             {
-                if (edge.SourceId != current)
-                {
-                    continue;
-                }
                 if (allowed is not null && !allowed.Contains(edge.RelationName))
                 {
                     continue;

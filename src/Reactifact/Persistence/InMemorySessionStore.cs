@@ -1,10 +1,10 @@
 namespace Reactifact;
 
 /// <summary>Thread-safe in-memory session store; saves serialized snapshots, not live references.</summary>
-public sealed class InMemorySessionStore : ISessionStore
+public sealed class InMemorySessionStore : IConcurrentSessionStore
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, string> _sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, StoredSession> _sessions = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
     public void Save(string sessionId, Context context)
@@ -14,20 +14,61 @@ public sealed class InMemorySessionStore : ISessionStore
         var json = ContextSerializer.ToJson(context);
         lock (_gate)
         {
-            _sessions[sessionId] = json;
+            var revision = _sessions.TryGetValue(sessionId, out var existing) ? existing.Revision + 1 : 1;
+            _sessions[sessionId] = new StoredSession(json, revision);
         }
     }
 
     /// <inheritdoc />
-    public Context? Load(string sessionId)
+    public Context? Load(string sessionId) => LoadVersioned(sessionId, out _);
+
+    /// <inheritdoc />
+    public Context? LoadVersioned(string sessionId, out long revision)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         string? json;
         lock (_gate)
         {
-            _sessions.TryGetValue(sessionId, out json);
+            if (!_sessions.TryGetValue(sessionId, out var stored))
+            {
+                revision = 0;
+                return null;
+            }
+            json = stored.Json;
+            revision = stored.Revision;
         }
-        return json is null ? null : ContextSerializer.FromJson(json);
+        return ContextSerializer.FromJson(json);
+    }
+
+    /// <inheritdoc />
+    public bool TrySave(string sessionId, Context context, long? expectedRevision, out long revision)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentNullException.ThrowIfNull(context);
+        var json = ContextSerializer.ToJson(context);
+        lock (_gate)
+        {
+            var exists = _sessions.TryGetValue(sessionId, out var existing);
+            if (expectedRevision is null)
+            {
+                if (exists)
+                {
+                    revision = 0;
+                    return false;
+                }
+                revision = 1;
+                _sessions[sessionId] = new StoredSession(json, revision);
+                return true;
+            }
+            if (!exists || existing!.Revision != expectedRevision.Value)
+            {
+                revision = 0;
+                return false;
+            }
+            revision = existing.Revision + 1;
+            _sessions[sessionId] = new StoredSession(json, revision);
+            return true;
+        }
     }
 
     /// <inheritdoc />
@@ -48,4 +89,6 @@ public sealed class InMemorySessionStore : ISessionStore
             return _sessions.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
     }
+
+    private sealed record StoredSession(string Json, long Revision);
 }

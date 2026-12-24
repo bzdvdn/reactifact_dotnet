@@ -431,8 +431,10 @@ type Reactifact.Chat : System.Object
 type Reactifact.ChatConfig : System.Object
   ctor ()
   prop System.Func<Reactifact.RunResult, System.Object> DataFactory { get; set; }
+  prop System.Boolean ExposeErrorDetails { get; set; }
   prop System.String FallbackReply { get; set; }
   prop System.Func<Reactifact.IReadOnlyContext, System.Object> HistoryFactory { get; set; }
+  prop System.Int64 MaxRequestBodyBytes { get; set; }
   prop Reactifact.ChatMemory Memory { get; set; }
   prop System.Func<System.String, System.String, System.Object> PendingAnswerFactory { get; set; }
   prop System.Func<Reactifact.RunResult, System.String> ReplyFactory { get; set; }
@@ -906,13 +908,15 @@ type Reactifact.FileKeyValueStore : System.Object | Reactifact.IKeyValueStore
   method System.String Get(System.String)
   method System.Collections.Generic.IReadOnlyList<System.String> Keys()
   method System.Void Set(System.String, System.String)
-type Reactifact.FileSessionStore : System.Object | Reactifact.ISessionStore
+type Reactifact.FileSessionStore : System.Object | Reactifact.IConcurrentSessionStore, Reactifact.ISessionStore
   ctor (System.String)
   prop System.String DirectoryPath { get; }
   method System.Boolean Delete(System.String)
   method System.Collections.Generic.IReadOnlyList<System.String> List()
   method Reactifact.Context Load(System.String)
+  method Reactifact.Context LoadVersioned(System.String, System.Int64&)
   method System.Void Save(System.String, Reactifact.Context)
+  method System.Boolean TrySave(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Int64&)
 type Reactifact.FileSystemSource : System.Object | Reactifact.ISource
   ctor (System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.Func<System.String, System.String, System.Double>)
   prop System.Boolean Preferred { get; }
@@ -1093,6 +1097,9 @@ type Reactifact.ICheckpointStore : void
   method abstract System.Boolean Delete()
   method abstract Reactifact.Context Load()
   method abstract System.Void Save(Reactifact.Context)
+type Reactifact.IConcurrentSessionStore : void | Reactifact.ISessionStore
+  method abstract Reactifact.Context LoadVersioned(System.String, System.Int64&)
+  method abstract System.Boolean TrySave(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Int64&)
 type Reactifact.IGuardrail : void
   prop System.String Name { get; }
   method abstract Reactifact.GuardrailDecision Check(System.Object, Reactifact.IReadOnlyContext)
@@ -1194,14 +1201,17 @@ type Reactifact.InMemoryQuotaStore : System.Object | Reactifact.IQuotaStore
   ctor ()
   method Reactifact.QuotaWindow Get(System.String)
   method System.Void Set(System.String, Reactifact.QuotaWindow)
-type Reactifact.InMemorySessionStore : System.Object | Reactifact.ISessionStore
+type Reactifact.InMemorySessionStore : System.Object | Reactifact.IConcurrentSessionStore, Reactifact.ISessionStore
   ctor ()
   method System.Boolean Delete(System.String)
   method System.Collections.Generic.IReadOnlyList<System.String> List()
   method Reactifact.Context Load(System.String)
+  method Reactifact.Context LoadVersioned(System.String, System.Int64&)
   method System.Void Save(System.String, Reactifact.Context)
+  method System.Boolean TrySave(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Int64&)
 type Reactifact.InMemoryTraceStore : System.Object | Reactifact.ITraceReviewStore, Reactifact.ITraceStore
-  ctor ()
+  ctor (System.Nullable<System.Int32>)
+  prop System.Nullable<System.Int32> MaxTraces { get; }
   method System.Collections.Generic.IReadOnlyList<Reactifact.TraceTagAssignment> Annotations(System.String)
   method System.Void Clear()
   method System.Void DeleteTag(System.String)
@@ -2491,6 +2501,7 @@ type Reactifact.RuntimeResources : System.Object | System.IAsyncDisposable, Syst
   method System.Collections.Generic.IReadOnlyList<System.Object> Values()
   method Reactifact.RuntimeResources WithOverride<T>(T)
   method Reactifact.RuntimeResources WithOverrides(System.Collections.Generic.IReadOnlyDictionary<System.Type, System.Object>)
+  method Reactifact.RuntimeResources WithRedactor(Reactifact.IRedactor)
   method Reactifact.RuntimeResources WithServices(System.IServiceProvider)
 type Reactifact.Scenario : System.Object
   prop System.String Name { get; }
@@ -2547,6 +2558,9 @@ type Reactifact.Scope : System.Object
   method Reactifact.Scope WithOwner<TOwner>()
   method Reactifact.Scope WithOwner(System.Type)
   method static Reactifact.Scope op_Implicit(System.String)
+type Reactifact.SessionConcurrencyException : System.InvalidOperationException | System.Runtime.Serialization.ISerializable
+  ctor (System.String)
+  prop System.String SessionId { get; }
 type Reactifact.SessionStoreExtensions : System.Object
   method static System.Collections.Generic.IReadOnlyList<Reactifact.ContextCheckpoint> Checkpoints(Reactifact.ISessionStore, System.String)
   method static Reactifact.Context Fork(Reactifact.ISessionStore, System.String, System.String, System.Nullable<System.Int32>, Reactifact.ContextCheckpoint, System.Boolean)

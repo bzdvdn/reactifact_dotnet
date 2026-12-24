@@ -15,7 +15,7 @@ internal static class UiTraceEndpointMapper
         string? templateDirectory,
         IReadOnlyList<TraceColumn>? columns = null)
     {
-        var safeStore = store ?? new InMemoryTraceStore();
+        var safeStore = store ?? new InMemoryTraceStore(1000);
         var service = new UiTraceService(safeStore, columns);
         var baseUrl = (basePath ?? "").TrimEnd('/');
 
