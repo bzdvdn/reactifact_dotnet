@@ -120,6 +120,12 @@ dotnet run --project examples/Reactifact.CodeReview -- --demo
 dotnet run --project examples/Reactifact.ForkLab
 dotnet run --project examples/Reactifact.Outbox
 dotnet run --project examples/Reactifact.Masking
+
+# recipes and remaining examples: crew, tour, hypothesis lab and repair planner
+dotnet run --project examples/Reactifact.Crew
+dotnet run --project examples/Reactifact.Tour
+dotnet run --project examples/Reactifact.MedicLab
+dotnet run --project examples/Reactifact.Repair
 ```
 
 See [Examples](examples.md) for endpoints, modes and configuration.

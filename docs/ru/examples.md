@@ -170,11 +170,59 @@ dotnet run --project examples/Reactifact.Workspaces -- web --url=http://127.0.0.
 `/ops/traces`, `/research/contracts`, `/ops/contracts`, `/research/api/chat`,
 `/ops/api/chat` и `/health`.
 
+## Reactifact.Crew
+
+CrewAI-подобная последовательная support-команда на типизированном flow:
+`check_policy` → `decide` → `draft_reply`. Решение детерминированное; LLM
+только перефразирует ответ при наличии, с честным fallback.
+
+```bash
+dotnet run --project examples/Reactifact.Crew
+dotnet run --project examples/Reactifact.Crew -- --ticket "refund order 7" --llm
+```
+
+## Reactifact.Tour
+
+Девятнадцать компактных офлайн-сцен: состояние/версии, реактивный fan-out,
+durable SQLite-сессия и replay, опциональная модель, resilience, типизированный
+HITL, keyed resources, метрики retrieval, time travel/fork, progress-события,
+конфликты/merge, subflow, map-reduce, swarm, replay, эксперимент, валидация,
+память и каталог инструментов.
+
+```bash
+dotnet run --project examples/Reactifact.Tour
+dotnet run --project examples/Reactifact.Tour -- --scene map_reduce --json
+dotnet run --project examples/Reactifact.Tour -- --json
+```
+
+## Reactifact.MedicLab
+
+Лаборатория гипотез: вопрос порождает четыре гипотезы, каждая исследуется по
+фикстурам `pages/*.md` с детерминированной оценкой поддержки/противоречий/
+покрытия/уверенности и ранжируется в отчёт с явной неопределённостью.
+
+```bash
+dotnet run --project examples/Reactifact.MedicLab
+dotnet run --project examples/Reactifact.MedicLab -- --json
+```
+
+## Reactifact.Repair
+
+Бюджетно-осознанный планировщик ремонта: разбирает факты, считает геометрию,
+выбирает дизайн и план, ценит материалы из `data/price.csv`, предупреждает о
+превышении бюджета и перепланирует с этапа плана вместо подгонки итога.
+
+```bash
+dotnet run --project examples/Reactifact.Repair
+dotnet run --project examples/Reactifact.Repair -- --budget 5000
+dotnet run --project examples/Reactifact.Repair -- --csv estimate.csv
+```
+
 ## Профили запуска
 
 Web/chat-примеры содержат `Properties/launchSettings.json` с профилями (`Demo`,
-`Web`, `Chat`, `Eval`, `Branches`, `OnlineEval`; CodeReview/ForkLab/Workspaces
-содержат `Demo` плюс `Conflict`/`Web`). Используйте их в IDE или:
+`Web`, `Chat`, `Eval`, `Branches`, `OnlineEval`; новые примеры содержат `Demo`
+плюс профили `Json`/`Replan`/`Conflict`/`Llm`/`Web`). Используйте их в IDE или:
 
 ```bash
 dotnet run --project examples/Reactifact.DevOps --launch-profile Web

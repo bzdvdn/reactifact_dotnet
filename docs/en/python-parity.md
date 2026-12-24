@@ -29,7 +29,7 @@ package boundaries.
 | Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
 
-## Completed parity (v0.47)
+## Completed parity (v0.48)
 
 - **Core runtime:** typed artifacts/context/patches/commits, optimistic
   concurrency, canonical JSON/hashes, provenance/`Why`/`Sources`, reactive flows
@@ -46,6 +46,10 @@ package boundaries.
   `Quota`/`QuotaTracker`/`IQuotaStore`, token/cost budgets and outcomes on
   runtime and `ToolLoop`, `AccountedLLMProvider`, async `OnlineEvalMetric`,
   `LLMJudge`, parallel `EvalRunner` and JSON/JSONL `EvalDatasetJson` loading.
+- **Recipes and examples parity (v0.48):** `PlanExecute`, `MapReduce`,
+  `ReflectionLoop` and `Swarm` flow recipes; `Reactifact.Sandbox` package
+  (fake and Docker/Podman backends, `SandboxTool`); examples `Crew`, `Tour`,
+  `MedicLab`, `Repair`, `CodeReview`, `ForkLab` and `Workspaces`.
 - **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
   trace columns, tags/annotations, comparison/export, trace redaction, canonical
   chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.
@@ -94,17 +98,14 @@ package boundaries.
 
 ## Known gaps / limitations
 
-- Some Python-only examples (`repair`, `medic_lab`, `tour`, `crew`, etc.) are
-  not all ported; repository examples cover Demo, Support, DevOps, Knowledge,
-  KnowledgeFormats, KnowledgeBase, Outbox, Masking, CodeReview, ForkLab and
-  Workspaces.
-- Python recipes such as `plan_execute`, `map_reduce`, `reflection`, `swarm`
-  and `sandbox` are not all packaged as .NET recipes; ForkLab/Workspaces are
-  demonstrated as examples, while source search/materialize, ingest, LLM step,
-  prompt, approval and tool-agent recipes are available.
+- Remaining Python-only examples (`fintech_audit`, `repo_agent`, `starter_app`,
+  standalone `sandbox` CLI, etc.) are not all ported; repository examples cover
+  Demo, Support, DevOps, Knowledge, KnowledgeFormats, KnowledgeBase, Outbox,
+  Masking, CodeReview, ForkLab, Workspaces, Crew, Tour, MedicLab and Repair.
 - Media providers (image/speech), A2A and some advanced Python eval features
   are not yet implemented; token/cost accounting, quota and LLM-judge metrics
-  are available.
+  are available. `Reactifact.Sandbox` provides the isolation boundary but not
+  the E2B backend implementation.
 - No Python-byte-identical canonical JSON hashing; cross-language persisted
   contexts are not directly interchangeable.
 - HTTP adapters rely on the host for auth/CORS/rate limiting/OpenAPI; SSE is

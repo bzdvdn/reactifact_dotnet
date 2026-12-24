@@ -43,8 +43,9 @@ full English documentation. A complete Russian translation lives in
 
 | Area | Entry points |
 | --- | --- |
-| Core | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch`, `Budget`, `QuotaTracker`, `EvalRunner` |
+| Core | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch`, `Budget`, `QuotaTracker`, `EvalRunner`, `PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm` |
 | AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `AccountedLLMProvider`, `LLMJudge`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
+| Sandbox | `Reactifact.Sandbox` — `ISandboxBackend`, `SandboxPolicy`, `FakeSandboxBackend`, `DockerSandboxBackend`, `SandboxTool` |
 | Web | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, trace UI templates |
 | Persistence | `Reactifact.Sqlite`, `Reactifact.Postgres` |
 | Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |

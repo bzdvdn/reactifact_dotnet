@@ -190,6 +190,29 @@ var custom = LLMJudge.Metric(provider, "Is the answer concise?",
   legacy `Evaluate` delegate stays for API compatibility and throws when called
   on an async metric.
 
+## Sandboxed tools
+
+`Reactifact.Sandbox` exposes untrusted command execution behind a backend-neutral
+`ISandboxBackend`/`ISandbox` boundary (no silent fallback to in-process
+execution):
+
+```csharp
+var backend = new DockerSandboxBackend(
+    runtime: "podman",
+    defaultPolicy: new DockerSandboxPolicy { Image = "python:3.12-slim", Timeout = 30 });
+var tool = new SandboxTool(backend: backend); // ToLLMTool() for ToolLoop
+var result = await tool.ExecuteAsync("python /workspace/task.py");
+```
+
+- `SandboxPolicy` limits timeout, network, workdir and output; subclasses add
+  Docker constraints (`Image`, `User`, `Memory`, `Cpus`, `PidsLimit`,
+  `ReadOnlyRoot`, tmpfs sizes) or E2B template names.
+- `FakeSandboxBackend` scripts deterministic responses/files for tests;
+  `DockerSandboxBackend` runs hardened one-shot containers via Docker/Podman CLI
+  and fails closed (`SandboxUnavailable`) when the runtime is missing.
+- `SandboxTool` returns a structured `SandboxToolResult` (nonzero exit codes
+  are data, backend failures are errors) and can be wrapped as an `LLMTool`.
+
 ## `[Tool]` attribute and schema generation
 
 Mark methods with `[Tool]` and expose an object to `LLMTools.FromObject`:

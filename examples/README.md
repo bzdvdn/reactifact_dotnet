@@ -18,6 +18,10 @@ open and start in Visual Studio, Rider, VS Code and `dotnet run` the same way.
 | [Workspaces](Reactifact.Workspaces/README.md) | `examples/Reactifact.Workspaces` | Two independent apps (research + DevOps ops) in one process, one shared trace store and scope-isolated dashboards/chats. |
 | [CodeReview](Reactifact.CodeReview/README.md) | `examples/Reactifact.CodeReview` | Unified-diff review agent: parse into `ChangedFile` artifacts, deterministic rules plus optional LLM findings, linked report (Markdown/JSON). |
 | [ForkLab](Reactifact.ForkLab/README.md) | `examples/Reactifact.ForkLab` | Branching research: depth vs breadth investigation on `Context.Branch`, three-way merge/conflict policy, evaluation and synthesis. |
+| [Crew](Reactifact.Crew/README.md) | `examples/Reactifact.Crew` | CrewAI-style sequential support crew: policy check → decision → deterministic/LLM reply. |
+| [Tour](Reactifact.Tour/README.md) | `examples/Reactifact.Tour` | Nineteen compact offline scenes covering core primitives, HITL, knowledge, time travel, conflicts, recipes, replay, memory and tool catalog. |
+| [MedicLab](Reactifact.MedicLab/README.md) | `examples/Reactifact.MedicLab` | Competing hypotheses over evidence fixtures, deterministic support/contradiction scoring and uncertainty report. |
+| [Repair](Reactifact.Repair/README.md) | `examples/Reactifact.Repair` | Budget-aware Russian repair planner: fact parsing, geometry, catalog pricing, estimate and replanning. |
 
 ## Run
 
@@ -34,6 +38,10 @@ dotnet run --project examples/Reactifact.Workspaces
 dotnet run --project examples/Reactifact.Workspaces -- web
 dotnet run --project examples/Reactifact.CodeReview -- --demo
 dotnet run --project examples/Reactifact.ForkLab
+dotnet run --project examples/Reactifact.Crew
+dotnet run --project examples/Reactifact.Tour
+dotnet run --project examples/Reactifact.MedicLab
+dotnet run --project examples/Reactifact.Repair
 dotnet run --project examples/Reactifact.KnowledgeBase -- --docs ./docs --query "refunds"
 ```
 

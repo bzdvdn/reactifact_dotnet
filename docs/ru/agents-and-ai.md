@@ -192,6 +192,28 @@ var custom = LLMJudge.Metric(provider, "Is the answer concise?",
   Устаревший делегат `Evaluate` оставлен для совместимости API и бросает
   исключение при вызове у async-метрики.
 
+## Инструменты в песочнице
+
+`Reactifact.Sandbox` выполняет недоверенные команды через backend-нейтральную
+границу `ISandboxBackend`/`ISandbox` (без тихого fallback в сам процесс):
+
+```csharp
+var backend = new DockerSandboxBackend(
+    runtime: "podman",
+    defaultPolicy: new DockerSandboxPolicy { Image = "python:3.12-slim", Timeout = 30 });
+var tool = new SandboxTool(backend: backend); // ToLLMTool() для ToolLoop
+var result = await tool.ExecuteAsync("python /workspace/task.py");
+```
+
+- `SandboxPolicy` ограничивает timeout, сеть, workdir и вывод; наследники
+  добавляют Docker-ограничения (`Image`, `User`, `Memory`, `Cpus`, `PidsLimit`,
+  `ReadOnlyRoot`, размеры tmpfs) или имя E2B-шаблона.
+- `FakeSandboxBackend` детерминированно отвечает для тестов;
+  `DockerSandboxBackend` запускает укреплённые одноразовые контейнеры через
+  Docker/Podman CLI и fail-closed (`SandboxUnavailable`) без runtime.
+- `SandboxTool` возвращает структурный `SandboxToolResult` (ненулевой exit code
+  — данные, ошибки бэкенда — исключения) и оборачивается в `LLMTool`.
+
 ## Атрибут `[Tool]` и генерация схем
 
 ```csharp

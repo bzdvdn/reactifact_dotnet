@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.47.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-377%20passing-15803d)](tests/Reactifact.Tests)
+[![Version](https://img.shields.io/badge/version-v0.48.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Tests](https://img.shields.io/badge/tests-393%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -37,7 +37,7 @@ AI dependency.
 
 | Package | Description |
 | --- | --- |
-| `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, provenance, hashing, HITL, token/cost budgets, pricing/quota tracking, scenarios, eval JSON/JSONL datasets, parallel eval, `Source` APIs and `WebSource`. |
+| `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, provenance, hashing, HITL, token/cost budgets, pricing/quota tracking, scenarios, eval JSON/JSONL datasets, parallel eval, recipes (`PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm`), `Source` APIs and `WebSource`. |
 | `Reactifact.AI` | Own AI layer: `ILLMProvider`, OpenAI-compatible/Anthropic/Gemini/Ollama providers, `ToolLoop` with token/cost/quota accounting, `AccountedLLMProvider`, `AddToolAgent`, `[Tool]`, structured output, LLM judge, resilience. |
 | `Reactifact.AI.Microsoft` | Optional bridge to `Microsoft.Extensions.AI` (`IChatClient`, `AgentTools`). |
 | `Reactifact.AspNetCore` | Minimal API endpoints: `/run`, `/stream` (SSE), contracts, trace/session/HITL dashboard, canonical chat engine and online-eval endpoints. |
@@ -45,6 +45,7 @@ AI dependency.
 | `Reactifact.Postgres` | PostgreSQL session, checkpoint, trace and tag stores plus knowledge pgvector index, document archive and job ledger. |
 | `Reactifact.Logging` | Human/JSON console logging, rolling file sink, `appsettings`/environment configuration and `LogContext`. |
 | `Reactifact.Masking` | Prompt masking with regex/dictionary detectors, placeholders, vault and streaming unmasking. |
+| `Reactifact.Sandbox` | Backend-neutral sandbox boundary: typed policies, fake and Docker/Podman backends, `SandboxTool` for isolated command execution. |
 | `Reactifact.Knowledge` | RAG pipeline: connectors, extractors (Markdown/HTML/CSV/JSON/XML/PDF/OOXML), chunkers, embedders, indexes, rerank, retrieval eval, bridge sources, skills, job runner/refresher. |
 | `Reactifact.Knowledge.Sqlite` | SQLite vector/keyword index, docstore, document archive and job ledger. |
 | `Reactifact.Knowledge.AspNetCore` | Reusable `MapKnowledge` ASP.NET Core status page and job endpoints for any app. |
@@ -110,6 +111,10 @@ dotnet test
 | `Reactifact.Workspaces` | 5083 | `dotnet run --project examples/Reactifact.Workspaces -- web` | Two apps, one process, shared trace store, scoped dashboards/chats |
 | `Reactifact.CodeReview` | — | `dotnet run --project examples/Reactifact.CodeReview -- --demo` | Unified-diff review: parse, deterministic rules + optional LLM findings, linked report |
 | `Reactifact.ForkLab` | — | `dotnet run --project examples/Reactifact.ForkLab` | Branching research: depth/breadth strategies, three-way merge/conflict policy, synthesis |
+| `Reactifact.Crew` | — | `dotnet run --project examples/Reactifact.Crew` | CrewAI-style sequential policy → decision → reply crew |
+| `Reactifact.Tour` | — | `dotnet run --project examples/Reactifact.Tour` | Nineteen compact scenes covering core, HITL, knowledge, time travel, recipes and tools |
+| `Reactifact.MedicLab` | — | `dotnet run --project examples/Reactifact.MedicLab` | Competing hypotheses, evidence/claims, deterministic scoring and uncertainty ranking |
+| `Reactifact.Repair` | — | `dotnet run --project examples/Reactifact.Repair` | Budget-aware Russian repair planner with catalog pricing and replanning |
 
 Every example is a regular .NET project with `appsettings.json`, optional
 `Properties/launchSettings.json` profiles and its own README — see
@@ -178,9 +183,9 @@ dotnet format Reactifact.sln --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 377 tests including public API approval, trace UI, CLI,
+The test suite covers 393 tests including public API approval, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
-LLM judge, token/cost/quota accounting and DevOps demo scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
+LLM judge, token/cost/quota accounting, recipes, sandbox and DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
 all packages plus the `reactifact` tool. Update the approved public API intentionally with:
 
 ```bash
@@ -203,12 +208,13 @@ docs/adr/            architecture decision records
 ## Python parity and status
 
 Reactifact for .NET tracks the Python v0.46 feature set with v0.47 AI
-production hardening: typed runtime, provenance/replay, AI tool loop/HITL,
-token/cost/quota accounting and LLM judge, parallel eval with JSON/JSONL
-datasets, ASP.NET Core web/SSE/traces, persistence/logging/masking/MCP,
-knowledge pipeline with job ledger, PostgreSQL/pgvector, GitLab/Confluence/cloud
-connectors, PDF/Office extractors, Qdrant/Chroma adapters, online evaluation,
-branch/merge and workspace-scoped hosts.
+production hardening and v0.48 recipe/example parity: typed runtime,
+provenance/replay, AI tool loop/HITL, token/cost/quota accounting, LLM judge,
+parallel eval with JSON/JSONL datasets, `PlanExecute`/`MapReduce`/
+`ReflectionLoop`/`Swarm` recipes, sandboxed tools, ASP.NET Core web/SSE/traces,
+persistence/logging/masking/MCP, knowledge pipeline with job ledger,
+PostgreSQL/pgvector, GitLab/Confluence/cloud connectors, PDF/Office extractors,
+Qdrant/Chroma adapters, online evaluation, branch/merge and workspace-scoped hosts.
 
 See [Python parity](docs/en/python-parity.md) for the mapping table, design
 differences and remaining known gaps.

@@ -121,6 +121,12 @@ dotnet run --project examples/Reactifact.CodeReview -- --demo
 dotnet run --project examples/Reactifact.ForkLab
 dotnet run --project examples/Reactifact.Outbox
 dotnet run --project examples/Reactifact.Masking
+
+# рецепты и оставшиеся примеры: crew, tour, лаборатория гипотез и ремонт
+dotnet run --project examples/Reactifact.Crew
+dotnet run --project examples/Reactifact.Tour
+dotnet run --project examples/Reactifact.MedicLab
+dotnet run --project examples/Reactifact.Repair
 ```
 
 Подробности по режимам, эндпоинтам и настройкам — в [Примерах](examples.md).

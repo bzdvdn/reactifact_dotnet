@@ -29,7 +29,7 @@ Reactifact для .NET — порт Python-фреймворка
 | Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
 
-## Завершённый паритет (v0.47)
+## Завершённый паритет (v0.48)
 
 - **Ядро runtime:** типизированные артефакты/контекст/патчи/коммиты, optimistic
   concurrency, канонический JSON/хеши, provenance/`Why`/`Sources`, реактивные
@@ -47,6 +47,10 @@ Reactifact для .NET — порт Python-фреймворка
   runtime и `ToolLoop`, `AccountedLLMProvider`, async `OnlineEvalMetric`,
   `LLMJudge`, параллельный `EvalRunner` и загрузка JSON/JSONL через
   `EvalDatasetJson`.
+- **Паритет рецептов и примеров (v0.48):** flow-рецепты `PlanExecute`,
+  `MapReduce`, `ReflectionLoop` и `Swarm`; пакет `Reactifact.Sandbox`
+  (fake- и Docker/Podman-бэкенды, `SandboxTool`); примеры `Crew`, `Tour`,
+  `MedicLab`, `Repair`, `CodeReview`, `ForkLab` и `Workspaces`.
 - **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
   колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
   канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval
@@ -97,17 +101,14 @@ Reactifact для .NET — порт Python-фреймворка
 
 ## Известные пробелы
 
-- Не все Python-примеры (`repair`, `medic_lab`, `tour`, `crew` и др.)
-  портированы; в репозитории — Demo, Support, DevOps, Knowledge,
-  KnowledgeFormats, KnowledgeBase, Outbox, Masking, CodeReview, ForkLab и
-  Workspaces.
-- Python-рецепты `plan_execute`, `map_reduce`, `reflection`, `swarm` и
-  `sandbox` не оформлены как отдельные .NET-рецепты; ForkLab/Workspaces
-  показаны как примеры, а рецепты source search/materialize, ingest, LLM step,
-  prompt, approval и tool-agent доступны.
+- Оставшиеся Python-only примеры (`fintech_audit`, `repo_agent`, `starter_app`,
+  отдельный CLI `sandbox` и др.) портированы не все; в репозитории — Demo,
+  Support, DevOps, Knowledge, KnowledgeFormats, KnowledgeBase, Outbox, Masking,
+  CodeReview, ForkLab, Workspaces, Crew, Tour, MedicLab и Repair.
 - Media-провайдеры (image/speech), A2A и часть продвинутых Python-eval
   возможностей ещё не реализованы; учёт токенов/стоимости, квоты и метрики с
-  LLM-судьёй доступны.
+  LLM-судьёй доступны. `Reactifact.Sandbox` даёт границу изоляции, но не
+  реализацию E2B-бэкенда.
 - Нет побайтово совместимого с Python канонического JSON; сохранённые контексты
   нельзя напрямую переносить между языками.
 - HTTP-адаптеры делегируют auth/CORS/rate limiting/OpenAPI хосту; SSE
