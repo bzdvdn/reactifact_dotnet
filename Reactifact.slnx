@@ -3,6 +3,7 @@
     <Project Path="src/Reactifact/Reactifact.csproj" />
     <Project Path="src/Reactifact.AI/Reactifact.AI.csproj" />
     <Project Path="src/Reactifact.Sandbox/Reactifact.Sandbox.csproj" />
+    <Project Path="src/Reactifact.A2A/Reactifact.A2A.csproj" />
     <Project Path="src/Reactifact.AI.Microsoft/Reactifact.AI.Microsoft.csproj" />
     <Project Path="src/Reactifact.AspNetCore/Reactifact.AspNetCore.csproj" />
     <Project Path="src/Reactifact.Cli/Reactifact.Cli.csproj" />

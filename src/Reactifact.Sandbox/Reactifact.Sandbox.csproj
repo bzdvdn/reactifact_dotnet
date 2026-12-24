@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.Sandbox</PackageId>
-    <Version>0.49.0</Version>
+    <Version>0.50.0</Version>
     <Description>Backend-neutral sandbox boundary for executing untrusted commands and tool calls with fake and Docker/Podman backends.</Description>
     <Authors>bzdvdn</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
