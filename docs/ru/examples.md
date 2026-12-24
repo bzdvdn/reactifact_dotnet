@@ -218,6 +218,55 @@ dotnet run --project examples/Reactifact.Repair -- --budget 5000
 dotnet run --project examples/Reactifact.Repair -- --csv estimate.csv
 ```
 
+## Reactifact.FinTechAudit
+
+Детерминированный финансовый аудит по `transactions.csv`, `budget.csv` и
+`policy.md`: вычисленные spend/variance, связи провенанса, отчёт
+`Audit.BuildReport` с версиями кода/модели/промпта и проверка совпадения хеша
+повторного запуска.
+
+```bash
+dotnet run --project examples/Reactifact.FinTechAudit
+dotnet run --project examples/Reactifact.FinTechAudit -- --brief
+dotnet run --project examples/Reactifact.FinTechAudit -- --json
+```
+
+## Reactifact.SandboxExample
+
+Пишет Python-скрипт в свежую песочницу, запускает его и возвращает
+типизированный `CodeResult`; fake-бэкенд работает офлайн, `--backend docker`
+использует реальную изоляцию Docker/Podman и fail-closed при недоступности.
+
+```bash
+dotnet run --project examples/Reactifact.SandboxExample
+dotnet run --project examples/Reactifact.SandboxExample -- --json
+dotnet run --project examples/Reactifact.SandboxExample -- --backend docker --image python:3.12-slim
+```
+
+## Reactifact.StarterApp
+
+Один процесс ASP.NET Core: `POST /api/ask` (`agent` — structured-вызов, `rag` —
+офлайн-retrieval с цитатами, `tools` — HITL tool-агент), `POST /api/chat` с
+сессиями, `/api/provider`, `/api/ready`, `/traces` и минимальный UI на `/`.
+
+```bash
+dotnet run --project examples/Reactifact.StarterApp
+curl -s localhost:5000/api/ask -H 'content-type: application/json' -d '{"mode":"rag","question":"how do refunds work?"}'
+```
+
+## Reactifact.RepoAgent
+
+Кодовый агент по маленькому репозиторию: `read_file` и `run_tests` выполняются
+свободно, но деструктивный `git_commit` ставится на паузу как
+`PendingQuestion(kind=approval)` и запускается только после
+`ToolApprovalAnswer`; `--deny` показывает путь без выполнения.
+
+```bash
+dotnet run --project examples/Reactifact.RepoAgent
+dotnet run --project examples/Reactifact.RepoAgent -- --json
+dotnet run --project examples/Reactifact.RepoAgent -- --deny
+```
+
 ## Профили запуска
 
 Web/chat-примеры содержат `Properties/launchSettings.json` с профилями (`Demo`,

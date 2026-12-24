@@ -22,6 +22,10 @@ open and start in Visual Studio, Rider, VS Code and `dotnet run` the same way.
 | [Tour](Reactifact.Tour/README.md) | `examples/Reactifact.Tour` | Nineteen compact offline scenes covering core primitives, HITL, knowledge, time travel, conflicts, recipes, replay, memory and tool catalog. |
 | [MedicLab](Reactifact.MedicLab/README.md) | `examples/Reactifact.MedicLab` | Competing hypotheses over evidence fixtures, deterministic support/contradiction scoring and uncertainty report. |
 | [Repair](Reactifact.Repair/README.md) | `examples/Reactifact.Repair` | Budget-aware Russian repair planner: fact parsing, geometry, catalog pricing, estimate and replanning. |
+| [FinTechAudit](Reactifact.FinTechAudit/README.md) | `examples/Reactifact.FinTechAudit` | Deterministic finance answer with provenance, Audit.BuildReport receipt (JSON/Markdown) and reproducible hash. |
+| [SandboxExample](Reactifact.SandboxExample/README.md) | `examples/Reactifact.SandboxExample` | Isolated Python execution via fake or Docker/Podman sandbox backend with typed CodeResult. |
+| [StarterApp](Reactifact.StarterApp/README.md) | `examples/Reactifact.StarterApp` | Copy-pasteable ASP.NET Core app: structured agent, offline RAG, tools, chat and trace dashboard. |
+| [RepoAgent](Reactifact.RepoAgent/README.md) | `examples/Reactifact.RepoAgent` | Coding agent whose destructive git_commit pauses for ToolApprovalAnswer and runs only after approval. |
 
 ## Run
 
@@ -42,6 +46,10 @@ dotnet run --project examples/Reactifact.Crew
 dotnet run --project examples/Reactifact.Tour
 dotnet run --project examples/Reactifact.MedicLab
 dotnet run --project examples/Reactifact.Repair
+dotnet run --project examples/Reactifact.FinTechAudit -- --brief
+dotnet run --project examples/Reactifact.SandboxExample
+dotnet run --project examples/Reactifact.RepoAgent
+dotnet run --project examples/Reactifact.StarterApp
 dotnet run --project examples/Reactifact.KnowledgeBase -- --docs ./docs --query "refunds"
 ```
 

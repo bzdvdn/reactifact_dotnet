@@ -29,7 +29,7 @@ Reactifact для .NET — порт Python-фреймворка
 | Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
 
-## Завершённый паритет (v0.48)
+## Завершённый паритет (v0.49)
 
 - **Ядро runtime:** типизированные артефакты/контекст/патчи/коммиты, optimistic
   concurrency, канонический JSON/хеши, provenance/`Why`/`Sources`, реактивные
@@ -56,6 +56,10 @@ Reactifact для .NET — порт Python-фреймворка
   `PromptVersion`/`Metadata` (JSON/Markdown); усиленный Support-пример со
   стабильными business-id/refund key, привязкой approval к хешу решения и TTL,
   отклонением устаревших approval; SQLite trace store в режиме WAL.
+- **Оставшиеся примеры (v0.49):** `FinTechAudit` (audit-отчёт + воспроизводимый
+  хеш), `SandboxExample` (fake/Docker-исполнение кода), `StarterApp`
+  (structured/RAG/tools/chat/traces) и `RepoAgent` (деструктивный commit за
+  approval).
 - **Веб/UI:** Python-паритетные `/traces`, `/sessions`, `/hitl`, `/contracts`,
   колонки трасс, теги/аннотации, сравнение/экспорт, trace redaction,
   канонический SSE-чат `/api/chat/stream`, `/api/runs/{sid}`, онлайн-eval
@@ -106,10 +110,11 @@ Reactifact для .NET — порт Python-фреймворка
 
 ## Известные пробелы
 
-- Оставшиеся Python-only примеры (`fintech_audit`, `repo_agent`, `starter_app`,
-  отдельный CLI `sandbox` и др.) портированы не все; в репозитории — Demo,
-  Support, DevOps, Knowledge, KnowledgeFormats, KnowledgeBase, Outbox, Masking,
-  CodeReview, ForkLab, Workspaces, Crew, Tour, MedicLab и Repair.
+- Некоторые небольшие Python-примеры (`quickstart`, `approval_gate`, `chat`,
+  `flow_quickstart`, `tool_loop_policy`) не оформлены отдельными .NET-проектами;
+  в репозитории — Demo, Support, DevOps, Knowledge, KnowledgeFormats,
+  KnowledgeBase, Outbox, Masking, CodeReview, ForkLab, Workspaces, Crew, Tour,
+  MedicLab, Repair, FinTechAudit, SandboxExample, StarterApp и RepoAgent.
 - Media-провайдеры (image/speech), A2A и часть продвинутых Python-eval
   возможностей ещё не реализованы; учёт токенов/стоимости, квоты и метрики с
   LLM-судьёй доступны. `Reactifact.Sandbox` даёт границу изоляции, но не

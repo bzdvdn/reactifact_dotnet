@@ -218,6 +218,54 @@ dotnet run --project examples/Reactifact.Repair -- --budget 5000
 dotnet run --project examples/Reactifact.Repair -- --csv estimate.csv
 ```
 
+## Reactifact.FinTechAudit
+
+Deterministic finance audit answer over `transactions.csv`, `budget.csv` and
+`policy.md`: computed spend/variance, provenance links, `Audit.BuildReport`
+receipt with code/model/prompt version markers, and a second run hash check.
+
+```bash
+dotnet run --project examples/Reactifact.FinTechAudit
+dotnet run --project examples/Reactifact.FinTechAudit -- --brief
+dotnet run --project examples/Reactifact.FinTechAudit -- --json
+```
+
+## Reactifact.SandboxExample
+
+Writes a Python snippet into a fresh sandbox, runs it, and returns a typed
+`CodeResult`; default fake backend works offline, `--backend docker` uses real
+Docker/Podman isolation and fails closed if unavailable.
+
+```bash
+dotnet run --project examples/Reactifact.SandboxExample
+dotnet run --project examples/Reactifact.SandboxExample -- --json
+dotnet run --project examples/Reactifact.SandboxExample -- --backend docker --image python:3.12-slim
+```
+
+## Reactifact.StarterApp
+
+One ASP.NET Core process: `POST /api/ask` (`agent` structured call, `rag`
+offline-capable retrieval with citations, `tools` HITL tool agent),
+session-persisted `POST /api/chat`, `/api/provider`, `/api/ready`, `/traces`
+and a minimal UI at `/`.
+
+```bash
+dotnet run --project examples/Reactifact.StarterApp
+curl -s localhost:5000/api/ask -H 'content-type: application/json' -d '{"mode":"rag","question":"how do refunds work?"}'
+```
+
+## Reactifact.RepoAgent
+
+Coding agent over a tiny repository: `read_file` and `run_tests` run freely,
+while destructive `git_commit` pauses as `PendingQuestion(kind=approval)` and
+executes only after `ToolApprovalAnswer`; `--deny` shows the never-executed path.
+
+```bash
+dotnet run --project examples/Reactifact.RepoAgent
+dotnet run --project examples/Reactifact.RepoAgent -- --json
+dotnet run --project examples/Reactifact.RepoAgent -- --deny
+```
+
 ## Launch profiles
 
 Web/chat examples include `Properties/launchSettings.json` profiles (`Demo`,

@@ -29,7 +29,7 @@ package boundaries.
 | Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
 | Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
 
-## Completed parity (v0.48)
+## Completed parity (v0.49)
 
 - **Core runtime:** typed artifacts/context/patches/commits, optimistic
   concurrency, canonical JSON/hashes, provenance/`Why`/`Sources`, reactive flows
@@ -55,6 +55,10 @@ package boundaries.
   `PromptVersion`/`Metadata` markers (JSON/Markdown); hardened Support example
   with business-keyed refund ids, approval decision-hash binding + TTL and
   stale/expired approval rejection; SQLite trace store runs in WAL mode.
+- **Remaining examples (v0.49):** `FinTechAudit` (audit receipt + reproducible
+  hash), `SandboxExample` (fake/Docker code execution), `StarterApp`
+  (structured/RAG/tools/chat/traces host) and `RepoAgent` (approval-gated
+  destructive commit).
 - **Web/UI:** Python-parity `/traces`, `/sessions`, `/hitl`, `/contracts`,
   trace columns, tags/annotations, comparison/export, trace redaction, canonical
   chat SSE `/api/chat/stream` and `/api/runs/{sid}`, online-eval endpoints.
@@ -103,10 +107,12 @@ package boundaries.
 
 ## Known gaps / limitations
 
-- Remaining Python-only examples (`fintech_audit`, `repo_agent`, `starter_app`,
-  standalone `sandbox` CLI, etc.) are not all ported; repository examples cover
-  Demo, Support, DevOps, Knowledge, KnowledgeFormats, KnowledgeBase, Outbox,
-  Masking, CodeReview, ForkLab, Workspaces, Crew, Tour, MedicLab and Repair.
+- Some smaller Python examples (`quickstart`, `approval_gate`, `chat`,
+  `flow_quickstart`, `tool_loop_policy`) are not all ported as standalone .NET
+  projects; repository examples cover Demo, Support, DevOps, Knowledge,
+  KnowledgeFormats, KnowledgeBase, Outbox, Masking, CodeReview, ForkLab,
+  Workspaces, Crew, Tour, MedicLab, Repair, FinTechAudit, SandboxExample,
+  StarterApp and RepoAgent.
 - Media providers (image/speech), A2A and some advanced Python eval features
   are not yet implemented; token/cost accounting, quota and LLM-judge metrics
   are available. `Reactifact.Sandbox` provides the isolation boundary but not

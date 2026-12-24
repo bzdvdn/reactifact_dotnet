@@ -2,8 +2,8 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v0.48.1-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-397%20passing-15803d)](tests/Reactifact.Tests)
+[![Version](https://img.shields.io/badge/version-v0.49.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Tests](https://img.shields.io/badge/tests-402%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -115,6 +115,10 @@ dotnet test
 | `Reactifact.Tour` | — | `dotnet run --project examples/Reactifact.Tour` | Nineteen compact scenes covering core, HITL, knowledge, time travel, recipes and tools |
 | `Reactifact.MedicLab` | — | `dotnet run --project examples/Reactifact.MedicLab` | Competing hypotheses, evidence/claims, deterministic scoring and uncertainty ranking |
 | `Reactifact.Repair` | — | `dotnet run --project examples/Reactifact.Repair` | Budget-aware Russian repair planner with catalog pricing and replanning |
+| `Reactifact.FinTechAudit` | — | `dotnet run --project examples/Reactifact.FinTechAudit` | Deterministic finance answer with `Audit.BuildReport` receipt and reproducibility check |
+| `Reactifact.SandboxExample` | — | `dotnet run --project examples/Reactifact.SandboxExample` | Isolated Python execution via fake or Docker/Podman sandbox backend |
+| `Reactifact.StarterApp` | 5000 | `dotnet run --project examples/Reactifact.StarterApp` | One ASP.NET Core app: structured agent, offline RAG, tools, chat and traces |
+| `Reactifact.RepoAgent` | — | `dotnet run --project examples/Reactifact.RepoAgent` | Coding agent with destructive commit gated behind human approval |
 
 Every example is a regular .NET project with `appsettings.json`, optional
 `Properties/launchSettings.json` profiles and its own README — see
@@ -183,7 +187,7 @@ dotnet format Reactifact.sln --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 ```
 
-The test suite covers 397 tests including public API approval, trace UI, CLI,
+The test suite covers 402 tests including public API approval, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit receipts, recipes, sandbox and
 DevOps scenarios. CI runs PostgreSQL with pgvector, and the release workflow packs
@@ -209,7 +213,8 @@ docs/adr/            architecture decision records
 ## Python parity and status
 
 Reactifact for .NET tracks the Python v0.46 feature set with v0.47 AI
-production hardening and v0.48 recipe/example parity: typed runtime,
+production hardening, v0.48 recipe/example parity and v0.49 remaining examples
+depth: typed runtime,
 provenance/replay, AI tool loop/HITL, token/cost/quota accounting, LLM judge,
 parallel eval with JSON/JSONL datasets, `PlanExecute`/`MapReduce`/
 `ReflectionLoop`/`Swarm` recipes, sandboxed tools, ASP.NET Core web/SSE/traces,
