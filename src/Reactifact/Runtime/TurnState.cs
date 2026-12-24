@@ -19,6 +19,7 @@ internal sealed class TurnState
     public OutboxRetryPolicy? OutboxRetry { get; init; }
     public Action<Artifact<PendingAction>, Exception>? OnDispatchError { get; init; }
     public UsageTracker? Usage { get; init; }
+    public string RunId { get; init; } = "";
 
     public int Runs { get; set; }
     public int Iterations { get; set; }

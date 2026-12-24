@@ -21,6 +21,22 @@ type Reactifact.ActionStatus : System.ValueType | System.IEquatable<Reactifact.A
   method static System.Boolean op_Inequality(Reactifact.ActionStatus, Reactifact.ActionStatus)
   method static System.Boolean op_Inequality(Reactifact.ActionStatus, System.String)
   method static System.Boolean op_Inequality(System.String, Reactifact.ActionStatus)
+type Reactifact.AmbiguousJoinError : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, System.Collections.Generic.IEnumerable<Reactifact.JoinCandidate>, System.String, System.String, System.String, System.String, System.Int32, System.Nullable<System.Int32>, System.String, System.String)
+  prop System.String Agent { get; }
+  prop System.String ArtifactType { get; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> CandidateIds { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.JoinCandidate> Candidates { get; }
+  prop System.String ContextSha256 { get; }
+  prop System.Nullable<System.Int32> ContextVersion { get; }
+  prop System.String EventArtifactId { get; }
+  prop System.String EventType { get; }
+  prop System.Int32 Generation { get; }
+  prop System.String Key { get; }
+  prop System.String Policy { get; }
+  prop System.String RunId { get; }
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
+  method Reactifact.AmbiguousJoinError WithContext(System.String, System.String, System.String, System.String, System.Int32, System.Nullable<System.Int32>, System.String)
 type Reactifact.Application : System.Object
   prop Reactifact.RunConfig Config { get; }
   prop System.String Name { get; }
@@ -564,6 +580,7 @@ type Reactifact.CompiledFlow : System.Object
   method System.String Describe()
   method System.String Mermaid()
   method System.Collections.Generic.IReadOnlyList<System.String> Validate()
+  method System.Collections.Generic.IReadOnlyList<Reactifact.FlowValidationIssue> Warnings()
   method Reactifact.WiringReport Wiring()
   method System.String WiringJson()
 type Reactifact.Context : System.Object | Reactifact.IReadOnlyContext
@@ -946,8 +963,8 @@ type Reactifact.Flow : System.Object
   method Reactifact.CompiledFlow Compile()
   method System.String Describe()
   method Reactifact.Port<T> Input<T>(System.String)
-  method System.ValueTuple<Reactifact.Port<T1>, Reactifact.Port<T2>, Reactifact.Port<T3>> Join<T1, T2, T3>(Reactifact.Port<T1>, Reactifact.Port<T2>, Reactifact.Port<T3>, System.Func<T1, System.String>, System.Func<T2, System.String>, System.Func<T3, System.String>, System.Boolean)
-  method System.ValueTuple<Reactifact.Port<T1>, Reactifact.Port<T2>> Join<T1, T2>(Reactifact.Port<T1>, Reactifact.Port<T2>, System.Func<T1, System.String>, System.Func<T2, System.String>, System.Boolean)
+  method System.ValueTuple<Reactifact.Port<T1>, Reactifact.Port<T2>, Reactifact.Port<T3>> Join<T1, T2, T3>(Reactifact.Port<T1>, Reactifact.Port<T2>, Reactifact.Port<T3>, System.Func<T1, System.String>, System.Func<T2, System.String>, System.Func<T3, System.String>, System.Boolean, Reactifact.JoinDuplicatePolicy)
+  method System.ValueTuple<Reactifact.Port<T1>, Reactifact.Port<T2>> Join<T1, T2>(Reactifact.Port<T1>, Reactifact.Port<T2>, System.Func<T1, System.String>, System.Func<T2, System.String>, System.Boolean, Reactifact.JoinDuplicatePolicy)
   method System.String Mermaid()
   method Reactifact.NodeHandle<TOut> Node<TOut>(System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.String, System.Int32, Reactifact.Scope)
   method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope)
@@ -957,6 +974,7 @@ type Reactifact.Flow : System.Object
   method Reactifact.Flow Output(Reactifact.Port)
   method Reactifact.FlowStage Stage(System.String, System.Boolean, Reactifact.StageWake)
   method System.Collections.Generic.IReadOnlyList<System.String> Validate()
+  method System.Collections.Generic.IReadOnlyList<Reactifact.FlowValidationIssue> Warnings()
   method Reactifact.Port<T> Watch<T>(System.String)
   method Reactifact.WiringReport Wiring()
   method System.String WiringJson()
@@ -972,6 +990,21 @@ type Reactifact.FlowStage : System.Object
 type Reactifact.FlowValidationException : System.Exception | System.Runtime.Serialization.ISerializable
   ctor (System.Collections.Generic.IReadOnlyList<System.String>)
   prop System.Collections.Generic.IReadOnlyList<System.String> Errors { get; }
+type Reactifact.FlowValidationIssue : System.Object | System.IEquatable<Reactifact.FlowValidationIssue>
+  ctor (System.String, System.String, System.String, System.String, System.String)
+  prop System.String Artifact { get; set; }
+  prop System.String Code { get; set; }
+  prop System.String Message { get; set; }
+  prop System.String Node { get; set; }
+  prop System.String Severity { get; set; }
+  method Reactifact.FlowValidationIssue <Clone>$()
+  method System.Void Deconstruct(System.String&, System.String&, System.String&, System.String&, System.String&)
+  method System.Boolean Equals(Reactifact.FlowValidationIssue)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.FlowValidationIssue, Reactifact.FlowValidationIssue)
+  method static System.Boolean op_Inequality(Reactifact.FlowValidationIssue, Reactifact.FlowValidationIssue)
 type Reactifact.FromInputAttribute : System.Attribute
   ctor (System.String)
   prop System.String Name { get; }
@@ -1225,6 +1258,14 @@ type Reactifact.JoinCandidateDiff : System.Object | System.IEquatable<Reactifact
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.JoinCandidateDiff, Reactifact.JoinCandidateDiff)
   method static System.Boolean op_Inequality(Reactifact.JoinCandidateDiff, Reactifact.JoinCandidateDiff)
+type Reactifact.JoinDuplicatePolicy : System.Object
+  prop static Reactifact.JoinDuplicatePolicy Error { get; }
+  prop static Reactifact.JoinDuplicatePolicy Latest { get; }
+  prop static Reactifact.JoinDuplicatePolicy LatestByCreatedAt { get; }
+  prop static Reactifact.JoinDuplicatePolicy LatestByVersion { get; }
+  method static Reactifact.JoinDuplicatePolicy FromSelector(System.Func<System.String, System.Collections.Generic.IReadOnlyList<Reactifact.IArtifact>, Reactifact.IArtifact>)
+  method static Reactifact.JoinDuplicatePolicy LatestBy(System.Func<Reactifact.IArtifact, System.Object>)
+  method static Reactifact.JoinDuplicatePolicy LatestBy(System.String)
 type Reactifact.JsonDefaults : System.Object
   field static System.Text.Json.JsonSerializerOptions Options
 type Reactifact.JsonDifference : System.Object | System.IEquatable<Reactifact.JsonDifference>
@@ -2175,8 +2216,10 @@ type Reactifact.Relations : System.Object
   prop static System.Collections.Generic.IReadOnlyList<System.String> All { get; }
   prop static System.Collections.Generic.IReadOnlyList<System.String> DefaultRelations { get; }
 type Reactifact.Replay : System.Object
+  method static Reactifact.Artifact<Reactifact.ReplayRecord> RecordProvenance(Reactifact.Context, Reactifact.ReplayDrift, System.String)
   method static Reactifact.ReplayReport Verify(Reactifact.Application, Reactifact.Context, System.String, Reactifact.Budget)
   method static System.Threading.Tasks.Task<Reactifact.ReplayReport> VerifyAsync(Reactifact.Application, Reactifact.Context, System.String, Reactifact.Budget, System.Threading.CancellationToken)
+  method static Reactifact.ReplayDrift VerifyState(Reactifact.AmbiguousJoinError, Reactifact.Context, System.Boolean, System.String, System.String)
 type Reactifact.ReplayDrift : System.Object | System.IEquatable<Reactifact.ReplayDrift>
   ctor ()
   prop System.Boolean Accepted { get; set; }
@@ -2194,6 +2237,7 @@ type Reactifact.ReplayDrift : System.Object | System.IEquatable<Reactifact.Repla
   method System.Boolean Equals(Reactifact.ReplayDrift)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.ReplayDrift, Reactifact.ReplayDrift)
   method static System.Boolean op_Inequality(Reactifact.ReplayDrift, Reactifact.ReplayDrift)
@@ -2241,6 +2285,12 @@ type Reactifact.ReplayReport : System.Object | System.IEquatable<Reactifact.Repl
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.ReplayReport, Reactifact.ReplayReport)
   method static System.Boolean op_Inequality(Reactifact.ReplayReport, Reactifact.ReplayReport)
+type Reactifact.ReplayStateMismatch : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (System.String, System.String, Reactifact.ReplayDrift)
+  prop System.String ActualSha256 { get; }
+  prop Reactifact.ReplayDrift Drift { get; }
+  prop System.String ExpectedSha256 { get; }
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
 type Reactifact.ResolvedSource : System.Object | System.IEquatable<Reactifact.ResolvedSource>
   ctor ()
   prop System.Boolean Complete { get; set; }

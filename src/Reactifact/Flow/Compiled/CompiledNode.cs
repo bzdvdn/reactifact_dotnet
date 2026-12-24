@@ -125,8 +125,54 @@ internal sealed class CompiledNode(NodeSpec spec)
             return Distinct(result);
         }
 
-        var triggerHit = trigger is not null && port.IsTrigger && port.MatchesEvent(trigger, context);
-        if (triggerHit)
+        if (state.Join is not null && joinGroup is not null && ReferenceEquals(state.Join, joinGroup))
+        {
+            var joinCandidates = new List<IArtifact>();
+            var triggerHit = trigger is not null && port.IsTrigger && port.MatchesEvent(trigger, context);
+            if (triggerHit)
+            {
+                var artifact = trigger!.Type == EventType.ArtifactDeleted
+                    ? context.LastDeleted(trigger.ArtifactId)
+                    : context.Get(trigger.ArtifactId);
+                if (artifact is not null && Accept(artifact))
+                {
+                    joinCandidates.Add(artifact);
+                }
+            }
+            foreach (var artifact in context.List(state.ArtifactType, state.IncludeSubclasses))
+            {
+                if (Accept(artifact))
+                {
+                    joinCandidates.Add(artifact);
+                }
+            }
+            joinCandidates = Distinct(joinCandidates);
+            if (joinCandidates.Count == 0)
+            {
+                return result;
+            }
+            IArtifact selected;
+            if (joinCandidates.Count == 1)
+            {
+                selected = joinCandidates[0];
+            }
+            else
+            {
+                try
+                {
+                    selected = joinGroup.OnDuplicate.Select(joinKey ?? "", joinCandidates);
+                }
+                catch (AmbiguousJoinError error)
+                {
+                    throw error.WithArtifactTarget(state.ArtifactType, state.JoinMember?.Key);
+                }
+            }
+            result.Add(selected);
+            return result;
+        }
+
+        var triggerHitDefault = trigger is not null && port.IsTrigger && port.MatchesEvent(trigger, context);
+        if (triggerHitDefault)
         {
             var artifact = trigger!.Type == EventType.ArtifactDeleted
                 ? context.LastDeleted(trigger.ArtifactId)

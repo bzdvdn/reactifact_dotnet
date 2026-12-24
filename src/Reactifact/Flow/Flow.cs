@@ -255,13 +255,15 @@ public sealed class Flow
         Port<T2> second,
         Func<T1, string?> firstKey,
         Func<T2, string?> secondKey,
-        bool debounce = true)
+        bool debounce = true,
+        JoinDuplicatePolicy? onDuplicate = null)
     {
         ValidateJoinPort(first, nameof(first));
         ValidateJoinPort(second, nameof(second));
+        RejectDuplicateJoinTypes(first, second);
         ArgumentNullException.ThrowIfNull(firstKey);
         ArgumentNullException.ThrowIfNull(secondKey);
-        var group = new JoinGroup(_nextJoinId++, debounce);
+        var group = new JoinGroup(_nextJoinId++, debounce, onDuplicate);
         var taggedFirst = TagJoin(first, group, new JoinMember(data => firstKey((T1)data)), debounce);
         var taggedSecond = TagJoin(second, group, new JoinMember(data => secondKey((T2)data)), debounce);
         return (taggedFirst, taggedSecond);
@@ -278,15 +280,17 @@ public sealed class Flow
         Func<T1, string?> firstKey,
         Func<T2, string?> secondKey,
         Func<T3, string?> thirdKey,
-        bool debounce = true)
+        bool debounce = true,
+        JoinDuplicatePolicy? onDuplicate = null)
     {
         ValidateJoinPort(first, nameof(first));
         ValidateJoinPort(second, nameof(second));
         ValidateJoinPort(third, nameof(third));
+        RejectDuplicateJoinTypes(first, second, third);
         ArgumentNullException.ThrowIfNull(firstKey);
         ArgumentNullException.ThrowIfNull(secondKey);
         ArgumentNullException.ThrowIfNull(thirdKey);
-        var group = new JoinGroup(_nextJoinId++, debounce);
+        var group = new JoinGroup(_nextJoinId++, debounce, onDuplicate);
         var taggedFirst = TagJoin(first, group, new JoinMember(data => firstKey((T1)data)), debounce);
         var taggedSecond = TagJoin(second, group, new JoinMember(data => secondKey((T2)data)), debounce);
         var taggedThird = TagJoin(third, group, new JoinMember(data => thirdKey((T3)data)), debounce);
@@ -318,6 +322,9 @@ public sealed class Flow
 
     /// <summary>Returns validation errors of the current definition without throwing.</summary>
     public IReadOnlyList<string> Validate() => new CompiledFlow(this).Validate();
+
+    /// <summary>Returns non-fatal static validation warnings of the current definition.</summary>
+    public IReadOnlyList<FlowValidationIssue> Warnings() => new CompiledFlow(this).Warnings();
 
     /// <summary>Validates the flow and returns an immutable compiled snapshot.</summary>
     /// <exception cref="FlowValidationException">The flow has static wiring errors.</exception>
@@ -419,6 +426,24 @@ public sealed class Flow
         if (port.State.Join is not null)
         {
             throw new ArgumentException("port is already part of a join group", paramName);
+        }
+    }
+
+    private void RejectDuplicateJoinTypes(params Port[] ports)
+    {
+        var seen = new Dictionary<Type, Port>();
+        foreach (var port in ports)
+        {
+            var type = port.State.ArtifactType;
+            if (seen.ContainsKey(type))
+            {
+                throw new ArgumentException(
+                    $"Flow '{Name}': flow.join groups artifact type '{type.Name}' more than once; " +
+                    "a type-keyed join cannot distinguish two same-type ports. " +
+                    "Use distinct wrapper models or a predicate instead.",
+                    nameof(ports));
+            }
+            seen[type] = port;
         }
     }
 

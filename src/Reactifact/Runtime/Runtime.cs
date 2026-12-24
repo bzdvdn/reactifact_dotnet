@@ -4,11 +4,16 @@ using System.Text.Json;
 
 namespace Reactifact;
 
-internal sealed class WorkItem(CompiledNode node, ArtifactEvent trigger, ResolvedInputs inputs)
+internal sealed class WorkItem(
+    CompiledNode node,
+    ArtifactEvent trigger,
+    ResolvedInputs inputs,
+    AmbiguousJoinError? joinError = null)
 {
     public CompiledNode Node { get; } = node;
     public ArtifactEvent Trigger { get; } = trigger;
     public ResolvedInputs Inputs { get; } = inputs;
+    public AmbiguousJoinError? JoinError { get; } = joinError;
 }
 
 internal sealed class NodeExecution
@@ -80,6 +85,7 @@ internal sealed class Runtime(
             OutboxRetry = config.OutboxRetry,
             OnDispatchError = config.OnDispatchError,
             Usage = usage,
+            RunId = runId,
         };
         var runLogger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Runtime");
         if (budget.MaxCost is not null && state.Resources.Pricer is null)
@@ -342,8 +348,21 @@ internal sealed class Runtime(
             }
             state.Iterations++;
             var events = context.DrainEvents();
-            var runs = await RunGenerationAsync(state, context, pipeline.Nodes, events)
-                .ConfigureAwait(false);
+            int runs;
+            try
+            {
+                runs = await RunGenerationAsync(state, context, pipeline.Nodes, events)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is AmbiguousJoinError or
+                                       NodeExecutionException { InnerException: AmbiguousJoinError })
+            {
+                // An ambiguous join aborts before commit; restore the drained
+                // events so the same Context can be retried with an explicit
+                // duplicate policy.
+                context.ReplaceEvents(events.Concat(context.PendingEvents));
+                throw;
+            }
             if (runs == 0)
             {
                 break; // no matching work or budget cut
@@ -561,7 +580,7 @@ internal sealed class Runtime(
             Timestamp = DateTimeOffset.UtcNow,
         });
         var generationClock = Stopwatch.StartNew();
-        var work = MatchEvents(context, events, nodes);
+        var work = MatchEvents(context, events, nodes, state.RunId, state.Iterations);
         if (work.Count == 0)
         {
             FinishGeneration(0, 0);
@@ -836,8 +855,12 @@ internal sealed class Runtime(
             node.Priority);
     }
 
-    private static List<WorkItem> MatchEvents(Context context, IReadOnlyList<ArtifactEvent> events,
-        IReadOnlyList<CompiledNode> nodes)
+    private static List<WorkItem> MatchEvents(
+        Context context,
+        IReadOnlyList<ArtifactEvent> events,
+        IReadOnlyList<CompiledNode> nodes,
+        string runId,
+        int generation)
     {
         var ordered = nodes.OrderBy(n => n.Priority).ToList(); // stable
         var work = new List<WorkItem>();
@@ -854,12 +877,29 @@ internal sealed class Runtime(
                 {
                     continue;
                 }
-                var inputs = node.Resolve(context, evt, joinGroup, joinKey);
-                if (!node.GatePasses(inputs))
+                ResolvedInputs inputs;
+                AmbiguousJoinError? joinError = null;
+                try
+                {
+                    inputs = node.Resolve(context, evt, joinGroup, joinKey);
+                }
+                catch (AmbiguousJoinError error)
+                {
+                    joinError = error.WithContext(
+                        agent: node.Name,
+                        eventType: EventTypeName(evt.Type),
+                        eventArtifactId: evt.ArtifactId,
+                        runId: runId,
+                        generation: generation,
+                        contextVersion: context.Version,
+                        contextSha256: ContextHashing.ContextHash(context));
+                    inputs = new ResolvedInputs(new Dictionary<string, List<IArtifact>>(StringComparer.Ordinal));
+                }
+                if (joinError is null && !node.GatePasses(inputs))
                 {
                     continue;
                 }
-                var item = new WorkItem(node, evt, inputs);
+                var item = new WorkItem(node, evt, inputs, joinError);
                 if (node.IsMatchDebounced(evt, context))
                 {
                     debounced[node] = item;
@@ -873,6 +913,15 @@ internal sealed class Runtime(
         work.AddRange(debounced.Values);
         return work.OrderBy(w => w.Node.Priority).ToList(); // stable by priority
     }
+
+    private static string EventTypeName(EventType type) => type switch
+    {
+        EventType.ArtifactCreated => "artifact_created",
+        EventType.ArtifactUpdated => "artifact_updated",
+        EventType.ArtifactDeleted => "artifact_deleted",
+        EventType.ArtifactStale => "artifact_stale",
+        _ => type.ToString(),
+    };
 
     private static bool TryMatchJoin(
         CompiledNode node,
@@ -1071,6 +1120,10 @@ internal sealed class Runtime(
         }
         try
         {
+            if (item.JoinError is not null)
+            {
+                throw item.JoinError;
+            }
             var output = await node.Spec.Compute(nodeContext).ConfigureAwait(false)
                          ?? throw new InvalidOperationException(
                              $"node '{node.Name}' returned null NodeOutput");

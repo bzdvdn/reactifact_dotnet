@@ -39,4 +39,33 @@ public sealed record ReplayDrift
 
     /// <summary>True when any recorded candidate is missing, changed or added.</summary>
     public bool CandidatesChanged => Missing.Count > 0 || Changed.Count > 0 || Added.Count > 0;
+
+    /// <summary>Returns the drift as a JSON-safe dictionary.</summary>
+    public Dictionary<string, object?> ToDictionary() => new()
+    {
+        ["expectedSha256"] = ExpectedSha256,
+        ["actualSha256"] = ActualSha256,
+        ["hashMatches"] = HashMatches,
+        ["missing"] = Missing,
+        ["changed"] = Changed.Select(item => new Dictionary<string, object?>
+        {
+            ["artifactId"] = item.ArtifactId,
+            ["recordedVersion"] = item.RecordedVersion,
+            ["recordedHash"] = item.RecordedHash,
+            ["currentVersion"] = item.CurrentVersion,
+            ["currentHash"] = item.CurrentHash,
+        }).ToArray(),
+        ["added"] = Added.Select(item => new Dictionary<string, object?>
+        {
+            ["artifactId"] = item.ArtifactId,
+            ["artifactType"] = item.ArtifactType,
+            ["version"] = item.Version,
+            ["contentHash"] = item.ContentHash,
+        }).ToArray(),
+        ["mode"] = Mode.Value,
+        ["accepted"] = Accepted,
+        ["reason"] = Reason,
+        ["actor"] = Actor,
+        ["candidatesChanged"] = CandidatesChanged,
+    };
 }

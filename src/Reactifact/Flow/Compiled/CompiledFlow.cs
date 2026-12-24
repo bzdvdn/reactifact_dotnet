@@ -134,6 +134,60 @@ public sealed class CompiledFlow
         return errors;
     }
 
+    /// <summary>Returns non-fatal static validation warnings of the compiled graph.</summary>
+    public IReadOnlyList<FlowValidationIssue> Warnings()
+    {
+        var producers = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var node in _nodes)
+        {
+            var typeId = ArtifactTypes.IdOf(node.OutputType);
+            if (!producers.TryGetValue(typeId, out var names))
+            {
+                names = [];
+                producers[typeId] = names;
+            }
+            if (!names.Contains(node.Name, StringComparer.Ordinal))
+            {
+                names.Add(node.Name);
+            }
+        }
+        var warnings = new List<FlowValidationIssue>();
+        var reported = new HashSet<(string Node, string TypeId)>();
+        foreach (var node in _nodes)
+        {
+            foreach (var binding in node.Bindings)
+            {
+                if (binding.Value.State.Join is not { } group)
+                {
+                    continue;
+                }
+                foreach (var member in group.Members)
+                {
+                    var artifactType = member.Port.State.ArtifactType;
+                    var typeId = ArtifactTypes.IdOf(artifactType);
+                    if (!producers.TryGetValue(typeId, out var declared) || declared.Count <= 1)
+                    {
+                        continue;
+                    }
+                    if (!reported.Add((node.Name, typeId)))
+                    {
+                        continue;
+                    }
+                    var ordered = declared.OrderBy(name => name, StringComparer.Ordinal).ToArray();
+                    warnings.Add(new FlowValidationIssue(
+                        "warning",
+                        "join_multiple_producers",
+                        $"node '{node.Name}' joins '{ArtifactTypes.IdOf(artifactType)}', which has multiple " +
+                        $"declared producers ({string.Join(", ", ordered)}); ensure one artifact per key/type " +
+                        "or set an explicit join duplicate policy",
+                        node.Name,
+                        artifactType.Name));
+                }
+            }
+        }
+        return warnings;
+    }
+
     /// <summary>Validates the compiled graph and wraps it into a runnable application.</summary>
     /// <exception cref="FlowValidationException">The flow has static wiring errors.</exception>
     public Application CreateApplication(RunConfig? config = null)
