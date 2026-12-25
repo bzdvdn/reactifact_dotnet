@@ -8,6 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **PostgreSQL trace store decomposition:** `PostgresTraceStore` no longer
+  serializes every read/write through a process-wide semaphore; schema
+  initialization uses a double-checked one-time gate
+  (`PostgresTraceSchema` with sync/async ensure/migrate paths), and concurrent
+  reads/writes use short connections/transactions. Split the class into partial
+  files by responsibility (`Queries`, `Tags`). Added a concurrent-saves
+  PostgreSQL integration test.
 - **`Chat` streaming backpressure and decomposition:** `Chat.StreamAsync` now
   uses a bounded channel (`ChatConfig.StreamBufferCapacity`, default 256) with
   awaited terminal frames; transient progress frames are dropped when a slow

@@ -179,6 +179,50 @@ public class PostgresStoreTests
     }
 
     [Fact]
+    public async Task Postgres_Trace_Store_Allows_Concurrent_Saves_When_Dsn_Configured()
+    {
+        var dsn = Environment.GetEnvironmentVariable("REACTIFACT_TEST_POSTGRES");
+        if (string.IsNullOrWhiteSpace(dsn))
+        {
+            return;
+        }
+        var schema = "reactifact_tconc_" + Guid.NewGuid().ToString("N")[..12];
+        try
+        {
+            var store = new PostgresTraceStore(dsn, schema);
+            await Task.WhenAll(Enumerable.Range(0, 8).Select(index => Task.Run(async () =>
+            {
+                var trace = new RunTrace
+                {
+                    Id = $"concurrent-trace-{index}",
+                    Flow = "concurrent",
+                    Outcome = RunOutcome.Completed,
+                    StartedAt = DateTimeOffset.UtcNow,
+                    DurationMs = 1,
+                    Hash = $"hash-{index}",
+                };
+                await store.SaveAsync(trace);
+            })));
+            Assert.Equal(8, store.List().Count);
+            Assert.Equal("hash-7", store.Get("concurrent-trace-7")!.Hash);
+        }
+        finally
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(dsn);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE;", connection);
+                await command.ExecuteNonQueryAsync();
+            }
+            catch (Exception)
+            {
+                // Cleanup is best-effort for local integration tests.
+            }
+        }
+    }
+
+    [Fact]
     public async Task Postgres_Session_Store_Rejects_Stale_Revisions_When_Dsn_Configured()
     {
         var dsn = Environment.GetEnvironmentVariable("REACTIFACT_TEST_POSTGRES");
