@@ -244,6 +244,55 @@ public class KnowledgeFormatsTests
     }
 
     [Fact]
+    public async Task Pdf_Handles_Deep_Page_Tree_And_Caps_Decompressed_Streams()
+    {
+        const int depth = 2_000;
+        var deep = new StringBuilder("%PDF-1.4\n");
+        deep.Append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        for (var i = 2; i <= depth; i++)
+        {
+            deep.Append($"{i} 0 obj\n<< /Type /Pages /Kids [{i + 1} 0 R] >>\nendobj\n");
+        }
+        deep.Append($"{depth + 1} 0 obj\n<< /Type /Page >>\nendobj\n");
+        var deepDocument = await new PdfExtractor().ExtractAsync(new RawDocument
+        {
+            Uri = "deep.pdf",
+            ContentType = "application/pdf",
+            Data = Encoding.Latin1.GetBytes(deep.ToString()),
+        });
+        Assert.Equal("Page 1", Assert.Single(deepDocument.Sections).Heading);
+
+        var bomb = new byte[9 * 1024 * 1024];
+        using var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            zlib.Write(bomb);
+        }
+        var stream = compressed.ToArray();
+        var parts = new List<byte[]>();
+        void Add(string text) => parts.Add(Encoding.Latin1.GetBytes(text));
+        Add("%PDF-1.4\n");
+        Add("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        Add("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        Add("3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n");
+        Add($"4 0 obj\n<< /Length {stream.Length} /Filter /FlateDecode >>\nstream\n");
+        parts.Add(stream);
+        Add("\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
+        using var pdf = new MemoryStream();
+        foreach (var part in parts)
+        {
+            pdf.Write(part);
+        }
+        var capped = await new PdfExtractor().ExtractAsync(new RawDocument
+        {
+            Uri = "bomb.pdf",
+            ContentType = "application/pdf",
+            Data = pdf.ToArray(),
+        });
+        Assert.Equal("", Assert.Single(capped.Sections).Body);
+    }
+
+    [Fact]
     public async Task AutoExtractor_Dispatches_Office_And_Pdf_By_Suffix()
     {
         var auto = new AutoExtractor();

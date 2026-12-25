@@ -12,6 +12,9 @@ namespace Reactifact.Knowledge;
 /// </summary>
 public sealed partial class PdfExtractor : IExtractor
 {
+    // Protects against decompression bombs in untrusted PDFs.
+    private const int MaxDecodedStreamBytes = 8 * 1024 * 1024;
+
     private sealed record PdfObject(int Number, string Dictionary, byte[]? Stream);
 
     /// <inheritdoc />
@@ -174,28 +177,36 @@ public sealed partial class PdfExtractor : IExtractor
 
     private static void Visit(int number, Dictionary<int, PdfObject> objects, HashSet<int> visited, List<int> pages)
     {
-        if (!visited.Add(number) || !objects.TryGetValue(number, out var item))
+        // Iterative DFS avoids stack overflow on deeply nested or malformed page trees.
+        var stack = new Stack<int>();
+        stack.Push(number);
+        while (stack.Count > 0)
         {
-            return;
-        }
-        if (TypeRegex("Pages").IsMatch(item.Dictionary))
-        {
-            var kids = KidsRegex().Match(item.Dictionary);
-            if (kids.Success)
+            var current = stack.Pop();
+            if (!visited.Add(current) || !objects.TryGetValue(current, out var item))
             {
-                foreach (Match reference in RefRegex().Matches(kids.Groups[1].Value))
+                continue;
+            }
+            if (TypeRegex("Pages").IsMatch(item.Dictionary))
+            {
+                var kids = KidsRegex().Match(item.Dictionary);
+                if (kids.Success)
                 {
-                    if (int.TryParse(reference.Groups[1].Value, out var child))
+                    var references = RefRegex().Matches(kids.Groups[1].Value);
+                    for (var i = references.Count - 1; i >= 0; i--)
                     {
-                        Visit(child, objects, visited, pages);
+                        if (int.TryParse(references[i].Groups[1].Value, out var child))
+                        {
+                            stack.Push(child);
+                        }
                     }
                 }
+                continue;
             }
-            return;
-        }
-        if (TypeRegex("Page").IsMatch(item.Dictionary))
-        {
-            pages.Add(number);
+            if (TypeRegex("Page").IsMatch(item.Dictionary))
+            {
+                pages.Add(current);
+            }
         }
     }
 
@@ -240,7 +251,16 @@ public sealed partial class PdfExtractor : IExtractor
                 using var input = new MemoryStream(item.Stream, writable: false);
                 using var zlib = new ZLibStream(input, CompressionMode.Decompress);
                 using var output = new MemoryStream();
-                zlib.CopyTo(output);
+                var buffer = new byte[16 * 1024];
+                int read;
+                while ((read = zlib.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (output.Length + read > MaxDecodedStreamBytes)
+                    {
+                        return null;
+                    }
+                    output.Write(buffer, 0, read);
+                }
                 return output.ToArray();
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException)

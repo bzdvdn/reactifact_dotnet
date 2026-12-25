@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\CliOptions.cs" Link="CliOptions.cs" />
+    <Compile Include="..\Shared\AssemblyMemberAccess.cs" Link="AssemblyMemberAccess.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **CLI decomposition and shared loading helpers:** extracted
+  `AssemblyMemberAccess` (`src/Shared`) used by both `reactifact` and
+  `reactifact-knowledge`; moved `FlowLoader`/`LoadedFlow`,
+  `KnowledgeRegistryLoader` and `CronSchedule` into dedicated files.
+- **PDF extractor hardening:** page-tree traversal is iterative (no stack
+  overflow on deeply nested/malformed page trees) and FlateDecode streams are
+  capped at 8 MiB decoded output (decompression-bomb protection), with tests
+  for both cases.
 - **Source generator decomposition:** `NodeMethodGenerator` now contains only
   the incremental pipeline; symbol analysis lives in `NodeMethodAnalyzer`,
   source emission in `NodeBinderEmitter`, and models in `NodeMethodModels`.
