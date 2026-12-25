@@ -86,7 +86,7 @@ public static class DevOpsServer
             });
         });
 
-        web.MapReactifact(AppFor(AdminUser), options =>
+        web.MapReactifactDashboard(AppFor(AdminUser), options =>
         {
             options.TraceStore = trace;
             options.IncludeTrace = true;

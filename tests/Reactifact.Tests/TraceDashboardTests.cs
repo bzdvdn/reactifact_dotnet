@@ -19,7 +19,7 @@ public class TraceDashboardTests
         StartAsync(
             Application? app = null,
             InMemoryTraceStore? store = null,
-            Action<ReactifactApiOptions>? configure = null)
+            Action<ReactifactDashboardOptions>? configure = null)
     {
         var flow = new Flow("ui-flow");
         var prompt = flow.Input<Prompt>();
@@ -34,7 +34,7 @@ public class TraceDashboardTests
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var web = builder.Build();
-        web.MapReactifact(application, options =>
+        web.MapReactifactDashboard(application, options =>
         {
             options.TraceStore = traceStore;
             configure?.Invoke(options);

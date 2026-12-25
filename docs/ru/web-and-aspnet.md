@@ -1,9 +1,13 @@
 # Веб и ASP.NET Core
 
-`Reactifact.AspNetCore` превращает `Application` в HTTP-эндпоинты, SSE-поток
-чата и Python-паритетный дашборд трасс/контрактов.
+`Reactifact.AspNetCore` превращает `Application` в HTTP-эндпоинты и SSE-поток
+чата. Python-паритетный дашборд трасс/контрактов вынесен в отдельный опциональный
+пакет `Reactifact.AspNetCore.Dashboard`, поэтому API-only хосты остаются лёгкими.
 
 ## Minimal API
+
+Подключите `Reactifact.AspNetCore.Dashboard` и используйте
+`MapReactifactDashboard`, чтобы смонтировать API и страницы вместе:
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
@@ -11,7 +15,7 @@ builder.Services.AddSingleton<ITraceStore, InMemoryTraceStore>();
 var app = builder.Build();
 var trace = app.Services.GetRequiredService<ITraceStore>();
 
-app.MapReactifact(flow.BuildApplication(new RunConfig
+app.MapReactifactDashboard(flow.BuildApplication(new RunConfig
 {
     Traces = true,
     TraceStore = trace,
@@ -25,11 +29,14 @@ app.MapReactifact(flow.BuildApplication(new RunConfig
 app.Run();
 ```
 
-`MapReactifact` публикует:
+`MapReactifact` (API-only пакет) публикует:
 
 - `POST /run` — принять JSON-вход, выполнить запуск, вернуть артефакты,
   outcome и hash.
 - `POST /stream` — SSE-поток прогресса/результата.
+
+`MapReactifactDashboard` дополнительно публикует:
+
 - `GET /contracts` (HTML), `/api/contracts`, `/contracts/describe`,
   `/contracts/mermaid`, `/contracts.md`.
 - `/traces`, `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl` и `/api/ui/*`
@@ -37,12 +44,19 @@ app.Run();
 - `/traces/assets/app.css`, `/traces/assets/favicon.svg`; `/ui` редиректит на
   `/traces`.
 
+Страницы можно смонтировать явно через `MapReactifactTracePages` и
+`MapReactifactContractsPage` (обе принимают `prefix`, `title`,
+`templateDirectory` и опциональные `traceColumns`).
+
 `ReactifactApiOptions`: `SeedType` (если у flow несколько входных типов),
-`PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`, `TemplateDirectory`
-и `TraceColumns`. `PathPrefix` позволяет одному хосту монтировать несколько
-независимых приложений (например `/research` и `/ops`); `Reactifact.Workspaces`
-использует это вместе с view `ScopedTraceStore`, изолируя дашборды и контракты
-каждого workspace.
+`PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`,
+`RequireAuthorization`, `RedactTraces`, `OwnerResolver`.
+`ReactifactDashboardOptions` наследует его и добавляет `DashboardId`,
+`TemplateDirectory`, `TraceColumns`, `AllowUnownedTraces`, `Title`,
+`ContractsTitle`, `MapContractsPage`, `MapTracePages`. `PathPrefix` позволяет
+одному хосту монтировать несколько независимых приложений (например `/research`
+и `/ops`); `Reactifact.Workspaces` использует это вместе с view `ScopedTraceStore`,
+изолируя дашборды и контракты каждого workspace.
 
 ## Chat engine и канонические эндпоинты
 

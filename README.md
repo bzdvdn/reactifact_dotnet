@@ -3,7 +3,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v0.1.0--rc.1-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-516%20passing-15803d)](tests/Reactifact.Tests)
+[![Tests](https://img.shields.io/badge/tests-538%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -42,7 +42,8 @@ AI dependency.
 | `Reactifact.A2A` | Agent2Agent JSON-RPC 0.3 client (`A2AClient`, `A2AAgentTool`) and remote-agent Flow node with HITL. |
 | `Reactifact.A2A.AspNetCore` | ASP.NET Core A2A server router (`MapA2A`, agent card, task store, `input-required` HITL and SSE). |
 | `Reactifact.AI.Microsoft` | Optional bridge to `Microsoft.Extensions.AI` (`IChatClient`, `AgentTools`). |
-| `Reactifact.AspNetCore` | Minimal API endpoints: `/run`, `/stream` (SSE), contracts, trace/session/HITL dashboard, canonical chat engine and online-eval endpoints. |
+| `Reactifact.AspNetCore` | Minimal API endpoints: `/run`, `/stream` (SSE), canonical chat engine, online-eval endpoints and security conventions. |
+| `Reactifact.AspNetCore.Dashboard` | Optional HTML dashboard and pages: `/traces`, `/sessions`, `/hitl`, `/contracts` with their UI JSON APIs, `MapReactifactDashboard`, `MapReactifactTracePages`, `MapReactifactContractsPage`. |
 | `Reactifact.Sqlite` | SQLite session and trace stores. |
 | `Reactifact.Postgres` | PostgreSQL session, checkpoint, trace and tag stores plus knowledge pgvector index, document archive and job ledger. |
 | `Reactifact.Logging` | Human/JSON console logging, rolling file sink, `appsettings`/environment configuration and `LogContext`. |
@@ -57,6 +58,24 @@ AI dependency.
 | `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario` (core + SQLite + logging only). |
 | `Reactifact.Knowledge.Cli` | `reactifact-knowledge` .NET tool: `sync`, `jobs` with SQLite/PostgreSQL job ledgers. |
 | `Reactifact.Generators` | Roslyn source generator binding `[Node]` methods without reflection. |
+
+### Package maturity
+
+Before 1.0, packages are grouped by stability expectations rather than by
+version number (all packages still share one version):
+
+| Maturity | Packages | Contract |
+| --- | --- | --- |
+| **Core / stable candidate** | `Reactifact`, `Reactifact.Generators` | Public API approval-tested; breaking changes only in 0.x minor releases and documented in `CHANGELOG.md`. |
+| **Supported integrations (beta)** | `Reactifact.AspNetCore`, `Reactifact.AspNetCore.Dashboard`, `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.AI`, `Reactifact.AI.Microsoft`, `Reactifact.Logging`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite`, `Reactifact.Mcp`, `Reactifact.Sandbox`, `Reactifact.A2A`, `Reactifact.A2A.AspNetCore` | API may still change based on host/ecosystem feedback; covered by unit/integration tests and public API snapshots. |
+| **Knowledge & tooling (beta)** | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.AspNetCore`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.Cli`, `Reactifact.Cli` | Larger surface with external connectors/providers; treat connector coverage as contract-tested and pin versions in production. |
+
+See [`docs/adr/0002-transactional-context-mutations.md`](docs/adr/0002-transactional-context-mutations.md)
+for the patch/storage model,
+[`docs/adr/0003-package-maturity-and-ai-strategy.md`](docs/adr/0003-package-maturity-and-ai-strategy.md)
+for the stability and AI-abstraction policy and
+[`docs/adr/0004-extract-aspnetcore-dashboard.md`](docs/adr/0004-extract-aspnetcore-dashboard.md)
+for the optional dashboard package boundary.
 
 ## Quick start
 
@@ -206,7 +225,7 @@ python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60
 dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500
 ```
 
-The test suite covers 516 tests including public API approval for all published
+The test suite covers 538 tests including public API approval for all published
 runtime packages, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit/capture/replay receipts,

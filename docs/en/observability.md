@@ -29,7 +29,9 @@ to consume them.
 
 ## Trace dashboard and APIs
 
-The ASP.NET Core adapter serves Python-parity HTML views and JSON APIs:
+The optional `Reactifact.AspNetCore.Dashboard` package serves Python-parity
+HTML views and JSON APIs (mapped by `MapReactifactDashboard`, or explicitly by
+`MapReactifactTracePages`/`MapReactifactContractsPage`):
 
 - `GET /traces`, `GET /traces/{id}` — trace list/detail with timeline, spans,
   LLM/tool calls, artifacts, provenance and annotations.
@@ -40,15 +42,16 @@ The ASP.NET Core adapter serves Python-parity HTML views and JSON APIs:
 - JSON APIs under `/api/ui/*`: filters (agent, type, outcome, errors, session,
   tag, branch, parent, scope, date), tags/annotations, comparison, export,
   diagram, trace columns (`/api/ui/columns`).
-- Trace columns (`ReactifactApiOptions.TraceColumns`, `TraceColumns.Chat()`)
+- Trace columns (`ReactifactDashboardOptions.TraceColumns`, `TraceColumns.Chat()`)
   project session/run field values (for example `Question`, `Answer`,
   `Sources`) into list views. JSON arrays are rendered as JSON text (matching
   Python), and contract chips merge short and fully qualified type names.
 
 ### Multiple trace dashboards
 
-`MapReactifactTracePages` accepts `dashboardId` (and `MapReactifact` exposes
-`ReactifactApiOptions.DashboardId`) next to `prefix` and `traceColumns`.
+`MapReactifactTracePages` accepts `dashboardId` (and `MapReactifactDashboard`
+exposes `ReactifactDashboardOptions.DashboardId`) next to `prefix` and
+`traceColumns`.
 Several dashboards can share one `ITraceStore` with distinct prefixes, scopes,
 columns and ids; the browser localStorage keys for visible columns and saved
 views are namespaced as `reactifact-columns:<id>` / `reactifact-views:<id>`,

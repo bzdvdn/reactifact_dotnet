@@ -2,8 +2,8 @@ using Microsoft.AspNetCore.Http;
 
 namespace Reactifact.AspNetCore;
 
-/// <summary>Options for <c>MapReactifact</c>.</summary>
-public sealed class ReactifactApiOptions
+/// <summary>Options for <c>MapReactifact</c> and the dashboard mapping extensions.</summary>
+public class ReactifactApiOptions
 {
     /// <summary>
     /// CLR type used to deserialize the <c>/run</c> and <c>/stream</c> seed
@@ -15,13 +15,8 @@ public sealed class ReactifactApiOptions
     public string PathPrefix { get; set; } = "";
 
     /// <summary>
-    /// Optional browser dashboard id used to namespace table column and saved
-    /// view preferences in localStorage. Empty keeps the historical shared keys.
-    /// </summary>
-    public string DashboardId { get; set; } = "";
-
-    /// <summary>
-    /// Optional trace store; when set the application saves traces there and <c>/traces</c> serves them.
+    /// Optional trace store; when set the application saves traces there and the
+    /// dashboard package serves them when mapped.
     /// </summary>
     public ITraceStore? TraceStore { get; set; }
 
@@ -30,17 +25,6 @@ public sealed class ReactifactApiOptions
 
     /// <summary>Include the full <see cref="RunTrace"/> in the <c>/run</c> response (default true).</summary>
     public bool IncludeTrace { get; set; } = true;
-
-    /// <summary>
-    /// Optional directory containing overrides for the embedded HTML/CSS pages
-    /// (<c>traces.html</c>, <c>trace_run.html</c>, <c>sessions.html</c>,
-    /// <c>session.html</c>, <c>hitl.html</c>, <c>contracts.html</c>, <c>app.css</c>).
-    /// Files missing from the directory fall back to the embedded copies.
-    /// </summary>
-    public string? TemplateDirectory { get; set; }
-
-    /// <summary>Optional artifact/timeline columns shown on the traces dashboard and returned as <c>fields</c>.</summary>
-    public IReadOnlyList<TraceColumn> TraceColumns { get; set; } = [];
 
     /// <summary>
     /// Require an authorized user on all mapped endpoints. When null (default),
@@ -71,10 +55,4 @@ public sealed class ReactifactApiOptions
     /// authenticated user's name identifier/subject/name.
     /// </summary>
     public Func<HttpContext, string?>? OwnerResolver { get; set; }
-
-    /// <summary>
-    /// Show traces without an owner id to authenticated users. False by default
-    /// so legacy unowned traces do not leak across tenants.
-    /// </summary>
-    public bool AllowUnownedTraces { get; set; }
 }

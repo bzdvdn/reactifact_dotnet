@@ -27,7 +27,7 @@ package boundaries.
 | `ScenarioLab` / traces / eval | `ScenarioLab`, `RunTrace`, `EvalRunner`, `OnlineEvaluator` |
 | Python knowledge pipeline | `Reactifact.Knowledge` + `.Sqlite`/`.Postgres`/`.Cloud` |
 | Python `knowledge sync/jobs` CLI | `reactifact knowledge sync|jobs` |
-| Python FastAPI traces/chat | `Reactifact.AspNetCore` templates/endpoints |
+| Python FastAPI traces/chat | `Reactifact.AspNetCore` endpoints + optional `Reactifact.AspNetCore.Dashboard` templates/pages |
 
 ## Completed parity (v0.53)
 

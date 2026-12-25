@@ -27,7 +27,7 @@ Reactifact для .NET — порт Python-фреймворка
 | `ScenarioLab` / traces / eval | `ScenarioLab`, `RunTrace`, `EvalRunner`, `OnlineEvaluator` |
 | Python knowledge pipeline | `Reactifact.Knowledge` + `.Sqlite`/`.Postgres`/`.Cloud` |
 | Python CLI `knowledge sync/jobs` | `reactifact knowledge sync|jobs` |
-| Python FastAPI traces/chat | `Reactifact.AspNetCore` шаблоны/эндпоинты |
+| Python FastAPI traces/chat | `Reactifact.AspNetCore` эндпоинты + опциональный `Reactifact.AspNetCore.Dashboard` (шаблоны/страницы) |
 
 ## Завершённый паритет (v0.53)
 

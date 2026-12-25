@@ -46,7 +46,7 @@ public class AspNetCoreAdapterTests
         }
     }
 
-    private static async Task<TestServer> StartServerAsync(Action<ReactifactApiOptions>? configure = null)
+    private static async Task<TestServer> StartServerAsync(Action<ReactifactDashboardOptions>? configure = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -54,7 +54,7 @@ public class AspNetCoreAdapterTests
         var web = builder.Build();
         var application = BuildEchoFlow().BuildApplication(new RunConfig { Budget = new Budget { MaxRuns = 10 } });
         var store = new InMemoryTraceStore();
-        web.MapReactifact(application, options =>
+        web.MapReactifactDashboard(application, options =>
         {
             options.TraceStore = store;
             configure?.Invoke(options);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -295,13 +296,21 @@ public static class StarterAppExample
             var toolRun = await tools.RunAsync(new Question(request.Question), cancellationToken: context.RequestAborted).ConfigureAwait(false);
             return Results.Json(new AskResponse("tools", toolRun.Context.Latest<ToolAgentReply>()?.Data.Text ?? OfflineReply, []), JsonDefaults.Options);
         });
+        if (web.Services.GetService(typeof(IAuthorizationService)) is null)
+        {
+            web.Logger.LogWarning(
+                "StarterApp is a local demo and maps its HTTP endpoints anonymously because ASP.NET Core " +
+                "authorization services are not registered. Add authentication/authorization and remove the " +
+                "explicit RequireAuthorization = false opt-outs before exposing it beyond localhost.");
+        }
         web.MapReactifactChat(chat, new ReactifactChatOptions
         {
             Store = sessions,
             SeedFactory = message => new Question(message),
             ReplyFactory = result => result.Context.Latest<ChatReply>()?.Data.Text ?? OfflineReply,
+            RequireAuthorization = false, // explicit local-demo opt-out; see startup warning above
         });
-        web.MapReactifactTracePages(traceStore, title: "Reactifact starter app traces");
+        web.MapReactifactTracePages(traceStore, title: "Reactifact starter app traces", requireAuthorization: false);
         var index = Path.Combine(AppContext.BaseDirectory, "starter-web", "index.html");
         if (File.Exists(index))
         {

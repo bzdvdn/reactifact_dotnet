@@ -28,7 +28,9 @@
 
 ## Дашборд трасс и API
 
-ASP.NET Core адаптер отдаёт Python-паритетные HTML-страницы и JSON API:
+Опциональный пакет `Reactifact.AspNetCore.Dashboard` отдаёт Python-паритетные
+HTML-страницы и JSON API (через `MapReactifactDashboard` или явно —
+`MapReactifactTracePages`/`MapReactifactContractsPage`):
 
 - `GET /traces`, `GET /traces/{id}` — список/детали трассы с timeline, спанами,
   LLM/tool-вызовами, артефактами, provenance и аннотациями.
@@ -39,15 +41,16 @@ ASP.NET Core адаптер отдаёт Python-паритетные HTML-стр
 - JSON API `/api/ui/*`: фильтры (agent, type, outcome, errors, session, tag,
   branch, parent, scope, dates), теги/аннотации, сравнение, экспорт, диаграмма,
   колонки трасс (`/api/ui/columns`).
-- Колонки трасс (`ReactifactApiOptions.TraceColumns`, `TraceColumns.Chat()`)
+- Колонки трасс (`ReactifactDashboardOptions.TraceColumns`, `TraceColumns.Chat()`)
   проецируют поля сессии/запуска (например `Question`, `Answer`, `Sources`).
   JSON-массивы выводятся как JSON-текст (как в Python), а короткие и полные
   имена типов в contract-чипах схлопываются в один полный.
 
 ### Несколько дашбордов трасс
 
-`MapReactifactTracePages` принимает `dashboardId` (а `MapReactifact` —
-`ReactifactApiOptions.DashboardId`) вместе с `prefix` и `traceColumns`.
+`MapReactifactTracePages` принимает `dashboardId` (а `MapReactifactDashboard`
+предоставляет `ReactifactDashboardOptions.DashboardId`) вместе с `prefix` и
+`traceColumns`.
 Несколько дашбордов могут делить один `ITraceStore` с разными префиксами,
 scope, колонками и id; ключи localStorage для видимых колонок и сохранённых
 views получают префикс `reactifact-columns:<id>` / `reactifact-views:<id>`,

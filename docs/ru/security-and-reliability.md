@@ -44,12 +44,36 @@ Guardrails проверяют или переписывают типизиров
 ## HTTP-настройки по умолчанию
 
 Если в хосте зарегистрированы ASP.NET Core authorization services,
-`MapReactifact`, `MapReactifactChat`, страницы трасс/контрактов, `MapOnlineEval`, `MapKnowledge` и `MapA2A`
-автоматически требуют авторизацию. Явно разрешить анонимный
-доступ можно через `RequireAuthorization = false`. A2A также ограничивает тело
-запроса (`MaxRequestBodyBytes`, по умолчанию 1 МиБ, HTTP 413) и число задач
-(`MaxTasks`). Детали исключений в HTTP-ответах по умолчанию скрыты
-(`ExposeErrorDetails = false`).
+`MapReactifact`, `MapReactifactChat`, `MapReactifactDashboard`, страницы
+трасс/контрактов, `MapOnlineEval`, `MapKnowledge` и `MapA2A` автоматически
+требуют авторизацию. Явно разрешить анонимный доступ можно через
+`RequireAuthorization = false` (или `requireAuthorization: false` в
+`MapReactifactTracePages`/`MapReactifactContractsPage`). Если authorization
+services не зарегистрированы, а требование не задано явно, маппинг пишет
+предупреждение в лог `Reactifact.AspNetCore.Security`, чтобы случайное
+анонимное развёртывание было заметно; `StarterApp` — явный локальный
+demo-opt-out с тем же предупреждением. Ответы дашборда отправляют
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, `Cache-Control: no-store` и ограничивающий
+`Content-Security-Policy`, а JSON-эндпоинты мутаций принимают не более 256 КиБ
+(HTTP 413). A2A также ограничивает тело запроса (`MaxRequestBodyBytes`, по
+умолчанию 1 МиБ, HTTP 413) и число задач (`MaxTasks`). Детали исключений в
+HTTP-ответах по умолчанию скрыты (`ExposeErrorDetails = false`).
+
+## Конкурентность контекста и стоимость патчей
+
+`Context` рассчитан на одного писателя и не потокобезопасен.
+`Application.RunAsync(context, ...)` берёт аренду запуска и отклоняет второй
+одновременный запуск над тем же экземпляром (`InvalidOperationException`); для
+изолированного параллельного исследования используйте `Context.Clone()`/`Branch()`.
+Применение патчей (`ApplyPatch`/`ApplyPatches`) транзакционно и работает по
+принципу copy-on-write: во внутренний overlay попадают только затронутые
+артефакты, списки версий, связи и события, а при успехе они сбрасываются в
+контекст. Поэтому обновление одного артефакта стоит O(затронутых), а не
+копирование всего контекста. Неудачные патчи и батчи не оставляют частичного
+состояния; `Clone`/`Branch`/`Merge`/`At` и сериализация по-прежнему имеют
+сложность O(размер контекста). См.
+[ADR 0002](../adr/0002-transactional-context-mutations.md).
 
 ## Конкурентность сессий
 
@@ -94,7 +118,8 @@ retention при конкурентной записи трасс и конку�
   `SessionAccessDeniedException`.
 - Запуски переносят `ResourceContext.OwnerId` в `RunTrace.OwnerId`. Эндпоинты
   дашборда трасс фильтруют чтение и изменения по текущему владельцу; трассы
-  без владельца скрыты по умолчанию (`AllowUnownedTraces = false`).
+  без владельца скрыты по умолчанию (`ReactifactDashboardOptions.AllowUnownedTraces = false`
+  в опциональном пакете `Reactifact.AspNetCore.Dashboard`).
 - Legacy-сессии без владельца может забрать первый владелец, который их сохранит.
 
 ## Multi-instance блокировки чата и лимиты

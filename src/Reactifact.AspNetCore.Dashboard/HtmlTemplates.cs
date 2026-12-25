@@ -5,7 +5,7 @@ namespace Reactifact.AspNetCore;
 /// <summary>Loads editable embedded HTML/CSS templates and replaces placeholders.</summary>
 internal static partial class HtmlTemplates
 {
-    private const string ResourcePrefix = "Reactifact.AspNetCore.templates.";
+    private const string ResourcePrefix = "Reactifact.AspNetCore.Dashboard.templates.";
 
     [GeneratedRegex(@"\{\{([A-Za-z0-9_]+)\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex MustachePattern();

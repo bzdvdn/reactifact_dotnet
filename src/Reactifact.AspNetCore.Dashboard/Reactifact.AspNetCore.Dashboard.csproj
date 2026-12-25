@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>Reactifact.AspNetCore.Dashboard</PackageId>
+    <Description>Optional HTML trace dashboard, HITL/session views and contracts pages for Reactifact.AspNetCore applications.</Description>
+    <PackageTags>agents;flow;aspnetcore;dashboard;traces;hitl</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="templates\**\*" LogicalName="Reactifact.AspNetCore.Dashboard.templates.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

@@ -10,11 +10,11 @@ namespace Reactifact.AspNetCore;
 public static class ReactifactEndpointRouteBuilderExtensions
 {
     /// <summary>
-    /// Maps the Reactifact HTTP surface under the optional path prefix:
-    /// <c>POST /run</c> (JSON seed), <c>POST /stream</c> (SSE progress + result),
-    /// <c>GET /contracts</c>, <c>GET /contracts/describe</c>,
-    /// <c>GET /contracts/mermaid</c>, <c>GET /traces</c>,
-    /// <c>GET /traces/latest</c> and <c>GET /traces/{id}</c>.
+    /// Maps the Reactifact HTTP API under the optional path prefix:
+    /// <c>POST /run</c> (JSON seed) and <c>POST /stream</c> (SSE progress + result).
+    /// HTML trace/session/HITL views and contracts pages live in the optional
+    /// <c>Reactifact.AspNetCore.Dashboard</c> package; use its
+    /// <c>MapReactifactDashboard</c> extension to map API and pages together.
     /// </summary>
     /// <param name="endpoints">Endpoint route builder, for example a <c>WebApplication</c>.</param>
     /// <param name="application">Compiled application to expose.</param>
@@ -29,6 +29,22 @@ public static class ReactifactEndpointRouteBuilderExtensions
         ArgumentNullException.ThrowIfNull(application);
         var options = new ReactifactApiOptions();
         configure?.Invoke(options);
+        var mapped = MapReactifactCore(endpoints, application, options);
+        EndpointSecurity.Apply(endpoints, mapped.Group, options.RequireAuthorization);
+        return mapped.Group;
+    }
+
+    internal readonly record struct ReactifactApiMapping(
+        RouteGroupBuilder Group,
+        Application Effective,
+        ITraceStore? Store,
+        string Prefix);
+
+    internal static ReactifactApiMapping MapReactifactCore(
+        IEndpointRouteBuilder endpoints,
+        Application application,
+        ReactifactApiOptions options)
+    {
         var inputTypes = application.Pipeline.InputTypes;
         var seedType = options.SeedType ?? (inputTypes.Count == 1
             ? inputTypes[0]
@@ -62,14 +78,7 @@ public static class ReactifactEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup(prefix);
         group.MapPost("/run", (Delegate)((HttpContext context) => HandleRunAsync(context, effective, seedType, options)));
         group.MapPost("/stream", (Delegate)((HttpContext context) => HandleStreamAsync(context, effective, seedType, options)));
-        group.MapGet("/ui", () => Results.Redirect(prefix + "/traces"));
-        ReactifactPagesEndpointExtensions.MapContractsPages(
-            group, effective, prefix, "Reactifact contracts", options.TemplateDirectory);
-        ReactifactPagesEndpointExtensions.MapTracePages(
-            group, store, prefix, "Reactifact traces", options.TemplateDirectory, options.TraceColumns,
-            options.OwnerResolver, options.AllowUnownedTraces, options.DashboardId);
-        EndpointSecurity.Apply(endpoints, group, options.RequireAuthorization);
-        return group;
+        return new ReactifactApiMapping(group, effective, store, prefix);
     }
 
     private static async Task<IResult> HandleRunAsync(

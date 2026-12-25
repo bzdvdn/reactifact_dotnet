@@ -4,6 +4,74 @@ All notable changes to Reactifact for .NET are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **`KnowledgePipeline` decomposition:** public `KnowledgePipeline` is now a
+  thin facade over internal `KnowledgeIngestion` (run orchestration/reporting),
+  `IngestionPlanner` (connector fetch/listing/incremental diff/ACL),
+  `DocumentProcessor` (extraction offload, capture receipts, chunking,
+  archiving, embedding, indexing, failure handling) and
+  `RetrievalQueryService` (dense/hybrid/RRF/MMR/rerank/per-document caps), with
+  `KnowledgeIngestionState` replacing the nested mutable run state. Batching no
+  longer uses `Skip(start).Take(size)` (O(N²) on large sources); batch slices
+  are copied by index. Public API unchanged; added batch tests for incremental
+  listing and non-incremental paths.
+- **PostgreSQL session store hardening and decomposition:**
+  `PostgresSessionStore` now delegates persistence to an internal
+  `PostgresSessionRepository`; session-log deltas and snapshot merging live in
+  `SessionDelta`/`SessionDeltaMerger`, where merging uses id/version/commit
+  indexes (O(base + deltas) instead of repeated `List.FindIndex`/`Any` scans).
+  Schema DDL/migrations moved to `PostgresSessionSchema` and initialization is
+  an async, one-time guarded step (`PostgresSchema.EnsureAsync`/`MigrateAsync`).
+  The process-wide `SemaphoreSlim` gate was removed from the hot path; different
+  sessions run concurrently through short transactions and per-session advisory
+  locks, while same-session writes stay serialized by the DB lock. Synchronous
+  `ISessionStore` adapters moved to `PostgresSessionStore.Sync.cs` and are
+  documented as blocking compatibility shims. Added `SessionDeltaMerger` unit
+  tests (multi-delta last-write-wins, delete/recreate, duplicate log entries,
+  large base) and a concurrent-different-sessions PostgreSQL integration test.
+- **Dashboard security hardening:** dashboard responses now send
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a restrictive
+  `Content-Security-Policy`; `/api/ui/*` JSON mutation endpoints reject bodies
+  over 256 KiB with HTTP 413; contracts-page inline script JSON now escapes
+  `<`, `>`, `&`, U+2028 and U+2029 (fixing a case/character bypass of the
+  previous `</` replacement).
+- **Anonymous authorization warning:** `EndpointSecurity` logs a
+  `Reactifact.AspNetCore.Security` warning when endpoints are mapped without
+  authorization services and without an explicit `RequireAuthorization`
+  decision. `MapReactifactTracePages` and `MapReactifactContractsPage` accept
+  an optional `requireAuthorization` parameter; `StarterApp` explicitly opts
+  out for its local demo and warns at startup, and security/ownership tests
+  cover dashboard routes, headers, body limits and template escaping.
+- **Dashboard extracted to `Reactifact.AspNetCore.Dashboard` (breaking before 1.0):**
+  `UiTraceService`, `UiTraceEndpointMapper`, `UiTraceColumns`, `UiTraceProjection`,
+  `ContractsPageHtml`, `HtmlTemplates`, embedded `templates/` and
+  `ReactifactPagesEndpointExtensions` moved out of `Reactifact.AspNetCore`.
+  `MapReactifact` now maps only `POST /run` and `POST /stream`; hosts that need
+  HTML pages reference the new package and call `MapReactifactDashboard` (or
+  `MapReactifactTracePages`/`MapReactifactContractsPage` explicitly).
+  `ReactifactApiOptions` is non-sealed and keeps API/security options;
+  dashboard properties moved to `ReactifactDashboardOptions : ReactifactApiOptions`.
+  Added public API snapshot for the new package and updated web examples/tests.
+- **Transactional copy-on-write `Context` patches:** `ApplyPatch`/`ApplyPatches`
+  no longer clone all artifacts, versions, relations and the order list per
+  patch; a private overlay stages only touched state, artifact order uses a
+  linked list + node index, and stale-dependency indexing is maintained
+  incrementally instead of rebuilding from full commit history. Patch cost is
+  now O(touched) rather than O(context size + commits). Added
+  `context.applyPatch(10k artifacts)` benchmark and `ContextTransactionTests`
+  (rollback, relation chaining, delete+recreate order, stale events, runs).
+- **Single-writer run guard:** concurrent `Application.RunAsync` over the same
+  `Context` instance throws `InvalidOperationException`; use `Clone()`/`Branch()`
+  for parallel exploration.
+- **Maintainability refactor:** split `Context`, `Runtime`, `ToolLoop` and
+  `UiTraceService` into cohesive partial files (no public API changes).
+- **Documentation:** added package maturity tiers and ADRs 0002 (transactional
+  context) and 0003 (package maturity / AI strategy).
+
 ## [0.1.0-rc.1] — 2026-12-25
 
 First public release candidate of the .NET adaptation. Package version is

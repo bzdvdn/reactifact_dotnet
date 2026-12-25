@@ -183,7 +183,7 @@ public static class WorkspacesExample
             ? new InMemorySessionStore()
             : new FileSessionStore(Path.Combine(dataRoot, "sessions", "ops"));
 
-        web.MapReactifact(researchApp, options =>
+        web.MapReactifactDashboard(researchApp, options =>
         {
             options.PathPrefix = "/research";
             options.DashboardId = "research";
@@ -207,7 +207,7 @@ public static class WorkspacesExample
                 },
             ];
         });
-        web.MapReactifact(opsApp, options =>
+        web.MapReactifactDashboard(opsApp, options =>
         {
             options.PathPrefix = "/ops";
             options.DashboardId = "ops";

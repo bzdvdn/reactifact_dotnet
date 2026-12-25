@@ -1,0 +1,15 @@
+type Reactifact.AspNetCore.ReactifactDashboardEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactDashboard(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.Action<Reactifact.AspNetCore.ReactifactDashboardOptions>)
+type Reactifact.AspNetCore.ReactifactDashboardOptions : Reactifact.AspNetCore.ReactifactApiOptions
+  ctor ()
+  prop System.Boolean AllowUnownedTraces { get; set; }
+  prop System.String ContractsTitle { get; set; }
+  prop System.String DashboardId { get; set; }
+  prop System.Boolean MapContractsPage { get; set; }
+  prop System.Boolean MapTracePages { get; set; }
+  prop System.String TemplateDirectory { get; set; }
+  prop System.String Title { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn> TraceColumns { get; set; }
+type Reactifact.AspNetCore.ReactifactPagesEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactContractsPage(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.String, System.String, System.String, System.Nullable<System.Boolean>)
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactTracePages(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.ITraceStore, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn>, System.Func<Microsoft.AspNetCore.Http.HttpContext, System.String>, System.Boolean, System.String, System.Nullable<System.Boolean>)

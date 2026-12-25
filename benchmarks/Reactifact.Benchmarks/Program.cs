@@ -20,6 +20,7 @@ internal static class Program
         }
         Console.WriteLine($"Reactifact benchmarks: iterations={iterations.ToString(CultureInfo.InvariantCulture)}");
         await BenchmarkFlowAsync(iterations).ConfigureAwait(false);
+        BenchmarkContextPatch(iterations);
         BenchmarkExpectations(Math.Max(iterations * 25, 10_000));
         BenchmarkContextHashing(Math.Max(iterations * 5, 1_000));
         return 0;
@@ -76,6 +77,33 @@ internal static class Program
         }
         stopwatch.Stop();
         Report("expectations.evaluate", iterations, stopwatch.Elapsed,
+            GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore);
+    }
+
+    private static void BenchmarkContextPatch(int iterations)
+    {
+        const int size = 10_000;
+        var context = new Context();
+        for (var i = 0; i < size; i++)
+        {
+            context.Create(new Payment(i, "USD"), $"payment:{i}");
+        }
+        context.DrainEvents();
+        var count = Math.Clamp(iterations, 100, 2_000);
+        for (var i = 0; i < Math.Min(count, 50); i++)
+        {
+            context.ApplyPatch(new Patch().Update($"payment:{i}", new Payment(i + 1, "USD")));
+        }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+        var stopwatch = Stopwatch.StartNew();
+        for (var i = 0; i < count; i++)
+        {
+            context.ApplyPatch(new Patch().Update($"payment:{i % size}", new Payment(i + size + 1, "USD")));
+        }
+        stopwatch.Stop();
+        Report("context.applyPatch(10k artifacts)", count, stopwatch.Elapsed,
             GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore);
     }
 

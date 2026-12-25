@@ -457,7 +457,7 @@ public class SecurityHardeningTests
             .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("Test", _ => { });
         builder.Services.AddAuthorization();
         await using var web = builder.Build();
-        web.MapReactifact(BuildFlow().BuildApplication());
+        web.MapReactifactDashboard(BuildFlow().BuildApplication());
         await web.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/traces")).StatusCode);
@@ -469,7 +469,7 @@ public class SecurityHardeningTests
             .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("Test", _ => { });
         builder2.Services.AddAuthorization();
         await using var web2 = builder2.Build();
-        web2.MapReactifact(BuildFlow().BuildApplication(), options => options.RequireAuthorization = false);
+        web2.MapReactifactDashboard(BuildFlow().BuildApplication(), options => options.RequireAuthorization = false);
         await web2.StartAsync();
         using var client2 = new HttpClient { BaseAddress = new Uri(web2.Urls.First()) };
         Assert.Equal(HttpStatusCode.OK, (await client2.GetAsync("/traces")).StatusCode);

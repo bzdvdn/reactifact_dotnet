@@ -45,7 +45,7 @@ public static class SupportServer
         var app = SupportFlow.BuildApplication(dataDir, provider, traces: true, traceStore: trace,
             loggerFactory: loggerFactory);
         var sessions = store ?? new InMemorySessionStore();
-        web.MapReactifact(app, options =>
+        web.MapReactifactDashboard(app, options =>
         {
             options.TraceStore = trace;
             options.IncludeTrace = true;

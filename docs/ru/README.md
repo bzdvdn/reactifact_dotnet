@@ -46,7 +46,7 @@ Reactifact для .NET — идиоматичный порт Python-фреймв
 | Ядро | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch`, `Budget`, `QuotaTracker`, `EvalRunner`, `Audit`, `Capture`, `Calibration`, `Replay`, `PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm` |
 | AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `AccountedLLMProvider`, `LLMJudge`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
 | Песочница | `Reactifact.Sandbox` — `ISandboxBackend`, `SandboxPolicy`, `FakeSandboxBackend`, `DockerSandboxBackend`, `SandboxTool` |
-| Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, шаблоны trace UI |
+| Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`; `Reactifact.AspNetCore.Dashboard` — `MapReactifactDashboard`, `MapReactifactTracePages`, `MapReactifactContractsPage`, шаблоны trace UI |
 | Хранилища | `Reactifact.Sqlite`, `Reactifact.Postgres` |
 | Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |
 | A2A / медиа | `Reactifact.A2A` (клиент/remote-агент), `Reactifact.A2A.AspNetCore` (серверный роутер), `Reactifact.AI` (`IImageProvider`, `ISpeechProvider`, `ITranscriberProvider`, env-фабрики) |

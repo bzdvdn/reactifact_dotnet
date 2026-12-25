@@ -26,8 +26,14 @@ internal static class ContractsPageHtml
             ["flow"] = application.Pipeline.Mermaid(),
             ["artifacts"] = BuildArtifactMermaid(wiring),
         };
+        // JsonDefaults uses UnsafeRelaxedJsonEscaping; re-escape characters that
+        // could break out of the inline <script> block in the contracts page.
         var sourcesJson = JsonSerializer.Serialize(sources, JsonDefaults.Options)
-            .Replace("</", "<\\/", StringComparison.Ordinal);
+            .Replace("<", "\\u003C", StringComparison.Ordinal)
+            .Replace(">", "\\u003E", StringComparison.Ordinal)
+            .Replace("&", "\\u0026", StringComparison.Ordinal)
+            .Replace("\u2028", "\\u2028", StringComparison.Ordinal)
+            .Replace("\u2029", "\\u2029", StringComparison.Ordinal);
         return HtmlTemplates.Render("contracts.html", new Dictionary<string, string>
         {
             ["TITLE"] = Escape(title),

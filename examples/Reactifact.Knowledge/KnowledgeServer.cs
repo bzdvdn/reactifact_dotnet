@@ -77,7 +77,7 @@ public static class KnowledgeServer
             },
         });
 
-        web.MapReactifact(app, options =>
+        web.MapReactifactDashboard(app, options =>
         {
             options.TraceStore = trace;
             options.IncludeTrace = true;

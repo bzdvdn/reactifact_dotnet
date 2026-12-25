@@ -8,7 +8,9 @@ namespace Reactifact.AspNetCore;
 /// <summary>Maps the Python-parity trace dashboard pages, assets and JSON API.</summary>
 internal static class UiTraceEndpointMapper
 {
-    public static void Map(
+    private const long MaxUiRequestBodyBytes = 256 * 1024;
+
+    public static IEndpointRouteBuilder Map(
         IEndpointRouteBuilder group,
         ITraceStore? store,
         string basePath,
@@ -21,32 +23,35 @@ internal static class UiTraceEndpointMapper
         var safeStore = store ?? new InMemoryTraceStore(1000);
         var service = new UiTraceService(safeStore, columns);
         var baseUrl = (basePath ?? "").TrimEnd('/');
-        if (group is RouteGroupBuilder routeGroup)
+        var routes = group is RouteGroupBuilder parent ? parent.MapGroup("") : group;
+        if (routes is RouteGroupBuilder routeGroup)
         {
             routeGroup.AddEndpointFilter(async (invocationContext, next) =>
             {
-                var owner = PrincipalResolver.Resolve(invocationContext.HttpContext, ownerResolver);
+                var httpContext = invocationContext.HttpContext;
+                DashboardSecurityHeaders.Apply(httpContext.Response);
+                var owner = PrincipalResolver.Resolve(httpContext, ownerResolver);
                 using var scope = TraceAccessScope.Enter(owner, allowUnownedTraces);
                 return await next(invocationContext);
             });
         }
 
-        group.MapGet("/traces/assets/app.css", () =>
+        routes.MapGet("/traces/assets/app.css", () =>
             Results.Text(HtmlTemplates.LoadRaw("app.css", templateDirectory), "text/css; charset=utf-8"));
-        group.MapGet("/traces/assets/favicon.svg", () =>
+        routes.MapGet("/traces/assets/favicon.svg", () =>
             Results.Text(HtmlTemplates.LoadRaw("favicon.svg", templateDirectory), "image/svg+xml"));
 
-        group.MapGet("/traces", () => Html(HtmlTemplates.Render("traces.html",
+        routes.MapGet("/traces", () => Html(HtmlTemplates.Render("traces.html",
             new Dictionary<string, string>
             {
                 ["BASE"] = baseUrl,
                 ["DASHBOARD_ID"] = JsonSerializer.Serialize(dashboardId ?? ""),
             }, templateDirectory)));
-        group.MapGet("/sessions", () => Html(HtmlTemplates.Render("sessions.html",
+        routes.MapGet("/sessions", () => Html(HtmlTemplates.Render("sessions.html",
             new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory)));
-        group.MapGet("/hitl", () => Html(HtmlTemplates.Render("hitl.html",
+        routes.MapGet("/hitl", () => Html(HtmlTemplates.Render("hitl.html",
             new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory)));
-        group.MapGet("/sessions/{id}", (string id) =>
+        routes.MapGet("/sessions/{id}", (string id) =>
         {
             if (service.Timeline(id) is null)
             {
@@ -58,7 +63,7 @@ internal static class UiTraceEndpointMapper
                 ["SESSION_ID"] = JsonSerializer.Serialize(id),
             }, templateDirectory));
         });
-        group.MapGet("/traces/{id}", (string id) =>
+        routes.MapGet("/traces/{id}", (string id) =>
         {
             if (service.Find(id) is null)
             {
@@ -71,20 +76,20 @@ internal static class UiTraceEndpointMapper
             }, templateDirectory));
         });
 
-        group.MapGet("/api/ui/columns", () => Json(service.ListColumns()));
-        group.MapGet("/api/columns", () => Json(service.ListColumns()));
-        group.MapGet("/api/ui/traces", (HttpContext context) => Json(service.ListTraces(context.Request.Query)));
-        group.MapGet("/api/ui/traces/export", (HttpContext context) => Export(service, context.Request.Query, columns));
-        group.MapGet("/api/ui/traces/{id}", (string id, HttpContext context) =>
+        routes.MapGet("/api/ui/columns", () => Json(service.ListColumns()));
+        routes.MapGet("/api/columns", () => Json(service.ListColumns()));
+        routes.MapGet("/api/ui/traces", (HttpContext context) => Json(service.ListTraces(context.Request.Query)));
+        routes.MapGet("/api/ui/traces/export", (HttpContext context) => Export(service, context.Request.Query, columns));
+        routes.MapGet("/api/ui/traces/{id}", (string id, HttpContext context) =>
         {
             var limit = ParseNullableInt(context.Request.Query["span_limit"]) ?? 500;
             var offset = ParseInt(context.Request.Query["span_offset"], 0);
             var trace = service.GetTrace(id, limit, offset);
             return trace is null ? Results.NotFound() : Json(trace);
         });
-        group.MapDelete("/api/ui/traces/{id}", (string id) =>
+        routes.MapDelete("/api/ui/traces/{id}", (string id) =>
             service.DeleteTrace(id) ? Json(new Dictionary<string, object?> { ["deleted"] = 1 }) : Results.NotFound());
-        group.MapGet("/api/ui/traces/{id}/tags", (string id) =>
+        routes.MapGet("/api/ui/traces/{id}/tags", (string id) =>
             service.Find(id) is null
                 ? Results.NotFound()
                 : Json(new Dictionary<string, object?>
@@ -92,11 +97,15 @@ internal static class UiTraceEndpointMapper
                     ["items"] = service.Annotations(id),
                     ["total"] = service.Annotations(id).Count,
                 }));
-        group.MapPost("/api/ui/traces/{id}/tags", async (string id, HttpContext context) =>
+        routes.MapPost("/api/ui/traces/{id}/tags", async (string id, HttpContext context) =>
         {
             if (service.Find(id) is null)
             {
                 return Results.NotFound();
+            }
+            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            {
+                return tooLarge;
             }
             using var document = await ReadJsonAsync(context).ConfigureAwait(false);
             if (document is null)
@@ -112,7 +121,7 @@ internal static class UiTraceEndpointMapper
             var count = service.TagRuns([id], tag, ReadString(root, "note") ?? "", ReadString(root, "color") ?? "");
             return Json(new Dictionary<string, object?> { ["tagged"] = count });
         });
-        group.MapDelete("/api/ui/traces/{id}/tags/{tag}", (string id, string tag) =>
+        routes.MapDelete("/api/ui/traces/{id}/tags/{tag}", (string id, string tag) =>
         {
             if (service.Find(id) is null)
             {
@@ -120,8 +129,12 @@ internal static class UiTraceEndpointMapper
             }
             return Json(new Dictionary<string, object?> { ["untagged"] = service.UntagRuns([id], tag) });
         });
-        group.MapPost("/api/ui/traces/tags", async (HttpContext context) =>
+        routes.MapPost("/api/ui/traces/tags", async (HttpContext context) =>
         {
+            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            {
+                return tooLarge;
+            }
             using var document = await ReadJsonAsync(context).ConfigureAwait(false);
             if (document is null)
             {
@@ -139,8 +152,12 @@ internal static class UiTraceEndpointMapper
                 ? Results.NotFound()
                 : Json(new Dictionary<string, object?> { ["tagged"] = count });
         });
-        group.MapPost("/api/ui/traces/tags/remove", async (HttpContext context) =>
+        routes.MapPost("/api/ui/traces/tags/remove", async (HttpContext context) =>
         {
+            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            {
+                return tooLarge;
+            }
             using var document = await ReadJsonAsync(context).ConfigureAwait(false);
             if (document is null)
             {
@@ -155,8 +172,12 @@ internal static class UiTraceEndpointMapper
             }
             return Json(new Dictionary<string, object?> { ["untagged"] = service.UntagRuns(ids, tag) });
         });
-        group.MapPost("/api/ui/traces/delete", async (HttpContext context) =>
+        routes.MapPost("/api/ui/traces/delete", async (HttpContext context) =>
         {
+            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            {
+                return tooLarge;
+            }
             using var document = await ReadJsonAsync(context).ConfigureAwait(false);
             if (document is null)
             {
@@ -168,13 +189,13 @@ internal static class UiTraceEndpointMapper
                 ? Results.NotFound()
                 : Json(new Dictionary<string, object?> { ["deleted"] = deleted });
         });
-        group.MapGet("/api/ui/traces/{id}/diagram", (string id, HttpContext context) =>
+        routes.MapGet("/api/ui/traces/{id}/diagram", (string id, HttpContext context) =>
         {
             var sequence = ParseBool(context.Request.Query["sequence"], true);
             var diagram = service.Diagram(id, sequence);
             return diagram is null ? Results.NotFound() : Json(diagram);
         });
-        group.MapGet("/api/ui/traces/{id}/compare", (string id, HttpContext context) =>
+        routes.MapGet("/api/ui/traces/{id}/compare", (string id, HttpContext context) =>
         {
             var other = context.Request.Query["with"].FirstOrDefault();
             if (string.IsNullOrWhiteSpace(other))
@@ -184,16 +205,20 @@ internal static class UiTraceEndpointMapper
             var result = service.Compare(id, other);
             return result is null ? Results.NotFound() : Json(result);
         });
-        group.MapGet("/api/ui/traces/{id}/children", (string id, HttpContext context) =>
+        routes.MapGet("/api/ui/traces/{id}/children", (string id, HttpContext context) =>
         {
             var limit = Math.Clamp(ParseInt(context.Request.Query["limit"], 50), 1, 200);
             var offset = Math.Max(0, ParseInt(context.Request.Query["offset"], 0));
             var result = service.Children(id, limit, offset);
             return result is null ? Results.NotFound() : Json(result);
         });
-        group.MapGet("/api/ui/tags", () => Json(service.ListTags()));
-        group.MapPost("/api/ui/tags", async (HttpContext context) =>
+        routes.MapGet("/api/ui/tags", () => Json(service.ListTags()));
+        routes.MapPost("/api/ui/tags", async (HttpContext context) =>
         {
+            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            {
+                return tooLarge;
+            }
             using var document = await ReadJsonAsync(context).ConfigureAwait(false);
             if (document is null)
             {
@@ -207,8 +232,12 @@ internal static class UiTraceEndpointMapper
             service.SetTagColor(name, ReadString(document.RootElement, "color") ?? "");
             return Json(new Dictionary<string, object?> { ["ok"] = true });
         });
-        group.MapMethods("/api/ui/tags/{name}", ["PATCH"], async (string name, HttpContext context) =>
+        routes.MapMethods("/api/ui/tags/{name}", ["PATCH"], async (string name, HttpContext context) =>
         {
+            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            {
+                return tooLarge;
+            }
             using var document = await ReadJsonAsync(context).ConfigureAwait(false);
             if (document is null)
             {
@@ -230,18 +259,18 @@ internal static class UiTraceEndpointMapper
             }
             return Json(new Dictionary<string, object?> { ["ok"] = true });
         });
-        group.MapDelete("/api/ui/tags/{name}", (string name) =>
+        routes.MapDelete("/api/ui/tags/{name}", (string name) =>
         {
             service.DeleteTag(name);
             return Json(new Dictionary<string, object?> { ["ok"] = true });
         });
-        group.MapGet("/api/ui/sessions", (HttpContext context) => Json(service.Sessions(context.Request.Query)));
-        group.MapGet("/api/ui/sessions/{id}/timeline", (string id) =>
+        routes.MapGet("/api/ui/sessions", (HttpContext context) => Json(service.Sessions(context.Request.Query)));
+        routes.MapGet("/api/ui/sessions/{id}/timeline", (string id) =>
         {
             var timeline = service.Timeline(id);
             return timeline is null ? Results.NotFound() : Json(timeline);
         });
-        group.MapGet("/api/ui/sessions/{id}/runs", (string id, HttpContext context) =>
+        routes.MapGet("/api/ui/sessions/{id}/runs", (string id, HttpContext context) =>
         {
             if (service.Timeline(id) is null)
             {
@@ -257,20 +286,21 @@ internal static class UiTraceEndpointMapper
                 .ToArray();
             return Json(new Dictionary<string, object?> { ["items"] = items, ["total"] = items.Length });
         });
-        group.MapDelete("/api/ui/sessions/{id}", (string id) =>
+        routes.MapDelete("/api/ui/sessions/{id}", (string id) =>
         {
             var count = service.DeleteSession(id);
             return count == 0
                 ? Results.NotFound()
                 : Json(new Dictionary<string, object?> { ["deleted"] = count });
         });
-        group.MapGet("/api/ui/hitl", (HttpContext context) => Json(service.Hitl(context.Request.Query)));
-        group.MapGet("/api/ui/artifacts/{id}/runs", (string id, HttpContext context) =>
+        routes.MapGet("/api/ui/hitl", (HttpContext context) => Json(service.Hitl(context.Request.Query)));
+        routes.MapGet("/api/ui/artifacts/{id}/runs", (string id, HttpContext context) =>
         {
             var limit = Math.Clamp(ParseInt(context.Request.Query["limit"], 50), 1, 200);
             var offset = Math.Max(0, ParseInt(context.Request.Query["offset"], 0));
             return Json(service.ArtifactRuns(id, context.Request.Query["scope"].FirstOrDefault(), limit, offset));
         });
+        return routes;
     }
 
     private static IResult Html(string content) => Results.Content(content, "text/html; charset=utf-8");

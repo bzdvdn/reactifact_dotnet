@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Sqlite\Reactifact.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AspNetCore.Dashboard\Reactifact.AspNetCore.Dashboard.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="data\*" CopyToOutputDirectory="PreserveNewest" />

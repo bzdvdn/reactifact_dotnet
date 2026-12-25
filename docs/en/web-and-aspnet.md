@@ -1,9 +1,13 @@
 # Web and ASP.NET Core
 
-`Reactifact.AspNetCore` turns an `Application` into HTTP endpoints, an SSE chat
-stream and the Python-parity trace/contracts dashboard.
+`Reactifact.AspNetCore` turns an `Application` into HTTP endpoints and an SSE
+chat stream. The Python-parity trace/contracts dashboard is an optional package,
+`Reactifact.AspNetCore.Dashboard`, so API-only hosts stay lean.
 
 ## Minimal API mapping
+
+Reference `Reactifact.AspNetCore.Dashboard` and use `MapReactifactDashboard` to
+map the API and pages together:
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
@@ -11,7 +15,7 @@ builder.Services.AddSingleton<ITraceStore, InMemoryTraceStore>();
 var app = builder.Build();
 var trace = app.Services.GetRequiredService<ITraceStore>();
 
-app.MapReactifact(flow.BuildApplication(new RunConfig
+app.MapReactifactDashboard(flow.BuildApplication(new RunConfig
 {
     Traces = true,
     TraceStore = trace,
@@ -25,10 +29,13 @@ app.MapReactifact(flow.BuildApplication(new RunConfig
 app.Run();
 ```
 
-`MapReactifact` maps:
+`MapReactifact` (API-only package) maps:
 
 - `POST /run` — seed a JSON input, run once, return artifacts/outcome/hash.
 - `POST /stream` — SSE stream of run progress/result events.
+
+`MapReactifactDashboard` additionally maps:
+
 - `GET /contracts` (HTML template), `/api/contracts`, `/contracts/describe`,
   `/contracts/mermaid`, `/contracts.md`.
 - `/traces`, `/traces/{id}`, `/sessions`, `/sessions/{id}`, `/hitl` HTML views
@@ -37,12 +44,19 @@ app.Run();
 - `/traces/assets/app.css`, `/traces/assets/favicon.svg`; `/ui` redirects to
   `/traces`.
 
+The pages can also be mapped explicitly in the dashboard package:
+`MapReactifactTracePages` and `MapReactifactContractsPage` each accept a
+`prefix`, `title`, `templateDirectory` and an optional `traceColumns` list.
+
 `ReactifactApiOptions` includes `SeedType` (used when the flow has multiple
 input types), `PathPrefix`, `TraceStore`, `CollectTraces`, `IncludeTrace`,
-`TemplateDirectory` and `TraceColumns`. `PathPrefix` lets one host mount
-several independent applications (for example `/research` and `/ops`);
-`Reactifact.Workspaces` combines this with `ScopedTraceStore` views to isolate
-each workspace's dashboards and contracts.
+`RequireAuthorization`, `RedactTraces` and `OwnerResolver`.
+`ReactifactDashboardOptions` inherits it and adds `DashboardId`,
+`TemplateDirectory`, `TraceColumns`, `AllowUnownedTraces`, `Title`,
+`ContractsTitle`, `MapContractsPage` and `MapTracePages`. `PathPrefix` lets one
+host mount several independent applications (for example `/research` and
+`/ops`); `Reactifact.Workspaces` combines this with `ScopedTraceStore` views to
+isolate each workspace's dashboards and contracts.
 
 ## Chat engine and canonical endpoints
 

@@ -7,6 +7,7 @@
     <Project Path="src/Reactifact.A2A/Reactifact.A2A.csproj" />
     <Project Path="src/Reactifact.AI.Microsoft/Reactifact.AI.Microsoft.csproj" />
     <Project Path="src/Reactifact.AspNetCore/Reactifact.AspNetCore.csproj" />
+    <Project Path="src/Reactifact.AspNetCore.Dashboard/Reactifact.AspNetCore.Dashboard.csproj" />
     <Project Path="src/Reactifact.Cli/Reactifact.Cli.csproj" />
     <Project Path="src/Reactifact.Generators/Reactifact.Generators.csproj" />
     <Project Path="src/Reactifact.Knowledge/Reactifact.Knowledge.csproj" />

@@ -26,7 +26,8 @@ public static class ReactifactPagesEndpointExtensions
         IReadOnlyList<TraceColumn>? traceColumns = null,
         Func<HttpContext, string?>? ownerResolver = null,
         bool allowUnownedTraces = false,
-        string? dashboardId = null)
+        string? dashboardId = null,
+        bool? requireAuthorization = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(store);
@@ -34,7 +35,7 @@ public static class ReactifactPagesEndpointExtensions
         var group = endpoints.MapGroup(normalized);
         MapTracePages(group, store, normalized, title, templateDirectory, traceColumns,
             ownerResolver, allowUnownedTraces, dashboardId);
-        EndpointSecurity.ApplyAuto(endpoints, group);
+        EndpointSecurity.Apply(endpoints, group, requireAuthorization);
         return group;
     }
 
@@ -49,14 +50,15 @@ public static class ReactifactPagesEndpointExtensions
         Application application,
         string prefix = "",
         string title = "Reactifact contracts",
-        string? templateDirectory = null)
+        string? templateDirectory = null,
+        bool? requireAuthorization = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(application);
         var normalized = NormalizePrefix(prefix);
         var group = endpoints.MapGroup(normalized);
         MapContractsPages(group, application, normalized, title, templateDirectory);
-        EndpointSecurity.ApplyAuto(endpoints, group);
+        EndpointSecurity.Apply(endpoints, group, requireAuthorization);
         return group;
     }
 
@@ -72,13 +74,13 @@ public static class ReactifactPagesEndpointExtensions
         string? dashboardId = null)
     {
         _ = title;
-        UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory, traceColumns,
+        var routes = UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory, traceColumns,
             ownerResolver, allowUnownedTraces, dashboardId);
-        group.MapGet("/api/traces", () =>
+        routes.MapGet("/api/traces", () =>
             Results.Json(store?.List() ?? [], JsonDefaults.Options));
-        group.MapGet("/api/traces/latest", () =>
+        routes.MapGet("/api/traces/latest", () =>
             store?.Latest() is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
-        group.MapGet("/api/traces/{id}", (string id) =>
+        routes.MapGet("/api/traces/{id}", (string id) =>
             store?.Get(id) is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
     }
 
@@ -89,17 +91,26 @@ public static class ReactifactPagesEndpointExtensions
         string title,
         string? templateDirectory = null)
     {
-        group.MapGet("/contracts", () =>
+        var routes = group is RouteGroupBuilder parent ? parent.MapGroup("") : group;
+        if (routes is RouteGroupBuilder pageGroup)
+        {
+            pageGroup.AddEndpointFilter(async (invocationContext, next) =>
+            {
+                DashboardSecurityHeaders.Apply(invocationContext.HttpContext.Response);
+                return await next(invocationContext);
+            });
+        }
+        routes.MapGet("/contracts", () =>
             Results.Content(
                 ContractsPageHtml.Render(application, basePath, title, templateDirectory),
                 "text/html; charset=utf-8"));
-        group.MapGet("/api/contracts", () =>
+        routes.MapGet("/api/contracts", () =>
             Results.Json(application.Pipeline.Wiring(), JsonDefaults.Options));
-        group.MapGet("/contracts/describe", () =>
+        routes.MapGet("/contracts/describe", () =>
             Results.Text(application.Pipeline.Describe(), "text/plain"));
-        group.MapGet("/contracts/mermaid", () =>
+        routes.MapGet("/contracts/mermaid", () =>
             Results.Text(application.Pipeline.Mermaid(), "text/plain"));
-        group.MapGet("/contracts.md", () =>
+        routes.MapGet("/contracts.md", () =>
             Results.Text(RenderMarkdown(application), "text/markdown; charset=utf-8"));
     }
 

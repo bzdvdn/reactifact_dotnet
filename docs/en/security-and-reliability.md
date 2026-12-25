@@ -50,11 +50,33 @@ Configure via `RuntimeResources.Redactor`. ASP.NET adapters apply
 ## HTTP defaults
 
 When ASP.NET Core authorization services are registered, `MapReactifact`,
-`MapReactifactChat`, trace/contract pages, `MapOnlineEval`, `MapKnowledge` and
-`MapA2A` require authorization automatically. Set `RequireAuthorization = false`
-to explicitly allow anonymous access. A2A also enforces `MaxRequestBodyBytes`
-(default 1 MiB, HTTP 413) and `MaxTasks` retention. Error responses hide
-exception details by default (`ExposeErrorDetails = false`).
+`MapReactifactChat`, `MapReactifactDashboard`, trace/contract pages,
+`MapOnlineEval`, `MapKnowledge` and `MapA2A` require authorization
+automatically. Set `RequireAuthorization = false` (or `requireAuthorization:
+false` on `MapReactifactTracePages`/`MapReactifactContractsPage`) to explicitly
+allow anonymous access. If authorization services are absent and the requirement
+is left unset, mapping logs a `Reactifact.AspNetCore.Security` warning so
+accidental anonymous exposure is visible; `StarterApp` is an explicit local-demo
+opt-out and logs the same warning. The dashboard responses send
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a restrictive
+`Content-Security-Policy`, and its JSON mutation endpoints accept at most 256
+KiB (HTTP 413). A2A also enforces `MaxRequestBodyBytes` (default 1 MiB, HTTP
+413) and `MaxTasks` retention. Error responses hide exception details by default
+(`ExposeErrorDetails = false`).
+
+## Context concurrency and patch cost
+
+`Context` is single-writer and not thread-safe. `Application.RunAsync(context, ...)`
+takes a run lease and rejects a second concurrent run over the same instance
+(`InvalidOperationException`); use `Context.Clone()`/`Branch()` for isolated
+parallel runs. Patch application (`ApplyPatch`/`ApplyPatches`) is transactional
+and copy-on-write: only touched artifacts, version lists, relations and events
+are staged in a private overlay and flushed on success, so a single-artifact
+update costs O(touched) instead of copying the whole context. Failed patches and
+failed batches leave no partial state; `Clone`/`Branch`/`Merge`/`At` and
+serialization remain O(context size) by design. See
+[ADR 0002](../adr/0002-transactional-context-mutations.md).
 
 ## Session concurrency
 
@@ -95,7 +117,8 @@ trace writes and concurrent HTTP `/run` requests.
   `SessionAccessDeniedException`.
 - Runs carry `ResourceContext.OwnerId` into `RunTrace.OwnerId`. Trace dashboard
   endpoints filter reads/mutations to traces owned by the current principal;
-  unowned legacy traces are hidden by default (`AllowUnownedTraces = false`).
+  unowned legacy traces are hidden by default (`ReactifactDashboardOptions.AllowUnownedTraces = false`
+  in the optional `Reactifact.AspNetCore.Dashboard` package).
 - Legacy unowned sessions remain claimable by the first owner that saves them.
 
 ## Multi-instance chat locking and limits

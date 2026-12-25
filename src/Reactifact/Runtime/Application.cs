@@ -139,36 +139,45 @@ public sealed class Application
     public async Task<RunResult> RunAsync(Context context, Budget? budget, IProgress<ProgressEvent>? progress,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
+        context.BeginRun();
         RuntimeResources? perRun = null;
-        RuntimeResources effective;
-        if (_config.ResourcesFactory is { } factory)
-        {
-            perRun = factory(_resourceContext)
-                    ?? throw new InvalidOperationException("resources factory returned null");
-            effective = perRun;
-        }
-        else
-        {
-            effective = context.Resources ?? _resources;
-        }
-        if (_overrides.Count > 0)
-        {
-            effective = effective.WithOverrides(_overrides.ToDictionary(pair => pair.Key, pair => pair.Value));
-        }
         try
         {
-            SeedExpectationManifest(context);
-            var runtime = new Runtime(_pipeline, _config, effective, _resourceContext);
-            var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken, progress: progress)
-                .ConfigureAwait(false);
-            return new RunResult(context, stats);
+            RuntimeResources effective;
+            if (_config.ResourcesFactory is { } factory)
+            {
+                perRun = factory(_resourceContext)
+                        ?? throw new InvalidOperationException("resources factory returned null");
+                effective = perRun;
+            }
+            else
+            {
+                effective = context.Resources ?? _resources;
+            }
+            if (_overrides.Count > 0)
+            {
+                effective = effective.WithOverrides(_overrides.ToDictionary(pair => pair.Key, pair => pair.Value));
+            }
+            try
+            {
+                SeedExpectationManifest(context);
+                var runtime = new Runtime(_pipeline, _config, effective, _resourceContext);
+                var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken, progress: progress)
+                    .ConfigureAwait(false);
+                return new RunResult(context, stats);
+            }
+            finally
+            {
+                if (perRun is not null)
+                {
+                    await perRun.DisposeAsync().ConfigureAwait(false);
+                }
+            }
         }
         finally
         {
-            if (perRun is not null)
-            {
-                await perRun.DisposeAsync().ConfigureAwait(false);
-            }
+            context.EndRun();
         }
     }
 

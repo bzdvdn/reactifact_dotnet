@@ -138,6 +138,47 @@ public class PostgresStoreTests
     }
 
     [Fact]
+    public async Task Postgres_Session_Store_Allows_Concurrent_Different_Sessions_When_Dsn_Configured()
+    {
+        var dsn = Environment.GetEnvironmentVariable("REACTIFACT_TEST_POSTGRES");
+        if (string.IsNullOrWhiteSpace(dsn))
+        {
+            return;
+        }
+        var schema = "reactifact_conc_" + Guid.NewGuid().ToString("N")[..12];
+        try
+        {
+            var store = new PostgresSessionStore(dsn, schema);
+            var tasks = Enumerable.Range(0, 8).Select(index => Task.Run(async () =>
+            {
+                var context = new Context();
+                context.Create(new Seed($"session-{index}"), "seed");
+                await store.SaveAsync($"session-{index}", context);
+                var loaded = await store.LoadAsync($"session-{index}");
+                Assert.NotNull(loaded);
+                Assert.Equal($"session-{index}", loaded!.Require<Seed>("seed").Data.Text);
+            })).ToArray();
+            await Task.WhenAll(tasks);
+            var ids = await store.ListAsync();
+            Assert.Equal(8, ids.Count);
+        }
+        finally
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(dsn);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE;", connection);
+                await command.ExecuteNonQueryAsync();
+            }
+            catch (Exception)
+            {
+                // Cleanup is best-effort for local integration tests.
+            }
+        }
+    }
+
+    [Fact]
     public async Task Postgres_Session_Store_Rejects_Stale_Revisions_When_Dsn_Configured()
     {
         var dsn = Environment.GetEnvironmentVariable("REACTIFACT_TEST_POSTGRES");

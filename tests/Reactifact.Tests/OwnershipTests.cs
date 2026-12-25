@@ -229,7 +229,7 @@ public class OwnershipTests
             .AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>("Test", _ => { });
         builder.Services.AddAuthorization();
         await using var web = builder.Build();
-        web.MapReactifact(BuildApp(store), options => options.TraceStore = store);
+        web.MapReactifactDashboard(BuildApp(store), options => options.TraceStore = store);
         await web.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
 
@@ -295,7 +295,7 @@ public class OwnershipTests
             .AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>("Test", _ => { });
         builder.Services.AddAuthorization();
         await using var web = builder.Build();
-        web.MapReactifact(BuildApp(store), options => options.TraceStore = store);
+        web.MapReactifactDashboard(BuildApp(store), options => options.TraceStore = store);
         await web.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
 
