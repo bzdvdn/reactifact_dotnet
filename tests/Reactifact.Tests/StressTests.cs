@@ -105,8 +105,9 @@ public class StressTests
                 Assert.StartsWith($"s{session}-", artifact.Data.Text, StringComparison.Ordinal));
         }
         var field = typeof(Chat).GetField("_locks", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var gates = Assert.IsAssignableFrom<System.Collections.ICollection>(field.GetValue(chat));
-        Assert.Empty(gates.Cast<object>());
+        var registry = field.GetValue(chat)!;
+        var count = (int)registry.GetType().GetProperty("Count")!.GetValue(registry)!;
+        Assert.Equal(0, count);
     }
 
     [Fact]

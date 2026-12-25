@@ -456,6 +456,7 @@ type Reactifact.ChatConfig : System.Object
   prop System.Func<Reactifact.RunResult, System.String> ReplyFactory { get; set; }
   prop System.Func<System.String, System.String, System.Object> SeedFactory { get; set; }
   prop Reactifact.ISessionStore Store { get; set; }
+  prop System.Int32 StreamBufferCapacity { get; set; }
 type Reactifact.ChatDigest : System.Object | System.IEquatable<Reactifact.ChatDigest>
   ctor (System.String)
   prop System.String Text { get; set; }

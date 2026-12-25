@@ -346,8 +346,9 @@ public class PersistenceHardeningTests
             await chat.InvokeAsync("hi", $"session-{i}");
         }
         var field = typeof(Chat).GetField("_locks", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var locks = Assert.IsAssignableFrom<System.Collections.ICollection>(field.GetValue(chat));
-        Assert.Empty(locks.Cast<object>());
+        var registry = field.GetValue(chat)!;
+        var count = (int)registry.GetType().GetProperty("Count")!.GetValue(registry)!;
+        Assert.Equal(0, count);
     }
 
     [Fact]

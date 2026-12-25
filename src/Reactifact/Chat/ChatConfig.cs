@@ -48,4 +48,12 @@ public sealed class ChatConfig
 
     /// <summary>Maximum accepted HTTP request body size in bytes; used by HTTP adapters (default 1 MiB).</summary>
     public long MaxRequestBodyBytes { get; init; } = 1024 * 1024;
+
+    /// <summary>
+    /// Maximum buffered frames for <see cref="Chat.StreamAsync(string, string?, CancellationToken)"/>
+    /// (default 256). When the consumer is slower, transient progress frames are
+    /// dropped instead of queueing without bound; the terminal message frame is
+    /// always awaited.
+    /// </summary>
+    public int StreamBufferCapacity { get; init; } = 256;
 }

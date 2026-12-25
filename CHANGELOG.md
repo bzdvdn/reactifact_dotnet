@@ -8,6 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **`Chat` streaming backpressure and decomposition:** `Chat.StreamAsync` now
+  uses a bounded channel (`ChatConfig.StreamBufferCapacity`, default 256) with
+  awaited terminal frames; transient progress frames are dropped when a slow
+  consumer fills the buffer instead of growing memory without bound, and
+  stopping enumeration cancels the producer. Extracted internal
+  `ChatTurnExecutor` (turn load/run/memory/save/error fallback and progress
+  mapping), `ChatSessionLocks` (ref-counted per-session gates),
+  `ChatSessionStoreAccess` (capability/CAS adapter) and
+  `ChatHistoryProjector` (default history projection). Public `Chat` API is
+  unchanged except for the new `ChatConfig.StreamBufferCapacity` option.
 - **`KnowledgePipeline` decomposition:** public `KnowledgePipeline` is now a
   thin facade over internal `KnowledgeIngestion` (run orchestration/reporting),
   `IngestionPlanner` (connector fetch/listing/incremental diff/ACL),

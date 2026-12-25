@@ -126,6 +126,52 @@ public class ChatEngineTests
         var data = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(result.Data);
         Assert.Contains("kaboom", data["error"]!.ToString());
     }
+
+    [Fact]
+    public async Task Chat_Stream_Bounds_Progress_Buffer_And_Still_Delivers_Terminal()
+    {
+        var flow = new Flow("chat-bounded");
+        var prompt = flow.Input<Prompt>();
+        var answer = flow.Node<Answer>(
+            "answer",
+            ctx =>
+            {
+                for (var i = 0; i < 200; i++)
+                {
+                    ctx.Progress($"step {i}", ProgressKind.Status);
+                }
+                return new Answer(ctx.Value<Prompt>(prompt).Text);
+            },
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var chat = new Chat(flow.BuildApplication(), new ChatConfig
+        {
+            Store = new InMemorySessionStore(),
+            SeedFactory = (message, _) => new Prompt(message),
+            ReplyFactory = result => result.Require<Answer>().Data.Text,
+            StreamBufferCapacity = 2,
+        });
+
+        var enumerator = chat.StreamAsync("hello", "bounded-buffer").GetAsyncEnumerator();
+        try
+        {
+            Assert.True(await enumerator.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(ChatEventKind.Session, enumerator.Current.Kind);
+            await Task.Delay(80);
+            var rest = new List<ChatEvent>();
+            while (await enumerator.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)))
+            {
+                rest.Add(enumerator.Current);
+            }
+            var terminal = Assert.Single(rest, item => item.Kind == ChatEventKind.Message);
+            Assert.Equal("hello", terminal.Result!.Reply);
+            Assert.True(rest.Count(item => item.Kind == ChatEventKind.Status) <= 2);
+        }
+        finally
+        {
+            await enumerator.DisposeAsync();
+        }
+    }
 }
 
 public class ChatMemoryAndTranscriptTests
