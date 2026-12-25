@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **Source generator decomposition:** `NodeMethodGenerator` now contains only
+  the incremental pipeline; symbol analysis lives in `NodeMethodAnalyzer`,
+  source emission in `NodeBinderEmitter`, and models in `NodeMethodModels`.
+  Analysis and diagnostics share one `ForAttributeWithMetadataName` pass
+  (removing the duplicate `Extract` call for unsupported methods).
+- **Dashboard UI service split:** `UiTraceService` is split into core/lifecycle,
+  `UiTraceService.Queries.cs` (trace/session/HITL/compare/diagram queries and
+  filters) and `UiTraceService.Tags.cs` (annotations/tags/vocabulary/delete).
 - **PostgreSQL trace store decomposition:** `PostgresTraceStore` no longer
   serializes every read/write through a process-wide semaphore; schema
   initialization uses a double-checked one-time gate
