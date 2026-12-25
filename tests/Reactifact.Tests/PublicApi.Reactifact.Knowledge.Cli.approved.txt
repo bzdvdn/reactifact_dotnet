@@ -1,0 +1,2 @@
+type Reactifact.Knowledge.Cli.KnowledgeCliApp : System.Object
+  method static System.Threading.Tasks.Task<System.Int32> RunAsync(System.String[], System.IO.TextWriter, System.IO.TextWriter, System.Threading.CancellationToken)

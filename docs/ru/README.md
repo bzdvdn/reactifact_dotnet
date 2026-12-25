@@ -14,7 +14,7 @@ Reactifact для .NET — идиоматичный порт Python-фреймв
 - [Примеры](examples.md) — что показывает каждый запускаемый пример и как его
   запустить.
 - [CLI](cli.md) — `run`, `contracts`, `traces`, `scenario` и
-  `knowledge sync|jobs`.
+  `reactifact-knowledge sync|jobs`.
 
 ## Руководства
 
@@ -49,5 +49,5 @@ Reactifact для .NET — идиоматичный порт Python-фреймв
 | Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, шаблоны trace UI |
 | Хранилища | `Reactifact.Sqlite`, `Reactifact.Postgres` |
 | Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |
-| A2A / медиа | `Reactifact.A2A` (клиент/сервер/remote-агент), `Reactifact.AI` (`IImageProvider`, `ISpeechProvider`, `ITranscriberProvider`, env-фабрики) |
-| Инфраструктура | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Mcp`, `Reactifact.Masking` |
+| A2A / медиа | `Reactifact.A2A` (клиент/remote-агент), `Reactifact.A2A.AspNetCore` (серверный роутер), `Reactifact.AI` (`IImageProvider`, `ISpeechProvider`, `ITranscriberProvider`, env-фабрики) |
+| Инфраструктура | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Knowledge.Cli`, `Reactifact.Mcp`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite` |

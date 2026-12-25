@@ -2,12 +2,14 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using Reactifact.Cli;
 using Reactifact.Knowledge;
 using Reactifact.Postgres;
 
-namespace Reactifact.Cli;
+namespace Reactifact.Knowledge.Cli;
 
-internal static class KnowledgeCliCommands
+/// <summary>Command-line adapter for Reactifact knowledge ingest jobs and ledgers.</summary>
+public static class KnowledgeCliApp
 {
     private const string DefaultState = ".reactifact/knowledge/state.sqlite3";
     private const string DefaultJobsDb = ".reactifact/knowledge/jobs.sqlite3";
@@ -33,6 +35,11 @@ internal static class KnowledgeCliCommands
 
     private static readonly JsonSerializerOptions PrettyJson = new(JsonDefaults.Options) { WriteIndented = true };
 
+    /// <summary>Runs one knowledge CLI command (<c>sync</c> or <c>jobs</c>) and returns the process exit code.</summary>
+    /// <param name="args">Command-line arguments after the tool name.</param>
+    /// <param name="output">Standard output writer.</param>
+    /// <param name="error">Standard error writer.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     public static async Task<int> RunAsync(
         string[] args,
         TextWriter output,
@@ -42,7 +49,7 @@ internal static class KnowledgeCliCommands
         if (args.Length == 0 || args[0] is "help" or "--help" or "-h")
         {
             await output.WriteLineAsync("""
-                reactifact knowledge sync|jobs
+                reactifact-knowledge sync|jobs
 
                 sync  --assembly <dll> --registry <FullTypeName> [--member <name>]
                       [--source <id> ...] [--incremental | --full] [--state <path>]

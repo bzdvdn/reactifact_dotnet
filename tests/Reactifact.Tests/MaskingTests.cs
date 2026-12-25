@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Reactifact.AI;
 using Reactifact.Masking;
+using Reactifact.Masking.Sqlite;
 
 namespace Reactifact.Tests;
 
@@ -220,19 +221,17 @@ public class MaskingTests
         var database = Path.Combine(directory, "terms.db");
         try
         {
-            using (var detector = new DictionaryDetector(
+            using (var detector = new SqliteDictionaryDetector(
                        new Dictionary<string, string> { ["Acme Corp"] = "acme" },
-                       storage: MaskStorage.Sqlite,
                        path: database))
             {
-                Assert.Equal(MaskStorage.Sqlite, detector.Storage);
                 Assert.Equal(1, detector.Count);
                 var spans = detector.Find("invoice for ACME, Corp").ToArray();
                 var span = Assert.Single(spans);
                 Assert.Equal("Acme Corp", span.Value);
                 Assert.Equal("acme", span.Label);
             }
-            using (var reopened = new DictionaryDetector(storage: MaskStorage.Sqlite, path: database))
+            using (var reopened = new SqliteDictionaryDetector(path: database))
             {
                 Assert.Equal(1, reopened.Count);
                 reopened.Extend(["Beta LLC"]);

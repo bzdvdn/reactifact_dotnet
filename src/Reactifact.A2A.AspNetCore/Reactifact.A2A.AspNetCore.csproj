@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>Reactifact.A2A.AspNetCore</PackageId>
+    <Description>ASP.NET Core A2A (Agent2Agent) JSON-RPC server router, agent card, task store and SSE streaming for Reactifact.</Description>
+    <PackageTags>agents;flow;a2a;protocol;jsonrpc;aspnetcore;server</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\Reactifact.AI\Reactifact.AI.csproj" />
+    <ProjectReference Include="..\Reactifact.A2A\Reactifact.A2A.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -302,7 +302,8 @@ typed `McpToolCall` artifact. `TraceStoreProvider` resolves the store per call.
 
 ## A2A (Agent2Agent)
 
-`Reactifact.A2A` speaks the JSON-RPC A2A 0.3 wire shape over HTTP:
+`Reactifact.A2A` is the client/tool/remote-node package; the ASP.NET Core
+server router is in `Reactifact.A2A.AspNetCore` (namespace `Reactifact.A2A`):
 
 - `A2AClient` fetches the Agent Card (`/.well-known/agent-card.json`), calls
   `message/send`, streams `message/stream` SSE, and queries/cancels tasks.

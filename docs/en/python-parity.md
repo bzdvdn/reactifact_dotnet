@@ -119,7 +119,9 @@ package boundaries.
   core; standalone MCP server call traces
   (`McpTraceConfig`, `McpRequestInfo`, `McpToolCall`, `McpTraceColumns`);
   `dashboardId` namespace isolation for multiple trace dashboards; Support
-  example pre-registered expectations and audit receipt endpoint/CLI.
+  example pre-registered expectations and audit receipt endpoint/CLI;
+  opt-in packages `Reactifact.Masking.Sqlite`, `Reactifact.A2A.AspNetCore` and
+  `Reactifact.Knowledge.Cli`.
 
 ## Design differences
 

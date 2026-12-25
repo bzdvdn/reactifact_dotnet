@@ -3,20 +3,26 @@
     <Project Path="src/Reactifact/Reactifact.csproj" />
     <Project Path="src/Reactifact.AI/Reactifact.AI.csproj" />
     <Project Path="src/Reactifact.Sandbox/Reactifact.Sandbox.csproj" />
+    <Project Path="src/Reactifact.A2A.AspNetCore/Reactifact.A2A.AspNetCore.csproj" />
     <Project Path="src/Reactifact.A2A/Reactifact.A2A.csproj" />
     <Project Path="src/Reactifact.AI.Microsoft/Reactifact.AI.Microsoft.csproj" />
     <Project Path="src/Reactifact.AspNetCore/Reactifact.AspNetCore.csproj" />
     <Project Path="src/Reactifact.Cli/Reactifact.Cli.csproj" />
     <Project Path="src/Reactifact.Generators/Reactifact.Generators.csproj" />
     <Project Path="src/Reactifact.Knowledge/Reactifact.Knowledge.csproj" />
+    <Project Path="src/Reactifact.Knowledge.Cli/Reactifact.Knowledge.Cli.csproj" />
     <Project Path="src/Reactifact.Knowledge.Cloud/Reactifact.Knowledge.Cloud.csproj" />
     <Project Path="src/Reactifact.Knowledge.Sqlite/Reactifact.Knowledge.Sqlite.csproj" />
     <Project Path="src/Reactifact.Knowledge.AspNetCore/Reactifact.Knowledge.AspNetCore.csproj" />
     <Project Path="src/Reactifact.Logging/Reactifact.Logging.csproj" />
+    <Project Path="src/Reactifact.Masking.Sqlite/Reactifact.Masking.Sqlite.csproj" />
     <Project Path="src/Reactifact.Masking/Reactifact.Masking.csproj" />
     <Project Path="src/Reactifact.Mcp/Reactifact.Mcp.csproj" />
     <Project Path="src/Reactifact.Postgres/Reactifact.Postgres.csproj" />
     <Project Path="src/Reactifact.Sqlite/Reactifact.Sqlite.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Reactifact.Benchmarks/Reactifact.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/examples/">
     <Project Path="examples/Reactifact.Demo/Reactifact.Demo.csproj" />

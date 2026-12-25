@@ -20,9 +20,11 @@ public class PublicApiTests
         "Reactifact.Sandbox",
         "Reactifact.Mcp",
         "Reactifact.Masking",
+        "Reactifact.Masking.Sqlite",
         "Reactifact.AI.Microsoft",
         "Reactifact.AspNetCore",
         "Reactifact.A2A",
+        "Reactifact.A2A.AspNetCore",
         "Reactifact.Logging",
         "Reactifact.Sqlite",
         "Reactifact.Postgres",
@@ -31,6 +33,7 @@ public class PublicApiTests
         "Reactifact.Knowledge.Cloud",
         "Reactifact.Knowledge.AspNetCore",
         "Reactifact.Cli",
+        "Reactifact.Knowledge.Cli",
     ];
 
     public static IEnumerable<object[]> Snapshots() => SnapshotNames.Select(name => new object[] { name });
@@ -59,10 +62,12 @@ public class PublicApiTests
         "Reactifact.AI" => typeof(Reactifact.AI.LLMToolCall).Assembly,
         "Reactifact.Sandbox" => typeof(Reactifact.Sandbox.SandboxResult).Assembly,
         "Reactifact.Mcp" => typeof(Reactifact.Mcp.McpToolResult).Assembly,
-        "Reactifact.Masking" => typeof(Reactifact.Masking.MaskStorage).Assembly,
+        "Reactifact.Masking" => typeof(Reactifact.Masking.DictionaryDetector).Assembly,
+        "Reactifact.Masking.Sqlite" => typeof(Reactifact.Masking.Sqlite.SqliteDictionaryDetector).Assembly,
         "Reactifact.AI.Microsoft" => typeof(Reactifact.AI.FakeChatClient).Assembly,
         "Reactifact.AspNetCore" => typeof(Reactifact.AspNetCore.ReactifactApiOptions).Assembly,
-        "Reactifact.A2A" => typeof(Reactifact.A2A.A2AOptions).Assembly,
+        "Reactifact.A2A" => typeof(Reactifact.A2A.A2AClient).Assembly,
+        "Reactifact.A2A.AspNetCore" => typeof(Reactifact.A2A.A2AEndpointExtensions).Assembly,
         "Reactifact.Logging" => typeof(Reactifact.Logging.LoggingHandle).Assembly,
         "Reactifact.Sqlite" => typeof(Reactifact.Sqlite.SqliteTraceStore).Assembly,
         "Reactifact.Postgres" => typeof(Reactifact.Postgres.PostgresTraceStore).Assembly,
@@ -71,6 +76,7 @@ public class PublicApiTests
         "Reactifact.Knowledge.Cloud" => typeof(Reactifact.Knowledge.Cloud.S3Connector).Assembly,
         "Reactifact.Knowledge.AspNetCore" => typeof(Reactifact.Knowledge.AspNetCore.KnowledgeEndpointExtensions).Assembly,
         "Reactifact.Cli" => Assembly.Load("Reactifact.Cli"),
+        "Reactifact.Knowledge.Cli" => typeof(Reactifact.Knowledge.Cli.KnowledgeCliApp).Assembly,
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "unknown assembly"),
     };
 

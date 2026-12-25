@@ -1,15 +1,12 @@
 type Reactifact.Masking.DictionaryDetector : System.Object | Reactifact.Masking.IDetector
-  ctor (System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.String>>, System.String, System.Int32, System.Int32, System.Int32, System.String, Reactifact.Masking.MaskStorage, System.String)
-  ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.Int32, Reactifact.Masking.MaskStorage, System.String)
+  ctor (System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.String>>, System.String, System.Int32, System.Int32, System.Int32, System.String)
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.Int32)
   prop System.Int32 Count { get; }
   prop System.String Kind { get; }
   prop System.Int32 MaxTermBytes { get; }
   prop System.Int32 MaxTerms { get; }
   prop System.Int32 MaxWords { get; }
   prop System.String Name { get; }
-  prop Reactifact.Masking.MaskStorage Storage { get; }
-  method System.Void Close()
-  method System.Void Dispose()
   method System.Void Extend(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.String>>)
   method System.Void Extend(System.Collections.Generic.IEnumerable<System.String>)
   method System.Collections.Generic.IEnumerable<Reactifact.Masking.MaskSpan> Find(System.String)
@@ -58,9 +55,6 @@ type Reactifact.Masking.MaskSpan : System.Object | System.IEquatable<Reactifact.
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.Masking.MaskSpan, Reactifact.Masking.MaskSpan)
   method static System.Boolean op_Inequality(Reactifact.Masking.MaskSpan, Reactifact.Masking.MaskSpan)
-type Reactifact.Masking.MaskStorage : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
-  enum-value Memory
-  enum-value Sqlite
 type Reactifact.Masking.MaskVault : System.Object
   ctor (Reactifact.Masking.PlaceholderCodec, System.Int32)
   prop System.Int32 Count { get; }

@@ -60,14 +60,23 @@ reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
 Uses the latest trace when `--run-id` is omitted; prints scenario JSON or writes
 it to `--output`.
 
-## `reactifact knowledge`
+## Knowledge tool: `reactifact-knowledge` (`Reactifact.Knowledge.Cli`)
+
+Knowledge ingest commands live in the separate `reactifact-knowledge` tool so
+the core `reactifact` tool stays free of AI/knowledge/PostgreSQL dependencies:
+
+```bash
+dotnet pack src/Reactifact.Knowledge.Cli -o artifacts
+dotnet tool install --global --add-source artifacts Reactifact.Knowledge.Cli
+reactifact-knowledge sync|jobs ...
+```
 
 Manage ingestion jobs with a SQLite or PostgreSQL ledger.
 
-### `knowledge sync`
+### `sync`
 
 ```bash
-reactifact knowledge sync --assembly <dll> --registry <FullTypeName> [--member <name>]
+reactifact-knowledge sync --assembly <dll> --registry <FullTypeName> [--member <name>]
   [--source <id> ...] [--incremental | --full] [--state <path>]
   [--jobs-db <path> | --dsn <postgres-dsn> | --no-ledger]
   [--worker <name>] [--batch-size <n>] [--json]
@@ -90,10 +99,10 @@ reactifact knowledge sync --assembly <dll> --registry <FullTypeName> [--member <
   (`minute hour day month weekday`, supporting `*`, lists, ranges and `/step`);
   `--tz` selects the time zone (default UTC). Press Ctrl+C to stop.
 
-### `knowledge jobs`
+### `jobs`
 
 ```bash
-reactifact knowledge jobs [--source <id>] [--status <status>] [--limit <n>]
+reactifact-knowledge jobs [--source <id>] [--status <status>] [--limit <n>]
   [--jobs-db <path> | --dsn <postgres-dsn>] [--json]
 ```
 

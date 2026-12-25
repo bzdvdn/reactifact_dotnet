@@ -14,7 +14,7 @@ full English documentation. A complete Russian translation lives in
 - [Examples](examples.md) — what each runnable example demonstrates and how to
   run it.
 - [CLI reference](cli.md) — `run`, `contracts`, `traces`, `scenario` and
-  `knowledge sync|jobs`.
+  `reactifact-knowledge sync|jobs`.
 
 ## Guides
 
@@ -49,5 +49,5 @@ full English documentation. A complete Russian translation lives in
 | Web | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`, trace UI templates |
 | Persistence | `Reactifact.Sqlite`, `Reactifact.Postgres` |
 | Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |
-| A2A / media | `Reactifact.A2A` (client/server/remote agent), `Reactifact.AI` (`IImageProvider`, `ISpeechProvider`, `ITranscriberProvider`, environment factories) |
-| Ops | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Mcp`, `Reactifact.Masking` |
+| A2A / media | `Reactifact.A2A` (client/remote agent), `Reactifact.A2A.AspNetCore` (server router), `Reactifact.AI` (`IImageProvider`, `ISpeechProvider`, `ITranscriberProvider`, environment factories) |
+| Ops | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Knowledge.Cli`, `Reactifact.Mcp`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite` |

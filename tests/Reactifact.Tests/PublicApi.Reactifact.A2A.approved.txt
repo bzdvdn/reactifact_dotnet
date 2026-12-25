@@ -30,8 +30,6 @@ type Reactifact.A2A.A2AClient : System.Object
   method System.Threading.Tasks.Task<Reactifact.A2A.A2ATask> GetTaskAsync(System.String, System.Nullable<System.Int32>, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task<System.Object> SendAsync(System.String, System.String, System.String, System.Boolean, System.Threading.CancellationToken)
   method System.Collections.Generic.IAsyncEnumerable<System.Text.Json.JsonElement> StreamAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
-type Reactifact.A2A.A2AEndpointExtensions : System.Object
-  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapA2A(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.Action<Reactifact.A2A.A2AOptions>)
 type Reactifact.A2A.A2AError : System.Exception | System.Runtime.Serialization.ISerializable
   ctor (System.Int32, System.String, System.Object)
   prop System.Int32 Code { get; }
@@ -84,21 +82,6 @@ type Reactifact.A2A.A2AMessageSendParams : System.Object | System.IEquatable<Rea
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.A2A.A2AMessageSendParams, Reactifact.A2A.A2AMessageSendParams)
   method static System.Boolean op_Inequality(Reactifact.A2A.A2AMessageSendParams, Reactifact.A2A.A2AMessageSendParams)
-type Reactifact.A2A.A2AOptions : System.Object
-  ctor ()
-  prop Reactifact.Budget Budget { get; set; }
-  prop System.Func<Reactifact.Context> ContextFactory { get; set; }
-  prop System.Func<Reactifact.Context, System.String, System.String> CreateMessage { get; set; }
-  prop System.String Description { get; set; }
-  prop System.Int32 MaxIterations { get; set; }
-  prop System.Int64 MaxRequestBodyBytes { get; set; }
-  prop System.Int32 MaxTasks { get; set; }
-  prop System.String Name { get; set; }
-  prop System.String Prefix { get; set; }
-  prop System.Func<Reactifact.Context, System.String, System.String> Reply { get; set; }
-  prop System.Nullable<System.Boolean> RequireAuthorization { get; set; }
-  prop System.String Url { get; set; }
-  prop System.String Version { get; set; }
 type Reactifact.A2A.A2APart : System.Object | System.IEquatable<Reactifact.A2A.A2APart>
   ctor ()
   prop System.Object Data { get; set; }

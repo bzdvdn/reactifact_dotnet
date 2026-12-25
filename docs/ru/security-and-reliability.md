@@ -30,8 +30,10 @@ Guardrails проверяют или переписывают типизиров
 `MaskingLLM` оборачивает `ILLMProvider` и маскирует чувствительные данные до
 отправки запроса:
 
-- Детекторы: `RegexDetector` (email, SSN, IBAN, bearer, API keys),
-  `DictionaryDetector` с нормализацией слов/алиасами и памятью/SQLite.
+- Детекторы: `RegexDetector` (email, SSN, IBAN, bearer, API keys) и
+  `DictionaryDetector` с нормализацией слов/алиасами и памятью; отдельный
+  пакет `Reactifact.Masking.Sqlite` добавляет `SqliteDictionaryDetector`
+  (персистентные словари, опциональная зависимость).
 - `MaskingPolicy` выбирает `Allow`/`Mask`/`Block` по типу и роли сообщения.
 - Детерминированные `PlaceholderCodec`/`MaskVault` (HMAC, vault на запрос)
   создают стабильные плейсхолдеры вида `[[EMAIL:...]]`, сохраняя рассуждения

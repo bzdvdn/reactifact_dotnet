@@ -77,3 +77,15 @@ build/format/tests с PostgreSQL/pgvector, пакует все пакеты и t
 ## Лицензия
 
 Отправляя вклад, вы соглашаетесь с лицензией MIT.
+
+## Coverage and benchmarks
+
+CI enforces Cobertura coverage thresholds with `python3 scripts/check_coverage.py
+TestResults --min-line 75 --min-branch 60` and runs a smoke pass of
+`benchmarks/Reactifact.Benchmarks`. Run them locally after changes:
+
+```bash
+dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj --collect:"XPlat Code Coverage" --results-directory TestResults
+python3 scripts/check_coverage.py TestResults
+dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500
+```

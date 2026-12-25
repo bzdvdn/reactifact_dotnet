@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Reactifact;
 using Reactifact.AI;
 using Reactifact.Cli;
+using Reactifact.Knowledge.Cli;
 using Reactifact.Knowledge;
 using Reactifact.KnowledgeExample;
 
@@ -423,7 +424,8 @@ public class KnowledgeJobsTests
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var code = await CliApp.RunAsync(args, output, error);
+        var knowledgeArgs = args.Length > 0 && args[0] == "knowledge" ? args[1..] : args;
+        var code = await KnowledgeCliApp.RunAsync(knowledgeArgs, output, error, CancellationToken.None);
         return (code, output.ToString(), error.ToString());
     }
 }

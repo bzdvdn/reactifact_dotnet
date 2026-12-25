@@ -1,0 +1,17 @@
+type Reactifact.A2A.A2AEndpointExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapA2A(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.Action<Reactifact.A2A.A2AOptions>)
+type Reactifact.A2A.A2AOptions : System.Object
+  ctor ()
+  prop Reactifact.Budget Budget { get; set; }
+  prop System.Func<Reactifact.Context> ContextFactory { get; set; }
+  prop System.Func<Reactifact.Context, System.String, System.String> CreateMessage { get; set; }
+  prop System.String Description { get; set; }
+  prop System.Int32 MaxIterations { get; set; }
+  prop System.Int64 MaxRequestBodyBytes { get; set; }
+  prop System.Int32 MaxTasks { get; set; }
+  prop System.String Name { get; set; }
+  prop System.String Prefix { get; set; }
+  prop System.Func<Reactifact.Context, System.String, System.String> Reply { get; set; }
+  prop System.Nullable<System.Boolean> RequireAuthorization { get; set; }
+  prop System.String Url { get; set; }
+  prop System.String Version { get; set; }

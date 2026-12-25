@@ -59,14 +59,23 @@ reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
 
 Без `--run-id` берёт последнюю трассу; печатает JSON или пишет в `--output`.
 
-## `reactifact knowledge`
+## Инструмент knowledge: `reactifact-knowledge` (`Reactifact.Knowledge.Cli`)
+
+Команды инжеста вынесены в отдельный инструмент `reactifact-knowledge`, чтобы
+основной `reactifact` не тянул AI/knowledge/PostgreSQL зависимости:
+
+```bash
+dotnet pack src/Reactifact.Knowledge.Cli -o artifacts
+dotnet tool install --global --add-source artifacts Reactifact.Knowledge.Cli
+reactifact-knowledge sync|jobs ...
+```
 
 Управление задачами инжеста с SQLite или PostgreSQL ledger.
 
-### `knowledge sync`
+### `sync`
 
 ```bash
-reactifact knowledge sync --assembly <dll> --registry <FullTypeName> [--member <name>]
+reactifact-knowledge sync --assembly <dll> --registry <FullTypeName> [--member <name>]
   [--source <id> ...] [--incremental | --full] [--state <path>]
   [--jobs-db <path> | --dsn <postgres-dsn> | --no-ledger]
   [--worker <name>] [--batch-size <n>] [--json]
@@ -87,10 +96,10 @@ reactifact knowledge sync --assembly <dll> --registry <FullTypeName> [--member <
   month weekday`, поддержка `*`, списков, диапазонов и `/step`); `--tz` задаёт
   часовой пояс (по умолчанию UTC). Остановка — Ctrl+C.
 
-### `knowledge jobs`
+### `jobs`
 
 ```bash
-reactifact knowledge jobs [--source <id>] [--status <status>] [--limit <n>]
+reactifact-knowledge jobs [--source <id>] [--status <status>] [--limit <n>]
   [--jobs-db <path> | --dsn <postgres-dsn>] [--json]
 ```
 

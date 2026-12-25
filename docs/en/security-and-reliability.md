@@ -29,9 +29,10 @@ Guardrails inspect or rewrite typed payloads before they enter the context:
 `MaskingLLM` wraps an `ILLMProvider` and masks sensitive values before requests
 leave the process:
 
-- Detectors: `RegexDetector` (email, SSN, IBAN, bearer, API keys),
-  `DictionaryDetector` with word normalization/aliases and in-memory or SQLite
-  storage.
+- Detectors: `RegexDetector` (email, SSN, IBAN, bearer, API keys) and
+  `DictionaryDetector` with word normalization/aliases and in-memory storage;
+  the separate `Reactifact.Masking.Sqlite` package adds the SQLite-backed
+  `SqliteDictionaryDetector` (persistent dictionaries, opt-in dependency).
 - `MaskingPolicy` chooses `Allow`/`Mask`/`Block` by kind and message role.
 - Deterministic `PlaceholderCodec`/`MaskVault` (HMAC, per-request vault)
   produces stable opaque placeholders such as `[[EMAIL:...]]`, preserving

@@ -3,7 +3,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v1.0.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-513%20passing-15803d)](tests/Reactifact.Tests)
+[![Tests](https://img.shields.io/badge/tests-516%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -39,20 +39,23 @@ AI dependency.
 | --- | --- |
 | `Reactifact` | Core: `Context`, `Artifact<T>`, `Patch`, `Flow` with join ambiguity guards, `Runtime`, provenance, hashing, audit/capture receipts, replay provenance, calibration fixtures, HITL, token/cost budgets, pricing/quota tracking, scenarios, eval datasets, recipes (`PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm`), `Source` APIs and `WebSource`. |
 | `Reactifact.AI` | Own AI layer: `ILLMProvider`, OpenAI-compatible/Anthropic/Gemini/Ollama providers, image/speech/transcription providers, `ToolLoop` with token/cost/quota accounting, `AccountedLLMProvider`, `AddToolAgent`, `[Tool]`, structured output, LLM judge, resilience. |
-| `Reactifact.A2A` | Agent2Agent JSON-RPC 0.3 client (`A2AClient`, `A2AAgentTool`), ASP.NET Core server router (`MapA2A`, agent card, tasks, SSE) and remote-agent Flow node with HITL. |
+| `Reactifact.A2A` | Agent2Agent JSON-RPC 0.3 client (`A2AClient`, `A2AAgentTool`) and remote-agent Flow node with HITL. |
+| `Reactifact.A2A.AspNetCore` | ASP.NET Core A2A server router (`MapA2A`, agent card, task store, `input-required` HITL and SSE). |
 | `Reactifact.AI.Microsoft` | Optional bridge to `Microsoft.Extensions.AI` (`IChatClient`, `AgentTools`). |
 | `Reactifact.AspNetCore` | Minimal API endpoints: `/run`, `/stream` (SSE), contracts, trace/session/HITL dashboard, canonical chat engine and online-eval endpoints. |
 | `Reactifact.Sqlite` | SQLite session and trace stores. |
 | `Reactifact.Postgres` | PostgreSQL session, checkpoint, trace and tag stores plus knowledge pgvector index, document archive and job ledger. |
 | `Reactifact.Logging` | Human/JSON console logging, rolling file sink, `appsettings`/environment configuration and `LogContext`. |
 | `Reactifact.Masking` | Prompt masking with regex/dictionary detectors, placeholders, vault and streaming unmasking. |
+| `Reactifact.Masking.Sqlite` | SQLite-backed `SqliteDictionaryDetector` (word normalization/aliases) for applications that need persistent dictionaries. |
 | `Reactifact.Sandbox` | Backend-neutral sandbox boundary: typed policies, fake and Docker/Podman backends, `SandboxTool` for isolated command execution. |
 | `Reactifact.Knowledge` | RAG pipeline: connectors, extractors (Markdown/HTML/CSV/JSON/XML/PDF/OOXML), chunkers, embedders, indexes, rerank, retrieval eval, bridge sources, skills, job runner/refresher. |
 | `Reactifact.Knowledge.Sqlite` | SQLite vector/keyword index, docstore, document archive and job ledger. |
 | `Reactifact.Knowledge.AspNetCore` | Reusable `MapKnowledge` ASP.NET Core status page and job endpoints for any app. |
 | `Reactifact.Knowledge.Cloud` | S3, Google Cloud Storage and Azure Blob Storage connectors. |
 | `Reactifact.Mcp` | MCP client (HTTP/SSE/stdio) and MCP server. |
-| `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario`, `knowledge sync|jobs`. |
+| `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario` (core + SQLite + logging only). |
+| `Reactifact.Knowledge.Cli` | `reactifact-knowledge` .NET tool: `sync`, `jobs` with SQLite/PostgreSQL job ledgers. |
 | `Reactifact.Generators` | Roslyn source generator binding `[Node]` methods without reflection. |
 
 ## Quick start
@@ -150,7 +153,7 @@ var hits = await pipeline.QueryAsync("how to rotate tokens", topK: 5, hybrid: tr
 - Extractors: Markdown, HTML, CSV, JSON, XML, PDF, DOCX, XLSX, PPTX.
 - Indexes: Memory, SQLite, PostgreSQL/pgvector, Qdrant (REST), Chroma (HTTP v1).
 - Operations: incremental `IDocStore`, archive, `IJobLedger` (SQLite/PostgreSQL),
-  `KnowledgeJobRunner`, `KnowledgeRefresher`, CLI `knowledge sync|jobs` and
+  `KnowledgeJobRunner`, `KnowledgeRefresher`, CLI `reactifact-knowledge sync|jobs` and
   reusable `MapKnowledge` status/job endpoints.
 - Flow recipes: `AddSearchSources`, `AddMaterializeDoc` (optional raw-source
   capture receipts), `IngestStep`, `KnowledgeEval.CasesFromDataset` and
@@ -198,9 +201,12 @@ pins `10.0.116` with `rollForward: latestFeature`).
 dotnet build Reactifact.slnx
 dotnet format Reactifact.slnx --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
+dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj --collect:"XPlat Code Coverage" --results-directory TestResults
+python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60
+dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500
 ```
 
-The test suite covers 513 tests including public API approval for all published
+The test suite covers 516 tests including public API approval for all published
 runtime packages, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit/capture/replay receipts,
@@ -239,7 +245,7 @@ persistence/logging/masking/MCP, knowledge pipeline with job ledger,
 PostgreSQL/pgvector, GitLab/Confluence/cloud connectors, PDF/Office extractors,
 Qdrant/Chroma adapters, online evaluation, branch/merge and workspace-scoped hosts.
 
-See [Python parity](docs/en/python-parity.md) for the mapping table, design
+See [CHANGELOG.md](CHANGELOG.md) for release highlights and [Python parity](docs/en/python-parity.md) for the mapping table, design
 differences and remaining known gaps.
 
 ## Contributing

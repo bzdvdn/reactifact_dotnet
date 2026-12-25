@@ -1,0 +1,14 @@
+type Reactifact.Masking.Sqlite.SqliteDictionaryDetector : System.Object | Reactifact.Masking.IDetector
+  ctor (System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.String>>, System.String, System.Int32, System.Int32, System.Int32, System.String, System.String)
+  ctor (System.Collections.Generic.IEnumerable<System.String>, System.String, System.Int32, System.String)
+  prop System.Int32 Count { get; }
+  prop System.String Kind { get; }
+  prop System.Int32 MaxTermBytes { get; }
+  prop System.Int32 MaxTerms { get; }
+  prop System.Int32 MaxWords { get; }
+  prop System.String Name { get; }
+  method System.Void Close()
+  method System.Void Dispose()
+  method System.Void Extend(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String, System.String>>)
+  method System.Void Extend(System.Collections.Generic.IEnumerable<System.String>)
+  method System.Collections.Generic.IEnumerable<Reactifact.Masking.MaskSpan> Find(System.String)

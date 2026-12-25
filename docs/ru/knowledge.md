@@ -144,8 +144,8 @@ config-хешем экстрактора и флагом `RawArchived`; архи
   завершает/проваливает/отменяет запись ledger.
 - `KnowledgeRefresher` — single-flight обновление по старту и интервалу для
   небольших in-process приложений.
-- CLI: `reactifact knowledge sync --assembly <dll> --registry <Type>` и
-  `reactifact knowledge jobs` (см. [CLI](cli.md)).
+- CLI: `reactifact-knowledge sync --assembly <dll> --registry <Type>` и
+  `reactifact-knowledge jobs` (см. [CLI](cli.md)).
 - Переиспользуемый ASP.NET Core роутер в `Reactifact.Knowledge.AspNetCore`:
   `app.MapKnowledge(docStore, index, ledger, prefix: "/knowledge",
   mapRootApi: true)` монтирует страницу статуса, JSON статуса, список/детали/

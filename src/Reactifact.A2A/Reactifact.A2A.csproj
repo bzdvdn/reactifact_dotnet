@@ -4,8 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.A2A</PackageId>
-    <Description>A2A (Agent2Agent) JSON-RPC 0.3 client, server router and remote-agent node for Reactifact.</Description>
-    <PackageTags>agents;flow;a2a;protocol;jsonrpc</PackageTags>
+    <Description>A2A (Agent2Agent) JSON-RPC 0.3 client, LLM tool and remote-agent Flow node for Reactifact.</Description>
+    <PackageTags>agents;flow;a2a;protocol;jsonrpc;client</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,7 +15,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
     <ProjectReference Include="..\Reactifact.AI\Reactifact.AI.csproj" />
-    <ProjectReference Include="..\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
   </ItemGroup>
 
 </Project>

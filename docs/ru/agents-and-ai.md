@@ -302,7 +302,8 @@ application-level ошибки в трассе, не меняя MCP-ответ. 
 
 ## A2A (Agent2Agent)
 
-`Reactifact.A2A` реализует JSON-RPC A2A 0.3 поверх HTTP:
+`Reactifact.A2A` — клиентский пакет (клиент/инструмент/remote-узел); ASP.NET Core
+серверный роутер вынесен в `Reactifact.A2A.AspNetCore` (namespace `Reactifact.A2A`):
 
 - `A2AClient` получает Agent Card (`/.well-known/agent-card.json`), вызывает
   `message/send`, стримит `message/stream` (SSE), запрашивает/отменяет задачи.

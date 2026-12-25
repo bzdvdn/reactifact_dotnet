@@ -147,8 +147,8 @@ and keeps an operator view of jobs:
   pipeline and finishes/fails/cancels the ledger row.
 - `KnowledgeRefresher` provides single-flight startup + interval refresh for
   small in-process apps.
-- CLI: `reactifact knowledge sync --assembly <dll> --registry <Type>` and
-  `reactifact knowledge jobs` (see [CLI](cli.md)).
+- CLI: `reactifact-knowledge sync --assembly <dll> --registry <Type>` and
+  `reactifact-knowledge jobs` (see [CLI](cli.md)).
 - Reusable ASP.NET Core router in `Reactifact.Knowledge.AspNetCore`:
   `app.MapKnowledge(docStore, index, ledger, prefix: "/knowledge",
   mapRootApi: true)` maps the status page, status JSON, job list/detail/cancel
