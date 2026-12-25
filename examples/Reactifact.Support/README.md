@@ -65,18 +65,16 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
   missing `decision_id`/`decision_hash` or missing/wrong/unsupported hash
   verifier metadata as `Unverifiable` (drain/re-ask, never auto-approve);
   changed decisions as `Stale`; expired requests as `Expired`; and untagged
-  pre-tag questions verified with the frozen `LegacyCanonicalJsonV1` verifier as
-  `Legacy` instead of mass `Stale`. `finalize` refuses stale, expired and
-  unverifiable approvals instead of applying a recomputed amount, wording
-  `Unverifiable` as "couldn't verify". `Reply.ApprovalState` records
-  `Approved`/`Rejected`/`Stale`/`Expired`/`Legacy`/`Unverifiable`, and
+  questions without hash verifier tags as `Unverifiable`. `finalize` refuses
+  stale, expired and unverifiable approvals instead of applying a recomputed
+  amount, wording `Unverifiable` as "couldn't verify". `Reply.ApprovalState`
+  records `Approved`/`Rejected`/`Stale`/`Expired`/`Unverifiable`, and
   `Reply.ApprovalHashCanonicalization` records the verifier tag used (empty
   when verification did not run), so re-checks yield the same answer.
-- **Rolling deploy.** New `PendingQuestion`s write the hash tags together with
-  the decision binding; enable the legacy read path only after old workers are
-  drained or every writer emits tags. In a mixed fleet an old worker can write
-  an untagged hash while new code is reading: `Unverifiable`/`Legacy` rows
-  should be drained or re-asked rather than silently applied.
+- **Untagged approvals.** `PendingQuestion`s write the hash algorithm and
+  canonicalization tags together with the decision binding; missing or
+  unsupported tags are classified as `Unverifiable` and must be drained or
+  re-asked rather than silently applied.
 - **Audit receipts.** Build a portable receipt with `Audit.BuildReport(context,
   reply)` (JSON or Markdown); set `REACTIFACT_CODE_VERSION` and optionally
   `REACTIFACT_CODE_VERSION_DIRTY` to deployment metadata and pass `metadata`

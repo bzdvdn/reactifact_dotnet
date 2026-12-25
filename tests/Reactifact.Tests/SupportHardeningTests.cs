@@ -113,12 +113,12 @@ public class SupportHardeningTests
         Assert.Contains("missing its hash canonicalization",
             SupportFlow.ApprovalRejection(missingCanonicalization, decisionArtifact));
 
-        var legacyNotes = new Dictionary<string, object?>(notes);
-        legacyNotes.Remove("decision_hash_algorithm");
-        legacyNotes.Remove("decision_hash_canonicalization");
-        var legacy = context.Update(pending, pending.Data with { Notes = legacyNotes });
-        Assert.Equal(ApprovalState.Legacy, SupportFlow.GetApprovalState(legacy, decisionArtifact));
-        Assert.Equal("", SupportFlow.ApprovalRejection(legacy, decisionArtifact));
+        var untaggedNotes = new Dictionary<string, object?>(notes);
+        untaggedNotes.Remove("decision_hash_algorithm");
+        untaggedNotes.Remove("decision_hash_canonicalization");
+        var untagged = context.Update(pending, pending.Data with { Notes = untaggedNotes });
+        Assert.Equal(ApprovalState.Unverifiable, SupportFlow.GetApprovalState(untagged, decisionArtifact));
+        Assert.Contains("re-ask or drain", SupportFlow.ApprovalRejection(untagged, decisionArtifact));
 
         var changed = context.Update(decisionArtifact, decision with { Amount = decision.Amount + 100.0 });
         Assert.Equal(ApprovalState.Stale, SupportFlow.GetApprovalState(pending, changed));
@@ -126,26 +126,26 @@ public class SupportHardeningTests
     }
 
     [Fact]
-    public async Task Support_Finalize_Records_Legacy_State_For_Untagged_Approval()
+    public async Task Support_Finalize_Rejects_Untagged_Approval_As_Unverifiable()
     {
         var app = SupportFlow.BuildApplication(traces: true);
         var context = new Context();
-        context.Create(new SupportQuestion("I'd like a refund for ORD-2087.", "ORD-2087"), "q-legacy");
+        context.Create(new SupportQuestion("I'd like a refund for ORD-2087.", "ORD-2087"), "q-untagged");
         var waiting = await app.RunAsync(context);
         var pending = Assert.Single(waiting.Context.PendingQuestions());
-        var legacyNotes = new Dictionary<string, object?>(pending.Data.Notes!);
-        legacyNotes.Remove("decision_hash_algorithm");
-        legacyNotes.Remove("decision_hash_canonicalization");
-        waiting.Context.Update(pending, pending.Data with { Notes = legacyNotes });
+        var untaggedNotes = new Dictionary<string, object?>(pending.Data.Notes!);
+        untaggedNotes.Remove("decision_hash_algorithm");
+        untaggedNotes.Remove("decision_hash_canonicalization");
+        waiting.Context.Update(pending, pending.Data with { Notes = untaggedNotes });
         waiting.Context.ResolveQuestion(pending.Id, new ApprovalDecision(true, "approve"));
 
         var result = await app.RunAsync(waiting.Context);
 
         var reply = result.Require<Reply>().Data;
-        Assert.Equal(ApprovalState.Legacy, reply.ApprovalState);
-        Assert.Equal(LegacyCanonicalJsonV1.CanonicalizationVersion, reply.ApprovalHashCanonicalization);
-        Assert.True(reply.Approved);
-        Assert.Contains("manager approved", reply.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ApprovalState.Unverifiable, reply.ApprovalState);
+        Assert.False(reply.Approved);
+        Assert.Contains("couldn't verify", reply.Text);
+        Assert.Equal("", reply.ApprovalHashCanonicalization);
     }
 
     [Fact]

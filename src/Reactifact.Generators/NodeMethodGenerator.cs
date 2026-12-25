@@ -303,6 +303,11 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
             kind = "Changes";
             return true;
         }
+        if (IsNamed(type, "Reactifact", "Access", 0))
+        {
+            kind = "Access";
+            return true;
+        }
         if (IsNamed(type, "Reactifact", "Human", 1) &&
             SymbolEqualityComparer.Default.Equals(((INamedTypeSymbol)type).TypeArguments[0], outputType))
         {
@@ -480,7 +485,8 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
         var lambda = model.ReturnWrapper == ReturnWrapper.Sync ? "ctx =>" : "async ctx =>";
         builder.AppendLine($"            return new global::System.Func<global::Reactifact.NodeContext<{model.OutputTypeDisplay}>, global::System.Threading.Tasks.Task<global::Reactifact.NodeOutput<{model.OutputTypeDisplay}>>>({lambda}");
         builder.AppendLine("            {");
-        if (model.Parameters.Any(p => IsSpecial(p.Kind) && p.Kind is "Progress" or "Outbox" or "Changes" or "Human" or "StringProgress"))
+        if (model.Parameters.Any(p => IsSpecial(p.Kind) &&
+                                      p.Kind is "Progress" or "Outbox" or "Changes" or "Human" or "StringProgress" or "Access"))
         {
             if (model.Parameters.Any(p => p.Kind == "Progress"))
             {
@@ -493,6 +499,10 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
             if (model.Parameters.Any(p => p.Kind == "Changes"))
             {
                 builder.AppendLine("                global::Reactifact.Changes changes = null;");
+            }
+            if (model.Parameters.Any(p => p.Kind == "Access"))
+            {
+                builder.AppendLine("                global::Reactifact.Access access = null;");
             }
             if (model.Parameters.Any(p => p.Kind == "Human"))
             {
@@ -555,6 +565,9 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
                 return;
             case "Changes":
                 builder.AppendLine($"                arg_{index} = changes ??= new global::Reactifact.Changes(ctx);");
+                return;
+            case "Access":
+                builder.AppendLine($"                arg_{index} = access ??= ctx.Resources.CreateAccess();");
                 return;
             case "Human":
                 builder.AppendLine($"                arg_{index} = human ??= new global::Reactifact.Human<{model.OutputTypeDisplay}>(ctx);");
@@ -676,7 +689,8 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
     }
 
     private static bool IsSpecial(string kind) =>
-        kind is "CancellationToken" or "Progress" or "Outbox" or "Changes" or "Human" or "Context" or "ReadOnlyContext" or "Resources" or "Trigger" or "StringProgress";
+        kind is "CancellationToken" or "Progress" or "Outbox" or "Changes" or "Access" or "Human" or "Context" or
+            "ReadOnlyContext" or "Resources" or "Trigger" or "StringProgress";
 
     private enum ReturnWrapper
     {

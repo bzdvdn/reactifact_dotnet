@@ -23,7 +23,7 @@ only rephrases verified facts (fabricated numeric/currency tokens fall back);
 approvals are bound to the exact decision hash with algorithm/canonicalization
 tags and a TTL, use the business-only `refund:{order_id}` key, and resume
 through chat with `Reply.ApprovalState` marking
-approved/rejected/stale/expired/legacy/unverifiable and
+approved/rejected/stale/expired/unverifiable and
 `Reply.ApprovalHashCanonicalization` recording the verifier tag.
 
 ```bash

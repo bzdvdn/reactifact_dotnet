@@ -42,6 +42,9 @@ public sealed record RunTrace
     /// <summary>LLM chat calls made during the run, ordered by sequence.</summary>
     public IReadOnlyList<LlmCallSpan> LlmCalls { get; init; } = [];
 
+    /// <summary>Structured policy and validation decisions recorded during the run.</summary>
+    public IReadOnlyList<TraceDecision> Decisions { get; init; } = [];
+
     /// <summary>Chat session id associated with this run, when known.</summary>
     public string SessionId { get; init; } = "";
 

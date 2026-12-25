@@ -225,6 +225,8 @@ public static class Audit
                 : new Dictionary<string, string>(metadata, StringComparer.Ordinal),
             Captures = captures,
             Replays = context.List<ReplayRecord>().Select(artifact => artifact.Data).ToArray(),
+            ExpectationManifests = context.List<ExpectationManifest>().Select(artifact => artifact.Data).ToArray(),
+            ExpectationResults = context.List<ExpectationResult>().Select(artifact => artifact.Data).ToArray(),
             HashCanonicalization = version,
         };
     }
@@ -368,6 +370,39 @@ public static class Audit
                     $"| {drift.Mode.Value} | {(drift.Accepted ? "yes" : "no")} | {expected} | {actual} | " +
                     $"{(string.IsNullOrEmpty(drift.Actor) ? "—" : drift.Actor)} | " +
                     $"{(string.IsNullOrEmpty(drift.Reason) ? "—" : drift.Reason)} |");
+            }
+        }
+        if (report.ExpectationManifests.Count > 0)
+        {
+            builder.AppendLine();
+            builder.AppendLine("## Expectations");
+            builder.AppendLine();
+            foreach (var manifest in report.ExpectationManifests)
+            {
+                builder.AppendLine(
+                    $"- manifest `{manifest.ManifestSha256}` ({manifest.Expectations.Count} expectation(s))");
+                foreach (var expectation in manifest.Expectations)
+                {
+                    var target = string.IsNullOrEmpty(expectation.ArtifactType) ? "*" : expectation.ArtifactType;
+                    var fieldName = string.IsNullOrEmpty(expectation.Field) ? "" : "." + expectation.Field;
+                    builder.AppendLine(
+                        $"  - `{expectation.Id}`: `{target}{fieldName}` " +
+                        $"`{Expectations.ToWireValue(expectation.Op)}` {Expectations.DisplayValue(expectation.Value)}");
+                }
+            }
+        }
+        if (report.ExpectationResults.Count > 0)
+        {
+            builder.AppendLine();
+            builder.AppendLine("### Expectation results");
+            builder.AppendLine();
+            builder.AppendLine("| expectation | artifact | passed | message |");
+            builder.AppendLine("| --- | --- | --- | --- |");
+            foreach (var item in report.ExpectationResults)
+            {
+                builder.AppendLine(
+                    $"| `{item.ExpectationId}` | `{item.ArtifactId}` | " +
+                    $"{(item.Passed ? "yes" : "no")} | {(string.IsNullOrEmpty(item.Message) ? "—" : item.Message)} |");
             }
         }
         if (report.Sources.Count > 0)

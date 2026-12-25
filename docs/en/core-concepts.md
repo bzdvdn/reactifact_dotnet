@@ -97,6 +97,44 @@ in the web UI.
 - `ctx.Ask<TAnswer>(question, kind)` creates a `PendingQuestion` artifact and
   pauses; resolving it and re-running continues the flow.
 
+### Typed expectations
+
+Attach pre-registered expectations to a node to validate produced artifacts
+before commit. `Expectation` specifies `Id`, optional `ArtifactType` (short
+name, full name or stable type id), dotted `Field` path, `Op`
+(`Eq`/`Ne`/`In`/`NotIn`/`Exists`/`NotExists`/`Gt`/`Ge`/`Lt`/`Le`/`Contains`/`Matches`),
+`Value`, optional `Description` and `Message`. Node overloads accept
+`expectations` and `onExpectationViolation` (`ExpectationAction.Block` by
+default, or `ExpectationAction.Flag`):
+
+```csharp
+var answer = flow.Node<Payment>("pay", BuildPayment, Inputs.Of(("req", request)),
+    expectations:
+    [
+        new Expectation
+        {
+            Id = "positive-amount",
+            ArtifactType = nameof(Payment),
+            Field = "amount",
+            Op = ExpectationOp.Gt,
+            Value = 0,
+        },
+    ],
+    onExpectationViolation: ExpectationAction.Block);
+```
+
+`Block` throws `ExpectationViolation` before the generation commits (no patch
+is applied); with `RunConfig.IsolateErrors` the node is isolated like other
+node failures. `Flag` records an `ExpectationResult` artifact and an
+`expectation_failed` trace decision (`RunTrace.Decisions`) and lets the run
+continue. `CompiledFlow.ExpectationManifest` (`flow.ExpectationManifest()`) is
+content-addressed (`ManifestSha256`) and seeded into the `Context` before the
+first run; `AuditReport.ExpectationManifests` / `ExpectationResults` and the
+Markdown receipt expose it. Duplicate ids or invalid op values fail flow
+validation. `Expectations.BuildManifest` and `Expectations.Evaluate` are
+available for direct use.
+
+
 ## Runtime
 
 1. Events are matched against ports and nodes.

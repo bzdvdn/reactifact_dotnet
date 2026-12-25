@@ -98,6 +98,45 @@ flow.Output(enriched);
   ставит flow на паузу; после `ResolveQuestion` и повторного запуска flow
   продолжает работу.
 
+### Типизированные ожидания (expectations)
+
+Прикрепите заранее зарегистрированные ожидания к узлу, чтобы проверять
+созданные артефакты до коммита. `Expectation` задаёт `Id`, опциональный
+`ArtifactType` (короткое имя, полное имя или стабильный type id), dotted-путь
+`Field`, `Op`
+(`Eq`/`Ne`/`In`/`NotIn`/`Exists`/`NotExists`/`Gt`/`Ge`/`Lt`/`Le`/`Contains`/`Matches`),
+`Value`, опциональные `Description` и `Message`. Перегрузки `Node` принимают
+`expectations` и `onExpectationViolation` (`ExpectationAction.Block` по
+умолчанию или `ExpectationAction.Flag`):
+
+```csharp
+var answer = flow.Node<Payment>("pay", BuildPayment, Inputs.Of(("req", request)),
+    expectations:
+    [
+        new Expectation
+        {
+            Id = "positive-amount",
+            ArtifactType = nameof(Payment),
+            Field = "amount",
+            Op = ExpectationOp.Gt,
+            Value = 0,
+        },
+    ],
+    onExpectationViolation: ExpectationAction.Block);
+```
+
+`Block` бросает `ExpectationViolation` до коммита генерации (патч не
+применяется); при `RunConfig.IsolateErrors` узел изолируется как при других
+ошибках. `Flag` записывает артефакт `ExpectationResult` и trace-решение
+`expectation_failed` (`RunTrace.Decisions`) и продолжает запуск.
+`CompiledFlow.ExpectationManifest` (`flow.ExpectationManifest()`) —
+content-addressed (`ManifestSha256`) и предварительно засевается в `Context`
+до первого запуска; `AuditReport.ExpectationManifests` /
+`ExpectationResults` и Markdown-отчёт содержат его. Дубли id или
+некорректные op-значения ломают валидацию flow. `Expectations.BuildManifest` и
+`Expectations.Evaluate` доступны для прямого использования.
+
+
 ## Runtime
 
 1. События сопоставляются с портами и узлами.

@@ -634,7 +634,15 @@ internal sealed class Runtime(
             {
                 var patch = BuildPatch(executions[i], context, state.Resources);
                 EnforceAuthorization(patch, state.Resources, context);
-                patches[i] = ApplyGuardrails(patch, state.Resources.Guardrails, context, state.Resources);
+                patch = ApplyGuardrails(patch, state.Resources.Guardrails, context, state.Resources);
+                patches[i] = ApplyExpectations(executions[i], patch, context, state, logger);
+            }
+            catch (ExpectationViolation ex) when (state.Isolating)
+            {
+                Interlocked.Increment(ref state.Errors);
+                logger.LogWarning(ex, "expectation blocked node={Node} isolated=true", executions[i].Item.Node.Name);
+                executions[i] = WithError(executions[i], ex);
+                patches[i] = null;
             }
             catch (GuardrailViolation) when (state.Isolating)
             {
@@ -1422,6 +1430,94 @@ internal sealed class Runtime(
         }
         return patch;
     }
+
+    private static Patch ApplyExpectations(
+        NodeExecution execution,
+        Patch patch,
+        Context context,
+        TurnState state,
+        ILogger logger)
+    {
+        var node = execution.Item.Node;
+        if (node.Expectations.Count == 0)
+        {
+            return patch;
+        }
+        var produced = new List<(string Id, object Data)>();
+        foreach (var operation in patch.Operations)
+        {
+            if (operation is CreateOperation create && create.Data is not ExpectationResult)
+            {
+                produced.Add((create.Id, create.Data));
+            }
+            else if (operation is UpdateOperation update && update.Data is not ExpectationResult)
+            {
+                produced.Add((update.Id, update.Data));
+            }
+        }
+        foreach (var expectation in node.Expectations)
+        {
+            foreach (var (artifactId, data) in produced)
+            {
+                var existing = context.Get(artifactId);
+                var version = existing is null ? 1 : existing.Version + 1;
+                var result = Expectations.Evaluate(
+                    expectation,
+                    data,
+                    artifactId,
+                    data.GetType().Name,
+                    version,
+                    node.ExpectationManifestSha256);
+                if (result is null || result.Passed)
+                {
+                    continue;
+                }
+                var action = node.OnExpectationViolation == ExpectationAction.Block ? "block" : "flag";
+                logger.LogWarning(
+                    "expectation failed node={Node} expectation_id={ExpectationId} artifact_id={ArtifactId} action={Action} message={Message}",
+                    node.Name, result.ExpectationId, result.ArtifactId, action, result.Message);
+                state.Trace?.AddDecision(new TraceDecision
+                {
+                    Kind = "expectation_failed",
+                    Agent = node.Name,
+                    Step = node.Name,
+                    Reason = result.Message,
+                    Detail = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["expectation_id"] = result.ExpectationId,
+                        ["artifact_id"] = result.ArtifactId,
+                        ["artifact_type"] = result.ArtifactType,
+                        ["op"] = Expectations.ToWireValue(result.Op),
+                        ["field"] = result.Field,
+                        ["action"] = action,
+                        ["manifest_sha256"] = result.ManifestSha256,
+                    },
+                });
+                if (node.OnExpectationViolation == ExpectationAction.Block)
+                {
+                    throw new ExpectationViolation(result);
+                }
+                var resultId = $"expectation-result:{node.Name}:{result.ExpectationId}:{result.ArtifactId}:{result.ArtifactVersion}";
+                if (context.Get(resultId) is null &&
+                    !patch.Operations.OfType<CreateOperation>().Any(op => op.Id == resultId))
+                {
+                    patch.Operations.Add(new CreateOperation(resultId, result));
+                }
+            }
+        }
+        return patch;
+    }
+
+    private static NodeExecution WithError(NodeExecution execution, Exception error) => new()
+    {
+        Item = execution.Item,
+        Context = execution.Context,
+        Output = execution.Output,
+        Effects = execution.Effects,
+        Error = error,
+        StartedAt = execution.StartedAt,
+        Duration = execution.Duration,
+    };
 
     private static void ValidateType(CompiledNode node, Type dataType)
     {

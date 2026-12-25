@@ -56,6 +56,12 @@ type Reactifact.Application : System.Object
   method Reactifact.Application WithServices(System.IServiceProvider)
   method Reactifact.Application WithTraceStore(Reactifact.ITraceStore)
   method Reactifact.Application WithTraces(System.Boolean)
+type Reactifact.ApprovalState : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Approved
+  enum-value Rejected
+  enum-value Stale
+  enum-value Expired
+  enum-value Unverifiable
 type Reactifact.ArtifactConflict : System.Exception | System.Runtime.Serialization.ISerializable
   ctor (System.String, System.Int32, System.Nullable<System.Int32>)
   prop System.Nullable<System.Int32> Actual { get; }
@@ -223,6 +229,8 @@ type Reactifact.AuditReport : System.Object | System.IEquatable<Reactifact.Audit
   prop System.Nullable<System.Boolean> CodeVersionDirty { get; set; }
   prop System.String ContextSha256 { get; set; }
   prop System.Int32 ContextVersion { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.ExpectationManifest> ExpectationManifests { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.ExpectationResult> ExpectationResults { get; set; }
   prop System.String HashAlgorithm { get; set; }
   prop System.String HashCanonicalization { get; set; }
   prop System.String HashScope { get; set; }
@@ -583,6 +591,7 @@ type Reactifact.CommitOperation : System.Object | System.IEquatable<Reactifact.C
   method static System.Boolean op_Inequality(Reactifact.CommitOperation, Reactifact.CommitOperation)
 type Reactifact.CompiledFlow : System.Object
   prop Reactifact.Flow Definition { get; }
+  prop Reactifact.ExpectationManifest ExpectationManifest { get; }
   prop System.Boolean HasStages { get; }
   prop System.Collections.Generic.IReadOnlyList<System.Type> InputTypes { get; }
   prop System.String Name { get; }
@@ -854,6 +863,81 @@ type Reactifact.EventType : System.Enum | System.IComparable, System.IConvertibl
   enum-value ArtifactUpdated
   enum-value ArtifactDeleted
   enum-value ArtifactStale
+type Reactifact.Expectation : System.Object | System.IEquatable<Reactifact.Expectation>
+  ctor ()
+  prop System.String ArtifactType { get; set; }
+  prop System.String Description { get; set; }
+  prop System.String Field { get; set; }
+  prop System.String Id { get; set; }
+  prop System.String Message { get; set; }
+  prop Reactifact.ExpectationOp Op { get; set; }
+  prop System.Object Value { get; set; }
+  method Reactifact.Expectation <Clone>$()
+  method System.Boolean Equals(Reactifact.Expectation)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Expectation, Reactifact.Expectation)
+  method static System.Boolean op_Inequality(Reactifact.Expectation, Reactifact.Expectation)
+type Reactifact.ExpectationAction : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Block
+  enum-value Flag
+type Reactifact.ExpectationManifest : System.Object | System.IEquatable<Reactifact.ExpectationManifest>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.Expectation> Expectations { get; set; }
+  prop System.String ManifestSha256 { get; set; }
+  prop System.Int32 SchemaVersion { get; set; }
+  method Reactifact.ExpectationManifest <Clone>$()
+  method System.Boolean Equals(Reactifact.ExpectationManifest)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ExpectationManifest, Reactifact.ExpectationManifest)
+  method static System.Boolean op_Inequality(Reactifact.ExpectationManifest, Reactifact.ExpectationManifest)
+type Reactifact.ExpectationOp : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  enum-value Eq
+  enum-value Ne
+  enum-value In
+  enum-value NotIn
+  enum-value Exists
+  enum-value NotExists
+  enum-value Gt
+  enum-value Ge
+  enum-value Lt
+  enum-value Le
+  enum-value Contains
+  enum-value Matches
+type Reactifact.ExpectationResult : System.Object | System.IEquatable<Reactifact.ExpectationResult>
+  ctor ()
+  prop System.String Actual { get; set; }
+  prop System.String ArtifactId { get; set; }
+  prop System.String ArtifactType { get; set; }
+  prop System.Int32 ArtifactVersion { get; set; }
+  prop System.String ExpectationId { get; set; }
+  prop System.String Expected { get; set; }
+  prop System.String Field { get; set; }
+  prop System.String ManifestSha256 { get; set; }
+  prop System.String Message { get; set; }
+  prop Reactifact.ExpectationOp Op { get; set; }
+  prop System.Boolean Passed { get; set; }
+  method Reactifact.ExpectationResult <Clone>$()
+  method System.Boolean Equals(Reactifact.ExpectationResult)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.ExpectationResult, Reactifact.ExpectationResult)
+  method static System.Boolean op_Inequality(Reactifact.ExpectationResult, Reactifact.ExpectationResult)
+type Reactifact.ExpectationViolation : System.Exception | System.Runtime.Serialization.ISerializable
+  ctor (Reactifact.ExpectationResult)
+  prop System.String ArtifactId { get; }
+  prop System.String ExpectationId { get; }
+  prop System.String ManifestSha256 { get; }
+  prop Reactifact.ExpectationResult Result { get; }
+  method System.Collections.Generic.Dictionary<System.String, System.Object> ToDictionary()
+type Reactifact.Expectations : System.Object
+  method static Reactifact.ExpectationManifest BuildManifest(System.Collections.Generic.IEnumerable<Reactifact.Expectation>)
+  method static Reactifact.ExpectationResult Evaluate(Reactifact.Expectation, Reactifact.IArtifact, System.String)
+  method static Reactifact.ExpectationResult Evaluate(Reactifact.Expectation, System.Object, System.String, System.String, System.Int32, System.String)
 type Reactifact.ExtractionCheck : System.Object | System.IEquatable<Reactifact.ExtractionCheck>
   field static System.String Drift
   field static System.String Match
@@ -984,14 +1068,15 @@ type Reactifact.Flow : System.Object
   method Reactifact.Application BuildApplication(Reactifact.RunConfig)
   method Reactifact.CompiledFlow Compile()
   method System.String Describe()
+  method Reactifact.ExpectationManifest ExpectationManifest()
   method Reactifact.Port<T> Input<T>(System.String)
   method System.ValueTuple<Reactifact.Port<T1>, Reactifact.Port<T2>, Reactifact.Port<T3>> Join<T1, T2, T3>(Reactifact.Port<T1>, Reactifact.Port<T2>, Reactifact.Port<T3>, System.Func<T1, System.String>, System.Func<T2, System.String>, System.Func<T3, System.String>, System.Boolean, Reactifact.JoinDuplicatePolicy)
   method System.ValueTuple<Reactifact.Port<T1>, Reactifact.Port<T2>> Join<T1, T2>(Reactifact.Port<T1>, Reactifact.Port<T2>, System.Func<T1, System.String>, System.Func<T2, System.String>, System.Boolean, Reactifact.JoinDuplicatePolicy)
   method System.String Mermaid()
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.String, System.Int32, Reactifact.Scope)
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope)
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, Reactifact.NodeOutput<TOut>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope)
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, System.Threading.Tasks.Task<Reactifact.NodeOutput<TOut>>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, Reactifact.NodeOutput<TOut>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, System.Threading.Tasks.Task<Reactifact.NodeOutput<TOut>>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
   method Reactifact.Flow Output<TOut>(Reactifact.NodeHandle<TOut>)
   method Reactifact.Flow Output(Reactifact.Port)
   method Reactifact.FlowStage Stage(System.String, System.Boolean, Reactifact.StageWake)
@@ -1005,10 +1090,10 @@ type Reactifact.FlowStage : System.Object
   prop System.String Name { get; }
   prop System.Boolean Reopen { get; }
   prop Reactifact.StageWake Wake { get; }
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.String, System.Int32, Reactifact.Scope)
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope)
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, Reactifact.NodeOutput<TOut>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope)
-  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, System.Threading.Tasks.Task<Reactifact.NodeOutput<TOut>>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Delegate, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, Reactifact.NodeOutput<TOut>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
+  method Reactifact.NodeHandle<TOut> Node<TOut>(System.String, System.Func<Reactifact.NodeContext<TOut>, System.Threading.Tasks.Task<Reactifact.NodeOutput<TOut>>>, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Port>, System.String, System.Int32, Reactifact.Scope, System.Collections.Generic.IReadOnlyList<Reactifact.Expectation>, Reactifact.ExpectationAction)
 type Reactifact.FlowValidationException : System.Exception | System.Runtime.Serialization.ISerializable
   ctor (System.Collections.Generic.IReadOnlyList<System.String>)
   prop System.Collections.Generic.IReadOnlyList<System.String> Errors { get; }
@@ -2490,6 +2575,7 @@ type Reactifact.RunOutcome : System.Enum | System.IComparable, System.IConvertib
   enum-value BudgetTokensExceeded
   enum-value BudgetCostExceeded
   enum-value QuotaExceeded
+  enum-value Error
 type Reactifact.RunResult : System.Object
   prop System.Int64 CompletionTokens { get; }
   prop Reactifact.Context Context { get; }
@@ -2509,6 +2595,7 @@ type Reactifact.RunTrace : System.Object | System.IEquatable<Reactifact.RunTrace
   ctor ()
   prop System.Collections.Generic.IReadOnlyList<System.String> AskedQuestionIds { get; set; }
   prop System.String Branch { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.TraceDecision> Decisions { get; set; }
   prop System.Double DurationMs { get; set; }
   prop System.Int32 Errors { get; set; }
   prop System.String Flow { get; set; }
@@ -2830,6 +2917,20 @@ type Reactifact.TraceColumnSource : System.Enum | System.IComparable, System.ICo
   enum-value Timeline
 type Reactifact.TraceColumns : System.Object
   method static System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn> Chat()
+type Reactifact.TraceDecision : System.Object | System.IEquatable<Reactifact.TraceDecision>
+  ctor ()
+  prop System.String Agent { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Detail { get; set; }
+  prop System.String Kind { get; set; }
+  prop System.String Reason { get; set; }
+  prop System.String Step { get; set; }
+  method Reactifact.TraceDecision <Clone>$()
+  method System.Boolean Equals(Reactifact.TraceDecision)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.TraceDecision, Reactifact.TraceDecision)
+  method static System.Boolean op_Inequality(Reactifact.TraceDecision, Reactifact.TraceDecision)
 type Reactifact.TraceEvent : System.Object | System.IEquatable<Reactifact.TraceEvent>
   ctor (Reactifact.EventType, System.String, System.String)
   prop System.String ArtifactId { get; set; }

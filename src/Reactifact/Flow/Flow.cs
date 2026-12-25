@@ -81,17 +81,22 @@ public sealed class Flow
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
+    /// <param name="expectations">Optional typed expectations checked on artifacts produced by this node before commit.</param>
+    /// <param name="onExpectationViolation">Whether a failed expectation blocks the commit or only records a result artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext<TOut>, NodeOutput<TOut>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentNullException.ThrowIfNull(compute);
         return RegisterNode<TOut>(name, inputs, provenance, priority, null, scope,
-            ctx => Task.FromResult((NodeOutput)compute(new NodeContext<TOut>(ctx))));
+            ctx => Task.FromResult((NodeOutput)compute(new NodeContext<TOut>(ctx))),
+            expectations, onExpectationViolation);
     }
 
     /// <summary>
@@ -105,17 +110,22 @@ public sealed class Flow
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
+    /// <param name="expectations">Optional typed expectations checked on artifacts produced by this node before commit.</param>
+    /// <param name="onExpectationViolation">Whether a failed expectation blocks the commit or only records a result artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext<TOut>, Task<NodeOutput<TOut>>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentNullException.ThrowIfNull(compute);
         return RegisterNode<TOut>(name, inputs, provenance, priority, null, scope,
-            async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false));
+            async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false),
+            expectations, onExpectationViolation);
     }
 
     /// <summary>
@@ -133,7 +143,9 @@ public sealed class Flow
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(compute);
@@ -141,7 +153,7 @@ public sealed class Flow
         {
             bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
         }
-        return Node<TOut>(name, bound!, inputs, provenance, priority, scope);
+        return Node<TOut>(name, bound!, inputs, provenance, priority, scope, expectations, onExpectationViolation);
     }
 
     /// <summary>
@@ -155,7 +167,9 @@ public sealed class Flow
         string? name = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentNullException.ThrowIfNull(compute);
         return Node<TOut>(
@@ -164,7 +178,9 @@ public sealed class Flow
             inputs,
             provenance,
             priority,
-            scope);
+            scope,
+            expectations,
+            onExpectationViolation);
     }
 
     // ------------------------------------------------------------- stages
@@ -355,6 +371,9 @@ public sealed class Flow
     /// <summary>Renders a Mermaid flowchart of the compiled graph.</summary>
     public string Mermaid() => new CompiledFlow(this).Mermaid();
 
+    /// <summary>Returns the content-addressed manifest of this flow's node expectations.</summary>
+    public ExpectationManifest ExpectationManifest() => new CompiledFlow(this).ExpectationManifest;
+
     // ---------------------------------------------------------- internal
 
     internal NodeHandle<TOut> RegisterNode<TOut>(
@@ -364,7 +383,9 @@ public sealed class Flow
         int priority,
         FlowStage? stage,
         Scope? scope,
-        Func<NodeContext, Task<NodeOutput>> compute)
+        Func<NodeContext, Task<NodeOutput>> compute,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var bindings = new List<KeyValuePair<string, Port>>();
@@ -399,6 +420,8 @@ public sealed class Flow
             Priority = priority,
             Scope = scope,
             Stage = stage,
+            Expectations = expectations?.ToArray() ?? [],
+            OnExpectationViolation = onExpectationViolation,
         };
         if (stage is null)
         {

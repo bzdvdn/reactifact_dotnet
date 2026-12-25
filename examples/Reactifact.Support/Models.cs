@@ -42,18 +42,6 @@ public sealed record Decision
     public string RefundKey { get; init; } = "";
 }
 
-public enum ApprovalState
-{
-    Approved,
-    Rejected,
-    Stale,
-    Expired,
-    /// <summary>Valid pre-tag approval verified with the frozen legacy canonicalizer.</summary>
-    Legacy,
-    /// <summary>Binding/hash metadata is absent or uses an unsupported verifier.</summary>
-    Unverifiable,
-}
-
 public sealed record Reply
 {
     public string OrderId { get; init; } = "";

@@ -9,30 +9,42 @@ public sealed class CompiledFlow
     private readonly Flow _definition;
     private readonly List<CompiledNode> _nodes;
     private readonly List<CompiledStage> _stages;
+    private readonly IReadOnlyList<string> _expectationErrors;
 
     internal CompiledFlow(Flow definition)
     {
         _definition = definition;
         _nodes = [];
+        _stages = [];
+        var specs = definition.FlatNodes
+            .Concat(definition.StageBuilders.SelectMany(stage => stage.Nodes))
+            .ToArray();
+        ExpectationManifest = Expectations.BuildManifest(
+            specs.SelectMany(spec => spec.Expectations), out var expectationErrors);
+        _expectationErrors = expectationErrors;
+        var manifestSha = ExpectationManifest.Expectations.Count > 0
+            ? ExpectationManifest.ManifestSha256
+            : "";
         if (definition.StageBuilders.Any(s => s.Nodes.Count > 0))
         {
-            _stages = [];
             foreach (var stage in definition.StageBuilders)
             {
-                var nodes = stage.Nodes.Select(spec => new CompiledNode(spec)).ToList();
+                var nodes = stage.Nodes.Select(spec => new CompiledNode(spec, manifestSha)).ToList();
                 _stages.Add(new CompiledStage(stage.Name, stage.Reopen, stage.Wake, nodes));
                 _nodes.AddRange(nodes);
             }
         }
         else
         {
-            _stages = [];
-            _nodes.AddRange(definition.FlatNodes.Select(spec => new CompiledNode(spec)));
+            _nodes.AddRange(definition.FlatNodes.Select(spec => new CompiledNode(spec, manifestSha)));
         }
     }
 
     /// <summary>The flow name.</summary>
     public string Name => _definition.Name;
+
+    /// <summary>Content-addressed manifest of the expectations attached to this flow's nodes.</summary>
+    public ExpectationManifest ExpectationManifest { get; }
 
     /// <summary>The authoring flow this snapshot was compiled from.</summary>
     public Flow Definition => _definition;
@@ -55,6 +67,7 @@ public sealed class CompiledFlow
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
+        errors.AddRange(_expectationErrors);
         if (_nodes.Count == 0)
         {
             errors.Add("flow has no nodes");

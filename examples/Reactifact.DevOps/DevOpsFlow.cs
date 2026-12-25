@@ -75,26 +75,23 @@ public static class DevOpsFlow
         Port<GitlabProblem> gitlab;
         Port<AnsibleProblem> ansible;
         flow = BuildRouting(out k8s, out gitlab, out ansible);
-        var k8sAgent = flow.AddToolAgent("k8s", k8s, k8sTools, goal: problem => problem.Text,
+        var k8sAgent = flow.AddToolAgent("k8s", k8s, k8sTools, goal: K8sGoal,
             options: AgentOptions(provider, DevOpsPrompts.K8sSystem));
-        var gitlabAgent = flow.AddToolAgent("gitlab", gitlab, gitlabTools, goal: problem => problem.Text,
+        var gitlabAgent = flow.AddToolAgent("gitlab", gitlab, gitlabTools, goal: GitlabGoal,
             options: AgentOptions(provider, DevOpsPrompts.GitLabSystem));
-        var ansibleAgent = flow.AddToolAgent("ansible", ansible, ansibleTools, goal: problem => problem.Text,
+        var ansibleAgent = flow.AddToolAgent("ansible", ansible, ansibleTools, goal: AnsibleGoal,
             options: AgentOptions(provider, DevOpsPrompts.AnsibleSystem));
         var k8sReport = flow.Node<K8sReport>(
             "k8s:report",
-            (Artifact<K8sProblem> problem, Artifact<ToolAgentReply> reply) =>
-                DevOpsDomain.BuildK8sReport(problem.Data, reply.Data),
+            BuildK8sReportStep,
             Inputs.Of(("problem", k8s.Readonly()), ("reply", k8sAgent)));
         var gitlabReport = flow.Node<GitlabReport>(
             "gitlab:report",
-            (Artifact<GitlabProblem> problem, Artifact<ToolAgentReply> reply) =>
-                DevOpsDomain.BuildGitlabReport(problem.Data, reply.Data),
+            BuildGitlabReportStep,
             Inputs.Of(("problem", gitlab.Readonly()), ("reply", gitlabAgent)));
         var ansibleReport = flow.Node<AnsibleReport>(
             "ansible:report",
-            (Artifact<AnsibleProblem> problem, Artifact<ToolAgentReply> reply) =>
-                DevOpsDomain.BuildAnsibleReport(problem.Data, reply.Data),
+            BuildAnsibleReportStep,
             Inputs.Of(("problem", ansible.Readonly()), ("reply", ansibleAgent)));
         FinishFlow(flow, k8sReport, gitlabReport, ansibleReport);
         return flow;
@@ -106,27 +103,15 @@ public static class DevOpsFlow
         var flow = BuildRouting(out var k8s, out var gitlab, out var ansible);
         var k8sReport = flow.Node<K8sReport>(
             "k8s:report",
-            async ctx => await DevOpsDomain.InvestigateK8sAsync(
-                ctx.Get<K8sProblem>("problem").Data,
-                ctx.Resources.Require<IK8sClient>(),
-                ctx.CancellationToken,
-                ctx.AsProgress(ProgressKind.Agent)).ConfigureAwait(false),
+            InvestigateK8sStep,
             Inputs.Of(("problem", k8s)));
         var gitlabReport = flow.Node<GitlabReport>(
             "gitlab:report",
-            async ctx => await DevOpsDomain.InvestigateGitLabAsync(
-                ctx.Get<GitlabProblem>("problem").Data,
-                ctx.Resources.Require<IGitLabClient>(),
-                ctx.CancellationToken,
-                ctx.AsProgress(ProgressKind.Agent)).ConfigureAwait(false),
+            InvestigateGitLabStep,
             Inputs.Of(("problem", gitlab)));
         var ansibleReport = flow.Node<AnsibleReport>(
             "ansible:report",
-            async ctx => await DevOpsDomain.InvestigateAnsibleAsync(
-                ctx.Get<AnsibleProblem>("problem").Data,
-                ctx.Resources.Require<IAnsibleClient>(),
-                ctx.CancellationToken,
-                ctx.AsProgress(ProgressKind.Agent)).ConfigureAwait(false),
+            InvestigateAnsibleStep,
             Inputs.Of(("problem", ansible)));
         FinishFlow(flow, k8sReport, gitlabReport, ansibleReport);
         return flow;
@@ -163,55 +148,126 @@ public static class DevOpsFlow
         var reports = flow.AnyOf(k8sReport.Created, gitlabReport.Created, ansibleReport.Created);
         var render = flow.Node<ChatReply>(
             "render",
-            ctx =>
-            {
-                var artifact = ctx.Trigger is null ? ctx.GetAny("report") : ctx.Context.Get(ctx.Trigger.ArtifactId);
-                var report = artifact?.Data as IDomainReport;
-                return report is null
-                    ? new ChatReply("", DevOpsPrompts.CouldNotDecide)
-                    : new ChatReply(report.QueryId, report.Text);
-            },
+            RenderStep,
             Inputs.Of(("report", reports)));
         flow.Output(render);
         flow.Node<MemoryWritePayload>(
             "memory",
-            ctx =>
-            {
-                var artifact = ctx.Trigger is null ? ctx.GetAny("report") : ctx.Context.Get(ctx.Trigger.ArtifactId);
-                if (artifact?.Data is not IDomainReport report)
-                {
-                    return NodeOutput<MemoryWritePayload>.None;
-                }
-                var store = ctx.Resources.TryGet<MemoryStore>();
-                if (store is null || string.IsNullOrWhiteSpace(report.Text) || report.Text.Length == 0)
-                {
-                    return NodeOutput<MemoryWritePayload>.None;
-                }
-                var user = string.IsNullOrEmpty(report.QueryId) ? null : ctx.Context.Get<UserMsg>(report.QueryId)?.Data;
-                var system = artifact.DataType.Name.Replace("Report", "", StringComparison.Ordinal).ToLowerInvariant();
-                var key = $"report:{artifact.Id}";
-                var text = report.Text.Length > 800 ? report.Text[..800] : report.Text;
-                var payload = new MemoryWritePayload
-                {
-                    Key = key,
-                    Text = text,
-                    Kind = "summary",
-                    Tags = new Dictionary<string, string> { ["kind"] = "report", ["system"] = system },
-                    TtlSeconds = 90 * 24 * 3600,
-                    SourceSession = user?.SessionId ?? "",
-                    SourceArtifact = artifact.Id,
-                    SourceVersion = artifact.Version,
-                    DataType = ArtifactTypes.IdOf(artifact.DataType),
-                };
-                return NodeOutput<MemoryWritePayload>.Outbox(
-                    payload,
-                    "memory:" + key,
-                    MemoryStore.MemoryAction,
-                    "action:memory:" + key);
-            },
+            MemoryStep,
             Inputs.Of(("report", reports)),
             priority: 10);
     }
+
+    [Node]
+    private static K8sReport BuildK8sReportStep(Artifact<K8sProblem> problem, Artifact<ToolAgentReply> reply) =>
+        DevOpsDomain.BuildK8sReport(problem.Data, reply.Data);
+
+    [Node]
+    private static GitlabReport BuildGitlabReportStep(Artifact<GitlabProblem> problem,
+        Artifact<ToolAgentReply> reply) =>
+        DevOpsDomain.BuildGitlabReport(problem.Data, reply.Data);
+
+    [Node]
+    private static AnsibleReport BuildAnsibleReportStep(Artifact<AnsibleProblem> problem,
+        Artifact<ToolAgentReply> reply) =>
+        DevOpsDomain.BuildAnsibleReport(problem.Data, reply.Data);
+
+    [Node]
+    private static async Task<K8sReport> InvestigateK8sStep(
+        K8sProblem problem,
+        RuntimeResources resources,
+        CancellationToken cancellationToken,
+        NodeContext<K8sReport> ctx) =>
+        await DevOpsDomain.InvestigateK8sAsync(
+            problem,
+            resources.Require<IK8sClient>(),
+            cancellationToken,
+            ctx.AsProgress(ProgressKind.Agent)).ConfigureAwait(false);
+
+    [Node]
+    private static async Task<GitlabReport> InvestigateGitLabStep(
+        GitlabProblem problem,
+        RuntimeResources resources,
+        CancellationToken cancellationToken,
+        NodeContext<GitlabReport> ctx) =>
+        await DevOpsDomain.InvestigateGitLabAsync(
+            problem,
+            resources.Require<IGitLabClient>(),
+            cancellationToken,
+            ctx.AsProgress(ProgressKind.Agent)).ConfigureAwait(false);
+
+    [Node]
+    private static async Task<AnsibleReport> InvestigateAnsibleStep(
+        AnsibleProblem problem,
+        RuntimeResources resources,
+        CancellationToken cancellationToken,
+        NodeContext<AnsibleReport> ctx) =>
+        await DevOpsDomain.InvestigateAnsibleAsync(
+            problem,
+            resources.Require<IAnsibleClient>(),
+            cancellationToken,
+            ctx.AsProgress(ProgressKind.Agent)).ConfigureAwait(false);
+
+    [Node]
+    private static ChatReply RenderStep(
+        ArtifactEvent? trigger,
+        IReadOnlyContext context,
+        IArtifact report)
+    {
+        var artifact = trigger is null ? report : context.Get(trigger.ArtifactId) ?? report;
+        var domainReport = artifact.Data as IDomainReport;
+        return domainReport is null
+            ? new ChatReply("", DevOpsPrompts.CouldNotDecide)
+            : new ChatReply(domainReport.QueryId, domainReport.Text);
+    }
+
+    [Node]
+    private static NodeOutput<MemoryWritePayload> MemoryStep(
+        ArtifactEvent? trigger,
+        IReadOnlyContext context,
+        IArtifact report,
+        RuntimeResources resources)
+    {
+        var artifact = trigger is null ? report : context.Get(trigger.ArtifactId) ?? report;
+        if (artifact.Data is not IDomainReport domainReport)
+        {
+            return NodeOutput<MemoryWritePayload>.None;
+        }
+        var store = resources.TryGet<MemoryStore>();
+        if (store is null || string.IsNullOrWhiteSpace(domainReport.Text) || domainReport.Text.Length == 0)
+        {
+            return NodeOutput<MemoryWritePayload>.None;
+        }
+        var user = string.IsNullOrEmpty(domainReport.QueryId) ? null : context.Get<UserMsg>(domainReport.QueryId)?.Data;
+        var system = artifact.DataType.Name.Replace("Report", "", StringComparison.Ordinal).ToLowerInvariant();
+        var key = $"report:{artifact.Id}";
+        var text = domainReport.Text.Length > 800 ? domainReport.Text[..800] : domainReport.Text;
+        var payload = new MemoryWritePayload
+        {
+            Key = key,
+            Text = text,
+            Kind = "summary",
+            Tags = new Dictionary<string, string> { ["kind"] = "report", ["system"] = system },
+            TtlSeconds = 90 * 24 * 3600,
+            SourceSession = user?.SessionId ?? "",
+            SourceArtifact = artifact.Id,
+            SourceVersion = artifact.Version,
+            DataType = ArtifactTypes.IdOf(artifact.DataType),
+        };
+        return NodeOutput<MemoryWritePayload>.Outbox(
+            payload,
+            "memory:" + key,
+            MemoryStore.MemoryAction,
+            "action:memory:" + key);
+    }
+
+    private static string K8sGoal(K8sProblem problem) => problem.Text;
+
+    private static string GitlabGoal(GitlabProblem problem) => problem.Text;
+
+    private static string AnsibleGoal(AnsibleProblem problem) => problem.Text;
+
+    private static string FormatResumeAnnounce(string answer) => $"Accepted: «{answer}». Checking…";
 
     private static ToolAgentOptions AgentOptions(ILLMProvider provider, string systemPrompt) => new()
     {
@@ -221,9 +277,10 @@ public static class DevOpsFlow
         MaxToolCalls = 12,
         Hitl = true,
         MaxAsks = 1,
-        ResumeAnnounce = answer => $"Accepted: «{answer}». Checking…",
+        ResumeAnnounce = FormatResumeAnnounce,
     };
 
+    [Node]
     private static async Task<IRouteResult> RouteStep(
         Artifact<UserMsg> msg,
         Access access,

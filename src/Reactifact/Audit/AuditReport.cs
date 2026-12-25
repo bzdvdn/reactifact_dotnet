@@ -51,6 +51,12 @@ public sealed record AuditReport
     /// <summary>Replay provenance records present in the context.</summary>
     public IReadOnlyList<ReplayRecord> Replays { get; init; } = [];
 
+    /// <summary>Expectation manifests seeded in the context.</summary>
+    public IReadOnlyList<ExpectationManifest> ExpectationManifests { get; init; } = [];
+
+    /// <summary>Expectation results recorded in the context.</summary>
+    public IReadOnlyList<ExpectationResult> ExpectationResults { get; init; } = [];
+
     /// <summary>Hash algorithm used for state and content fingerprints.</summary>
     public string HashAlgorithm { get; init; } = Audit.HashAlgorithm;
 

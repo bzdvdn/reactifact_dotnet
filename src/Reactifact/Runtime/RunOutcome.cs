@@ -23,4 +23,7 @@ public enum RunOutcome
 
     /// <summary>The acting principal's cross-turn quota was exhausted.</summary>
     QuotaExceeded,
+
+    /// <summary>A standalone call failed (for example an MCP tool call trace).</summary>
+    Error,
 }

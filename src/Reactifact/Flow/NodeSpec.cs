@@ -12,6 +12,8 @@ internal sealed class NodeSpec
     public int Priority { get; init; }
     public Scope? Scope { get; init; }
     public FlowStage? Stage { get; init; }
+    public IReadOnlyList<Expectation> Expectations { get; init; } = [];
+    public ExpectationAction OnExpectationViolation { get; init; } = ExpectationAction.Block;
 
     public PortState PrimaryPortState() => new()
     {

@@ -293,8 +293,7 @@ public static class SupportFlow
     /// <summary>
     /// <see cref="ApprovalState.Stale"/>, <see cref="ApprovalState.Expired"/> or
     /// <see cref="ApprovalState.Unverifiable"/> when an approval cannot be
-    /// applied; <see cref="ApprovalState.Legacy"/> for a valid untagged legacy
-    /// binding; null for a valid current-scheme approval.
+    /// applied; null for a valid current-scheme approval.
     /// </summary>
     public static ApprovalState? GetApprovalState(
         Artifact<PendingQuestion> question,
@@ -344,37 +343,25 @@ public static class SupportFlow
         }
         var algorithm = ReadNote(notes!, "decision_hash_algorithm");
         var canonicalization = ReadNote(notes!, "decision_hash_canonicalization");
-        var legacy = string.IsNullOrEmpty(algorithm) && string.IsNullOrEmpty(canonicalization);
-        if (legacy)
+        if (string.IsNullOrEmpty(algorithm))
         {
-            // Pre-tag questions had no hash tags; verify with the frozen
-            // canonicalizer and surface LEGACY instead of mass STALE.
-            canonicalization = LegacyCanonicalJsonV1.CanonicalizationVersion;
+            return (ApprovalState.Unverifiable,
+                "the approval is missing its hash algorithm; please re-ask or drain it", "");
         }
-        else
+        if (!string.Equals(algorithm, Audit.HashAlgorithm, StringComparison.Ordinal))
         {
-            if (string.IsNullOrEmpty(algorithm))
-            {
-                return (ApprovalState.Unverifiable,
-                    "the approval is missing its hash algorithm; please re-ask or drain it", "");
-            }
-            if (!string.Equals(algorithm, Audit.HashAlgorithm, StringComparison.Ordinal))
-            {
-                return (ApprovalState.Unverifiable,
-                    "the approval was bound to a different hash algorithm; please re-ask or drain it", "");
-            }
-            if (string.IsNullOrEmpty(canonicalization))
-            {
-                return (ApprovalState.Unverifiable,
-                    "the approval is missing its hash canonicalization; please re-ask or drain it", "");
-            }
+            return (ApprovalState.Unverifiable,
+                "the approval was bound to a different hash algorithm; please re-ask or drain it", "");
+        }
+        if (string.IsNullOrEmpty(canonicalization))
+        {
+            return (ApprovalState.Unverifiable,
+                "the approval is missing its hash canonicalization; please re-ask or drain it", "");
         }
         string expectedHash;
         try
         {
-            expectedHash = legacy
-                ? LegacyCanonicalJsonV1.DataHash(decision.Data)
-                : Audit.DataHash(decision.Data, canonicalization);
+            expectedHash = Audit.DataHash(decision.Data, canonicalization);
         }
         catch (ArgumentException)
         {
@@ -399,7 +386,7 @@ public static class SupportFlow
                     canonicalization);
             }
         }
-        return (legacy ? ApprovalState.Legacy : null, "", canonicalization);
+        return (null, "", canonicalization);
     }
 
     private static string QuestionIdOf(string answerArtifactId)

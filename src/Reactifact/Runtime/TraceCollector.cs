@@ -8,6 +8,7 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt, 
     private readonly List<NodeSpan> _spans = [];
     private readonly List<ToolCallSpan> _toolCalls = [];
     private readonly List<LlmCallSpan> _llmCalls = [];
+    private readonly List<TraceDecision> _decisions = [];
     private int _toolSequence;
     private int _llmSequence;
 
@@ -20,6 +21,8 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt, 
 
     public void AddLlmCall(LlmCallSpan span) =>
         _llmCalls.Add(span with { Sequence = Interlocked.Increment(ref _llmSequence) });
+
+    public void AddDecision(TraceDecision decision) => _decisions.Add(decision);
 
     public RunTrace Build(RunStats stats, string hash)
     {
@@ -55,6 +58,7 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt, 
             Spans = spans,
             ToolCalls = _toolCalls.OrderBy(span => span.Sequence).ToArray(),
             LlmCalls = _llmCalls.OrderBy(span => span.Sequence).ToArray(),
+            Decisions = _decisions.ToArray(),
             AskedQuestionIds = asked,
             ResumedQuestionIds = resumed,
             ResumedQuestionId = resumed.FirstOrDefault() ?? "",

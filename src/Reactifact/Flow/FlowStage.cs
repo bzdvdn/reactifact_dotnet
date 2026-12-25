@@ -32,17 +32,22 @@ public sealed class FlowStage
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
+    /// <param name="expectations">Optional typed expectations checked on artifacts produced by this node before commit.</param>
+    /// <param name="onExpectationViolation">Whether a failed expectation blocks the commit or only records a result artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext<TOut>, NodeOutput<TOut>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentNullException.ThrowIfNull(compute);
         return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
-            ctx => Task.FromResult((NodeOutput)compute(new NodeContext<TOut>(ctx))));
+            ctx => Task.FromResult((NodeOutput)compute(new NodeContext<TOut>(ctx))),
+            expectations, onExpectationViolation);
     }
 
     /// <summary>Registers an asynchronous node in this stage; may return a typed or base <see cref="NodeOutput"/>.</summary>
@@ -52,17 +57,22 @@ public sealed class FlowStage
     /// <param name="provenance">Default relation from triggering inputs to produced artifacts; null disables it.</param>
     /// <param name="priority">Lower values run and commit first within a generation.</param>
     /// <param name="scope">Optional payload field used to correlate inputs with the trigger artifact.</param>
+    /// <param name="expectations">Optional typed expectations checked on artifacts produced by this node before commit.</param>
+    /// <param name="onExpectationViolation">Whether a failed expectation blocks the commit or only records a result artifact.</param>
     public NodeHandle<TOut> Node<TOut>(
         string name,
         Func<NodeContext<TOut>, Task<NodeOutput<TOut>>> compute,
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentNullException.ThrowIfNull(compute);
         return Flow.RegisterNode<TOut>(name, inputs, provenance, priority, this, scope,
-            async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false));
+            async ctx => (NodeOutput)await compute(new NodeContext<TOut>(ctx)).ConfigureAwait(false),
+            expectations, onExpectationViolation);
     }
 
     /// <summary>Registers a bindable node method in this stage with automatic parameter injection.</summary>
@@ -72,7 +82,9 @@ public sealed class FlowStage
         IReadOnlyDictionary<string, Port>? inputs = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(compute);
@@ -80,7 +92,7 @@ public sealed class FlowStage
         {
             bound = NodeMethodBinder.Bind<TOut>(name, compute, inputs);
         }
-        return Node<TOut>(name, bound!, inputs, provenance, priority, scope);
+        return Node<TOut>(name, bound!, inputs, provenance, priority, scope, expectations, onExpectationViolation);
     }
 
     /// <summary>Registers a bindable node method without an explicit name; defaults to the method name.</summary>
@@ -90,9 +102,12 @@ public sealed class FlowStage
         string? name = null,
         string? provenance = Relations.DerivedFrom,
         int priority = 0,
-        Scope? scope = null)
+        Scope? scope = null,
+        IReadOnlyList<Expectation>? expectations = null,
+        ExpectationAction onExpectationViolation = ExpectationAction.Block)
     {
         ArgumentNullException.ThrowIfNull(compute);
-        return Node<TOut>(name ?? compute.Method.Name, compute, inputs, provenance, priority, scope);
+        return Node<TOut>(name ?? compute.Method.Name, compute, inputs, provenance, priority, scope,
+            expectations, onExpectationViolation);
     }
 }

@@ -1,7 +1,7 @@
 namespace Reactifact;
 
 /// <summary>Compiled node with input resolution, join correlation and event matching helpers.</summary>
-internal sealed class CompiledNode(NodeSpec spec)
+internal sealed class CompiledNode(NodeSpec spec, string expectationManifestSha256 = "")
 {
     public NodeSpec Spec { get; } = spec;
     public string Name => Spec.Name;
@@ -11,6 +11,9 @@ internal sealed class CompiledNode(NodeSpec spec)
     public Scope? Scope => Spec.Scope;
     public Type OutputType => Spec.OutputType;
     public FlowStage? Stage => Spec.Stage;
+    public IReadOnlyList<Expectation> Expectations => Spec.Expectations;
+    public ExpectationAction OnExpectationViolation => Spec.OnExpectationViolation;
+    public string ExpectationManifestSha256 { get; } = expectationManifestSha256;
 
     public bool MatchesEvent(ArtifactEvent evt, IReadOnlyContext context) =>
         Bindings.Any(b => b.Value.IsTrigger && b.Value.MatchesEvent(evt, context));

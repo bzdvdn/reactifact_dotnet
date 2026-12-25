@@ -157,6 +157,7 @@ public sealed class Application
         }
         try
         {
+            SeedExpectationManifest(context);
             var runtime = new Runtime(_pipeline, _config, effective, _resourceContext);
             var stats = await runtime.RunAsync(context, budget, cancellationToken: cancellationToken, progress: progress)
                 .ConfigureAwait(false);
@@ -168,6 +169,20 @@ public sealed class Application
             {
                 await perRun.DisposeAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    private void SeedExpectationManifest(Context context)
+    {
+        var manifest = _pipeline.ExpectationManifest;
+        if (manifest.Expectations.Count == 0)
+        {
+            return;
+        }
+        var id = $"expectation-manifest:{manifest.ManifestSha256}";
+        if (context.Get(id) is null)
+        {
+            context.Create(manifest, id);
         }
     }
 
