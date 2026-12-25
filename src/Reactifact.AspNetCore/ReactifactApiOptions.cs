@@ -14,7 +14,15 @@ public sealed class ReactifactApiOptions
     /// <summary>Optional route prefix, for example <c>/api/reactifact</c>.</summary>
     public string PathPrefix { get; set; } = "";
 
-    /// <summary>Optional trace store; when set the application saves traces there and <c>/traces</c> serves them.</summary>
+    /// <summary>
+    /// Optional browser dashboard id used to namespace table column and saved
+    /// view preferences in localStorage. Empty keeps the historical shared keys.
+    /// </summary>
+    public string DashboardId { get; set; } = "";
+
+    /// <summary>
+    /// Optional trace store; when set the application saves traces there and <c>/traces</c> serves them.
+    /// </summary>
     public ITraceStore? TraceStore { get; set; }
 
     /// <summary>Enable in-memory run traces when no <see cref="TraceStore"/> is supplied (default true).</summary>

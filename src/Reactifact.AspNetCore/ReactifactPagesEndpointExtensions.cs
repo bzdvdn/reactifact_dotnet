@@ -25,14 +25,15 @@ public static class ReactifactPagesEndpointExtensions
         string? templateDirectory = null,
         IReadOnlyList<TraceColumn>? traceColumns = null,
         Func<HttpContext, string?>? ownerResolver = null,
-        bool allowUnownedTraces = false)
+        bool allowUnownedTraces = false,
+        string? dashboardId = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(store);
         var normalized = NormalizePrefix(prefix);
         var group = endpoints.MapGroup(normalized);
         MapTracePages(group, store, normalized, title, templateDirectory, traceColumns,
-            ownerResolver, allowUnownedTraces);
+            ownerResolver, allowUnownedTraces, dashboardId);
         EndpointSecurity.ApplyAuto(endpoints, group);
         return group;
     }
@@ -67,11 +68,12 @@ public static class ReactifactPagesEndpointExtensions
         string? templateDirectory = null,
         IReadOnlyList<TraceColumn>? traceColumns = null,
         Func<HttpContext, string?>? ownerResolver = null,
-        bool allowUnownedTraces = false)
+        bool allowUnownedTraces = false,
+        string? dashboardId = null)
     {
         _ = title;
         UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory, traceColumns,
-            ownerResolver, allowUnownedTraces);
+            ownerResolver, allowUnownedTraces, dashboardId);
         group.MapGet("/api/traces", () =>
             Results.Json(store?.List() ?? [], JsonDefaults.Options));
         group.MapGet("/api/traces/latest", () =>

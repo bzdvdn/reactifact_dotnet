@@ -352,4 +352,33 @@ public class TraceDashboardTests
         Assert.Contains("HITL inbox", await http.GetStringAsync("/hitl"));
         Assert.Contains("Sessions", await http.GetStringAsync("/sessions"));
     }
+
+    [Fact]
+    public async Task Multiple_Trace_Dashboards_Namespace_Browser_Preferences()
+    {
+        var store = new InMemoryTraceStore();
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var web = builder.Build();
+        web.MapReactifactTracePages(store, prefix: "/chat", dashboardId: "chat");
+        web.MapReactifactTracePages(store, prefix: "/mcp", dashboardId: "mcp");
+        await web.StartAsync();
+        await using var host = web;
+        using var http = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var chat = await http.GetStringAsync("/chat/traces");
+        Assert.Contains("const DASHBOARD_ID=\"chat\";", chat);
+        Assert.Contains("reactifact-views:'+DASHBOARD_ID", chat);
+        var mcp = await http.GetStringAsync("/mcp/traces");
+        Assert.Contains("const DASHBOARD_ID=\"mcp\";", mcp);
+        Assert.Contains("reactifact-columns:'+DASHBOARD_ID", mcp);
+
+        var legacy = await StartAsync();
+        await using var legacyHost = legacy.Web;
+        using var legacyHttp = legacy.Client;
+        var defaultPage = await legacyHttp.GetStringAsync("/traces");
+        Assert.Contains("const DASHBOARD_ID=\"\";", defaultPage);
+        Assert.Contains("reactifact-views", defaultPage);
+    }
 }

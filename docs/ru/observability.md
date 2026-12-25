@@ -15,7 +15,9 @@
 - `ToolCallSpan` и `LlmCallSpan` (сообщения, ответ, reasoning, tool calls,
   токены), если провайдеры/инструменты трассируются;
 - `SessionId`, `Scope`, `Branch`, `ParentRunId` (из `ResourceContext`), id
-  заданных/возобновлённых вопросов, `Metadata`, `TraceTruncated`.
+  заданных/возобновлённых вопросов, `Metadata`, `TraceTruncated`;
+- `Decisions` — структурированные policy/validation-решения, например
+  `expectation_failed`.
 
 `RunConfig.Resources.Redactor` (`IRedactor`, `RegexRedactor`, `NoopRedactor`)
 редактирует текст трасс (preview артефактов, LLM-сообщения/ответы/reasoning,
@@ -41,6 +43,23 @@ ASP.NET Core адаптер отдаёт Python-паритетные HTML-стр
   проецируют поля сессии/запуска (например `Question`, `Answer`, `Sources`).
   JSON-массивы выводятся как JSON-текст (как в Python), а короткие и полные
   имена типов в contract-чипах схлопываются в один полный.
+
+### Несколько дашбордов трасс
+
+`MapReactifactTracePages` принимает `dashboardId` (а `MapReactifact` —
+`ReactifactApiOptions.DashboardId`) вместе с `prefix` и `traceColumns`.
+Несколько дашбордов могут делить один `ITraceStore` с разными префиксами,
+scope, колонками и id; ключи localStorage для видимых колонок и сохранённых
+views получают префикс `reactifact-columns:<id>` / `reactifact-views:<id>`,
+а вызовы без id сохраняют `reactifact-columns` / `reactifact-views`.
+
+```csharp
+web.MapReactifactTracePages(store, prefix: "/chat", dashboardId: "chat",
+    traceColumns: TraceColumns.Chat());
+web.MapReactifactTracePages(store, prefix: "/mcp", dashboardId: "mcp",
+    traceColumns: McpTraceColumns.Default());
+```
+
 
 ## Структурированные логи (`Reactifact.Logging`)
 

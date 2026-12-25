@@ -67,7 +67,7 @@ public static class ReactifactEndpointRouteBuilderExtensions
             group, effective, prefix, "Reactifact contracts", options.TemplateDirectory);
         ReactifactPagesEndpointExtensions.MapTracePages(
             group, store, prefix, "Reactifact traces", options.TemplateDirectory, options.TraceColumns,
-            options.OwnerResolver, options.AllowUnownedTraces);
+            options.OwnerResolver, options.AllowUnownedTraces, options.DashboardId);
         EndpointSecurity.Apply(endpoints, group, options.RequireAuthorization);
         return group;
     }

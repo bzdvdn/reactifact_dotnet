@@ -82,8 +82,8 @@ package boundaries.
   canonicalizers; `FixtureCase`/`FixtureManifest`/`CalibrationReport`/
   `CalibrateExtractorAsync`; FinTechAudit captures; hardened Support example
   (`refund:{order_id}`, decision-hash algorithm/canonicalization tags,
-  `ApprovalState` incl. `Legacy`/`Unverifiable`, `ApprovalHashCanonicalization`,
-  frozen legacy canonicalizer vector, strict numeric/currency token validation).
+  `ApprovalState` incl. `Unverifiable`, `ApprovalHashCanonicalization`,
+  strict numeric/currency token validation).
 - **Join ambiguity and replay provenance (v0.53):** duplicate artifact-type
   rejection in `Flow.Join`; fail-loud `AmbiguousJoinError` before commit with
   candidates/node/event/run/generation/context hash and `ToDictionary()`;
@@ -111,6 +111,14 @@ package boundaries.
   (prompt masking free-text/typed report), `Reactifact.CodeReview` (diff
   review), `Reactifact.ForkLab` (branch/merge research) and
   `Reactifact.Workspaces` (multi-app scoped trace dashboards).
+
+- **Typed expectations, shared approval state, MCP tracing and multi-dashboard (0.46 parity):**
+  `Expectation`/`ExpectationOp`/`ExpectationAction`/`ExpectationManifest`/
+  `ExpectationResult`/`ExpectationViolation` with pre-commit BLOCK/FLAG checks,
+  manifest seeding and `AuditReport` fields; shared `ApprovalState` moved into
+  core; standalone MCP server call traces
+  (`McpTraceConfig`, `McpRequestInfo`, `McpToolCall`, `McpTraceColumns`);
+  `dashboardId` namespace isolation for multiple trace dashboards.
 
 ## Design differences
 

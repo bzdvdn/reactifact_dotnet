@@ -15,7 +15,9 @@ A `RunTrace` records:
 - `ToolCallSpan`s and `LlmCallSpan`s (messages, response, reasoning, tool calls,
   token usage) when providers/tools are traced;
 - `SessionId`, `Scope`, `Branch`, `ParentRunId` (from `ResourceContext`),
-  pending question ids/resumed ids, `Metadata` and `TraceTruncated`.
+  pending question ids/resumed ids, `Metadata` and `TraceTruncated`;
+- `Decisions` — structured policy/validation decisions such as
+  `expectation_failed`.
 
 `RunConfig.Resources.Redactor` (`IRedactor`, `RegexRedactor`, `NoopRedactor`)
 redacts trace text (artifact preview data, LLM messages/responses/reasoning,
@@ -42,6 +44,22 @@ The ASP.NET Core adapter serves Python-parity HTML views and JSON APIs:
   project session/run field values (for example `Question`, `Answer`,
   `Sources`) into list views. JSON arrays are rendered as JSON text (matching
   Python), and contract chips merge short and fully qualified type names.
+
+### Multiple trace dashboards
+
+`MapReactifactTracePages` accepts `dashboardId` (and `MapReactifact` exposes
+`ReactifactApiOptions.DashboardId`) next to `prefix` and `traceColumns`.
+Several dashboards can share one `ITraceStore` with distinct prefixes, scopes,
+columns and ids; the browser localStorage keys for visible columns and saved
+views are namespaced as `reactifact-columns:<id>` / `reactifact-views:<id>`,
+while unscoped calls keep `reactifact-columns` / `reactifact-views`.
+
+```csharp
+web.MapReactifactTracePages(store, prefix: "/chat", dashboardId: "chat",
+    traceColumns: TraceColumns.Chat());
+web.MapReactifactTracePages(store, prefix: "/mcp", dashboardId: "mcp",
+    traceColumns: McpTraceColumns.Default());
+```
 
 ## Structured logging (`Reactifact.Logging`)
 

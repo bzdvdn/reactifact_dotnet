@@ -258,6 +258,48 @@ interfaces with OpenAI-compatible HTTP implementations:
   from `VIDEO_PROVIDER` and API keys, and `PollAsync` tolerates transient fetch
   failures.
 
+## MCP server tracing
+
+`McpServer` accepts an optional `McpTraceConfig` (constructor parameter
+`tracing`). Every `tools/call` can be recorded as a standalone `RunTrace` with
+one `NodeSpan` (`Node = "mcp"`, `Stage = "mcp"`), a `ToolCallSpan` and a typed
+`McpToolCall` write reference (`tool`, `arguments`, `resultPreview`,
+`isError`, `error`, `durationMs`):
+
+```csharp
+var server = new McpServer(tools, tracing: new McpTraceConfig
+{
+    TraceStore = store, // ITraceStore or IAsyncTraceStore
+    ContextFactory = info => new McpTraceContext
+    {
+        Scope = "mcp:prod:demo",
+        SessionId = "mcp:session-1",
+        Metadata = new Dictionary<string, string> { ["app_type"] = "demo" },
+    },
+    RecordArguments = true,
+    RecordOutput = true,
+    Redactor = new RegexRedactor(),
+    MaxDataChars = 4000,
+    ClassifyError = result => result is string text && text.StartsWith("error", StringComparison.OrdinalIgnoreCase)
+        ? text
+        : null,
+});
+```
+
+Pass host metadata through `HandleRequestAsync(request, requestInfo)` or
+`HandleJsonAsync(json, requestInfo)` using `McpRequestInfo` (`Tool`,
+`RequestId`, `Transport`, `ProtocolVersion`, `ClientName`, `ClientVersion`,
+`SessionId`); non-empty fields and `channel = "mcp"` land on
+`RunTrace.Metadata`. `Initialize` captures protocol version and client info
+for later calls; `ServeStdioAsync` defaults transport to `stdio`.
+`RecordArguments` is off by default; sensitive keys (`token`, `secret`,
+`password`, `authorization`, `cookie`, `api_key`, `apikey`) are masked unless
+`SensitiveKeys` is emptied; both arguments and output are redacted and bounded.
+`ClassifyError` marks application-level error payloads in the trace without
+changing the MCP response. Tracing failures are logged and never fail the tool.
+`McpTraceColumns.Default()` provides a ready `"MCP tool"` `TraceColumn` for the
+typed `McpToolCall` artifact. `TraceStoreProvider` resolves the store per call.
+
 ## A2A (Agent2Agent)
 
 `Reactifact.A2A` speaks the JSON-RPC A2A 0.3 wire shape over HTTP:

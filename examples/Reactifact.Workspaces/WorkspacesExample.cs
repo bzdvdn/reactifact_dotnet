@@ -186,6 +186,7 @@ public static class WorkspacesExample
         web.MapReactifact(researchApp, options =>
         {
             options.PathPrefix = "/research";
+            options.DashboardId = "research";
             options.TraceStore = researchTraces;
             options.IncludeTrace = true;
             options.TraceColumns =
@@ -209,6 +210,7 @@ public static class WorkspacesExample
         web.MapReactifact(opsApp, options =>
         {
             options.PathPrefix = "/ops";
+            options.DashboardId = "ops";
             options.TraceStore = opsTraces;
             options.IncludeTrace = true;
             options.TraceColumns = DevOpsServer.BuildTraceColumns();

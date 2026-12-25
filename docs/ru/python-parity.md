@@ -81,9 +81,8 @@ Reactifact для .NET — порт Python-фреймворка
   canonicalizer-ы; `FixtureCase`/`FixtureManifest`/`CalibrationReport`/
   `CalibrateExtractorAsync`; captures в FinTechAudit; усиленный Support-пример
   (`refund:{order_id}`, теги алгоритма/канонизации хеша решения,
-  `ApprovalState` включая `Legacy`/`Unverifiable`, `ApprovalHashCanonicalization`,
-  замороженный legacy canonicalizer с тестовым вектором, строгая проверка
-  числовых/валютных токенов).
+  `ApprovalState` включая `Unverifiable`, `ApprovalHashCanonicalization`,
+  строгая проверка числовых/валютных токенов).
 - **Неоднозначные join и replay-провенанс (v0.53):** запрет duplicate
   artifact type в `Flow.Join`; fail-loud `AmbiguousJoinError` до коммита с
   кандидатами/node/event/run/generation/context hash и `ToDictionary()`;
@@ -113,6 +112,15 @@ Reactifact для .NET — порт Python-фреймворка
   отчёта), `Reactifact.CodeReview` (ревью diff), `Reactifact.ForkLab`
   (ветвление/merge в исследовании) и `Reactifact.Workspaces` (несколько
   приложений с раздельными trace-дашбордами).
+
+- **Типизированные expectations, общий approval state, MCP-трассировка и несколько дашбордов (паритет 0.46):**
+  `Expectation`/`ExpectationOp`/`ExpectationAction`/`ExpectationManifest`/
+  `ExpectationResult`/`ExpectationViolation` с pre-commit проверками BLOCK/FLAG,
+  засеванием манифеста и полями `AuditReport`; общий `ApprovalState` перенесён
+  в core; standalone-трассы вызовов
+  MCP-сервера (`McpTraceConfig`, `McpRequestInfo`, `McpToolCall`,
+  `McpTraceColumns`); изоляция браузерных настроек по `dashboardId` для
+  нескольких дашбордов трасс.
 
 ## Отличия дизайна
 

@@ -21,15 +21,49 @@ type Reactifact.Mcp.McpException : System.Exception | System.Runtime.Serializati
   ctor (System.String, System.Nullable<System.Int32>, System.String)
   prop System.Nullable<System.Int32> Code { get; }
   prop System.String ErrorData { get; }
+type Reactifact.Mcp.McpRequestInfo : System.Object | System.IEquatable<Reactifact.Mcp.McpRequestInfo>
+  ctor ()
+  prop System.String ClientName { get; set; }
+  prop System.String ClientVersion { get; set; }
+  prop System.String ProtocolVersion { get; set; }
+  prop System.String RequestId { get; set; }
+  prop System.String SessionId { get; set; }
+  prop System.String Tool { get; set; }
+  prop System.String Transport { get; set; }
+  method Reactifact.Mcp.McpRequestInfo <Clone>$()
+  method System.Boolean Equals(Reactifact.Mcp.McpRequestInfo)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> ToMetadata()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Mcp.McpRequestInfo, Reactifact.Mcp.McpRequestInfo)
+  method static System.Boolean op_Inequality(Reactifact.Mcp.McpRequestInfo, Reactifact.Mcp.McpRequestInfo)
 type Reactifact.Mcp.McpServer : System.Object
-  ctor (System.Collections.Generic.IEnumerable<Reactifact.AI.LLMTool>, Reactifact.Context, System.String, System.String, Reactifact.RuntimeResources)
+  ctor (System.Collections.Generic.IEnumerable<Reactifact.AI.LLMTool>, Reactifact.Context, System.String, System.String, Reactifact.RuntimeResources, Reactifact.Mcp.McpTraceConfig)
   prop Reactifact.Context Context { get; }
   prop System.String Instructions { get; }
   prop System.String Name { get; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> Tools { get; }
+  method System.Threading.Tasks.ValueTask<System.String> HandleJsonAsync(System.String, Reactifact.Mcp.McpRequestInfo, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.String> HandleJsonAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Nullable<System.Text.Json.JsonElement>> HandleRequestAsync(System.Text.Json.JsonElement, Reactifact.Mcp.McpRequestInfo, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Nullable<System.Text.Json.JsonElement>> HandleRequestAsync(System.Text.Json.JsonElement, System.Threading.CancellationToken)
   method System.Threading.Tasks.Task ServeStdioAsync(System.IO.TextReader, System.IO.TextWriter, System.Threading.CancellationToken)
+type Reactifact.Mcp.McpToolCall : System.Object | System.IEquatable<Reactifact.Mcp.McpToolCall>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Arguments { get; set; }
+  prop System.Double DurationMs { get; set; }
+  prop System.String Error { get; set; }
+  prop System.Boolean IsError { get; set; }
+  prop System.String ResultPreview { get; set; }
+  prop System.String Tool { get; set; }
+  method Reactifact.Mcp.McpToolCall <Clone>$()
+  method System.Boolean Equals(Reactifact.Mcp.McpToolCall)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Mcp.McpToolCall, Reactifact.Mcp.McpToolCall)
+  method static System.Boolean op_Inequality(Reactifact.Mcp.McpToolCall, Reactifact.Mcp.McpToolCall)
 type Reactifact.Mcp.McpToolResult : System.Object | System.IEquatable<Reactifact.Mcp.McpToolResult>
   ctor (System.String, System.Boolean, System.Nullable<System.Text.Json.JsonElement>)
   prop System.Nullable<System.Text.Json.JsonElement> Data { get; set; }
@@ -43,3 +77,31 @@ type Reactifact.Mcp.McpToolResult : System.Object | System.IEquatable<Reactifact
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.Mcp.McpToolResult, Reactifact.Mcp.McpToolResult)
   method static System.Boolean op_Inequality(Reactifact.Mcp.McpToolResult, Reactifact.Mcp.McpToolResult)
+type Reactifact.Mcp.McpTraceColumns : System.Object
+  method static System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn> Default()
+type Reactifact.Mcp.McpTraceConfig : System.Object
+  ctor ()
+  prop System.Func<System.Object, System.String> ClassifyError { get; set; }
+  prop Reactifact.Mcp.McpTraceContext Context { get; set; }
+  prop System.Func<Reactifact.Mcp.McpRequestInfo, Reactifact.Mcp.McpTraceContext> ContextFactory { get; set; }
+  prop static System.Collections.Generic.IReadOnlyList<System.String> DefaultSensitiveKeys { get; }
+  prop System.String FlowName { get; set; }
+  prop System.Nullable<System.Int32> MaxDataChars { get; set; }
+  prop System.Boolean RecordArguments { get; set; }
+  prop System.Boolean RecordOutput { get; set; }
+  prop Reactifact.IRedactor Redactor { get; set; }
+  prop System.Collections.Generic.IReadOnlyList<System.String> SensitiveKeys { get; set; }
+  prop Reactifact.ITraceStore TraceStore { get; set; }
+  prop System.Func<Reactifact.ITraceStore> TraceStoreProvider { get; set; }
+type Reactifact.Mcp.McpTraceContext : System.Object | System.IEquatable<Reactifact.Mcp.McpTraceContext>
+  ctor ()
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Metadata { get; set; }
+  prop System.String Scope { get; set; }
+  prop System.String SessionId { get; set; }
+  method Reactifact.Mcp.McpTraceContext <Clone>$()
+  method System.Boolean Equals(Reactifact.Mcp.McpTraceContext)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
+  method static System.Boolean op_Equality(Reactifact.Mcp.McpTraceContext, Reactifact.Mcp.McpTraceContext)
+  method static System.Boolean op_Inequality(Reactifact.Mcp.McpTraceContext, Reactifact.Mcp.McpTraceContext)

@@ -59,6 +59,7 @@ type Reactifact.AspNetCore.ReactifactApiOptions : System.Object
   ctor ()
   prop System.Boolean AllowUnownedTraces { get; set; }
   prop System.Boolean CollectTraces { get; set; }
+  prop System.String DashboardId { get; set; }
   prop System.Boolean ExposeErrorDetails { get; set; }
   prop System.Boolean IncludeTrace { get; set; }
   prop System.Int32 MaxInMemoryTraces { get; set; }
@@ -93,7 +94,7 @@ type Reactifact.AspNetCore.ReactifactEndpointRouteBuilderExtensions : System.Obj
   method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifact(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.Action<Reactifact.AspNetCore.ReactifactApiOptions>)
 type Reactifact.AspNetCore.ReactifactPagesEndpointExtensions : System.Object
   method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactContractsPage(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, System.String, System.String, System.String)
-  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactTracePages(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.ITraceStore, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn>, System.Func<Microsoft.AspNetCore.Http.HttpContext, System.String>, System.Boolean)
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactTracePages(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.ITraceStore, System.String, System.String, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.TraceColumn>, System.Func<Microsoft.AspNetCore.Http.HttpContext, System.String>, System.Boolean, System.String)
 type Reactifact.AspNetCore.RunResponse : System.Object | System.IEquatable<Reactifact.AspNetCore.RunResponse>
   ctor ()
   prop System.Collections.Generic.IReadOnlyList<Reactifact.AspNetCore.ArtifactResponse> Artifacts { get; set; }

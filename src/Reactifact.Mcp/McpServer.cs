@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Reactifact.AI;
 
 namespace Reactifact.Mcp;
@@ -13,6 +15,10 @@ public sealed class McpServer
     private readonly IReadOnlyList<LLMTool> _tools;
     private readonly RuntimeResources _resources;
     private readonly JsonSerializerOptions _json = Reactifact.JsonDefaults.Options;
+    private readonly McpTracer? _tracer;
+    private string _protocolVersion = "2025-03-26";
+    private string _clientName = "";
+    private string _clientVersion = "";
 
     /// <summary>Creates an MCP server handler.</summary>
     /// <param name="tools">Tools exposed as MCP tools.</param>
@@ -20,18 +26,22 @@ public sealed class McpServer
     /// <param name="name">Server name (default <c>reactifact</c>).</param>
     /// <param name="instructions">Optional server instructions.</param>
     /// <param name="resources">Resources passed to tool handlers.</param>
+    /// <param name="tracing">Optional standalone trace configuration for <c>tools/call</c> requests.</param>
     public McpServer(
         IEnumerable<LLMTool>? tools = null,
         Context? context = null,
         string name = "reactifact",
         string instructions = "",
-        RuntimeResources? resources = null)
+        RuntimeResources? resources = null,
+        McpTraceConfig? tracing = null)
     {
         _tools = tools?.ToArray() ?? [];
         Context = context;
         Name = string.IsNullOrWhiteSpace(name) ? "reactifact" : name;
         Instructions = instructions ?? "";
         _resources = resources ?? new RuntimeResources();
+        var logger = _resources.LoggerFactory?.CreateLogger("Reactifact.Mcp");
+        _tracer = tracing is null ? null : new McpTracer(tracing, logger);
     }
 
     /// <summary>Server name advertised during <c>initialize</c>.</summary>
@@ -47,8 +57,18 @@ public sealed class McpServer
     public IReadOnlyList<LLMTool> Tools => _tools;
 
     /// <summary>Handles one parsed JSON-RPC request or notification; returns null for notifications.</summary>
+    public ValueTask<JsonElement?> HandleRequestAsync(
+        JsonElement request,
+        CancellationToken cancellationToken = default) =>
+        HandleRequestAsync(request, requestInfo: null, cancellationToken);
+
+    /// <summary>
+    /// Handles one parsed JSON-RPC request with optional MCP transport/session
+    /// metadata used by standalone call tracing.
+    /// </summary>
     public async ValueTask<JsonElement?> HandleRequestAsync(
         JsonElement request,
+        McpRequestInfo? requestInfo,
         CancellationToken cancellationToken = default)
     {
         if (request.ValueKind != JsonValueKind.Object)
@@ -75,10 +95,10 @@ public sealed class McpServer
         {
             object? result = method switch
             {
-                "initialize" => Initialize(),
+                "initialize" => Initialize(parameters),
                 "ping" => new Dictionary<string, object?>(),
                 "tools/list" => ListTools(),
-                "tools/call" => await CallToolAsync(parameters, cancellationToken).ConfigureAwait(false),
+                "tools/call" => await CallToolAsync(parameters, requestInfo, cancellationToken).ConfigureAwait(false),
                 "resources/list" => new Dictionary<string, object?> { ["resources"] = Array.Empty<object>() },
                 "resources/templates/list" => ListResourceTemplates(),
                 "resources/read" => ReadResource(parameters),
@@ -104,7 +124,17 @@ public sealed class McpServer
     }
 
     /// <summary>Handles one JSON-RPC request string and returns the response JSON (null for notifications).</summary>
-    public async ValueTask<string?> HandleJsonAsync(string json, CancellationToken cancellationToken = default)
+    public ValueTask<string?> HandleJsonAsync(string json, CancellationToken cancellationToken = default) =>
+        HandleJsonAsync(json, requestInfo: null, cancellationToken);
+
+    /// <summary>
+    /// Handles one JSON-RPC request string with optional MCP transport/session
+    /// metadata used by standalone call tracing.
+    /// </summary>
+    public async ValueTask<string?> HandleJsonAsync(
+        string json,
+        McpRequestInfo? requestInfo,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
         JsonDocument document;
@@ -118,7 +148,8 @@ public sealed class McpServer
         }
         using (document)
         {
-            var response = await HandleRequestAsync(document.RootElement, cancellationToken).ConfigureAwait(false);
+            var response = await HandleRequestAsync(document.RootElement, requestInfo, cancellationToken)
+                .ConfigureAwait(false);
             return response is null ? null : JsonSerializer.Serialize(response.Value, _json);
         }
     }
@@ -137,7 +168,10 @@ public sealed class McpServer
             {
                 continue;
             }
-            var response = await HandleJsonAsync(line, cancellationToken).ConfigureAwait(false);
+            var response = await HandleJsonAsync(
+                line,
+                new McpRequestInfo { Transport = "stdio" },
+                cancellationToken).ConfigureAwait(false);
             if (response is not null)
             {
                 await output.WriteLineAsync(response).ConfigureAwait(false);
@@ -146,26 +180,67 @@ public sealed class McpServer
         }
     }
 
-    private Dictionary<string, object?> Initialize() => new()
+    private Dictionary<string, object?> Initialize(JsonElement parameters)
     {
-        ["protocolVersion"] = "2025-03-26",
-        ["capabilities"] = new Dictionary<string, object?>
+        if (parameters.ValueKind == JsonValueKind.Object)
         {
-            ["tools"] = new Dictionary<string, object?> { ["listChanged"] = false },
-            ["resources"] = new Dictionary<string, object?>
+            if (parameters.TryGetProperty("protocolVersion", out var protocolVersion) &&
+                protocolVersion.ValueKind == JsonValueKind.String &&
+                protocolVersion.GetString() is { Length: > 0 } version)
             {
-                ["subscribe"] = false,
-                ["listChanged"] = false,
-            },
-            ["prompts"] = new Dictionary<string, object?> { ["listChanged"] = false },
-        },
-        ["serverInfo"] = new Dictionary<string, object?>
+                _protocolVersion = version;
+            }
+            if (parameters.TryGetProperty("clientInfo", out var clientInfo) &&
+                clientInfo.ValueKind == JsonValueKind.Object)
+            {
+                if (clientInfo.TryGetProperty("name", out var clientName) &&
+                    clientName.ValueKind == JsonValueKind.String)
+                {
+                    _clientName = clientName.GetString() ?? "";
+                }
+                if (clientInfo.TryGetProperty("version", out var clientVersion) &&
+                    clientVersion.ValueKind == JsonValueKind.String)
+                {
+                    _clientVersion = clientVersion.GetString() ?? "";
+                }
+            }
+        }
+        return new Dictionary<string, object?>
         {
-            ["name"] = Name,
-            ["version"] = typeof(McpServer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0",
-        },
-        ["instructions"] = Instructions,
-    };
+            ["protocolVersion"] = _protocolVersion,
+            ["capabilities"] = new Dictionary<string, object?>
+            {
+                ["tools"] = new Dictionary<string, object?> { ["listChanged"] = false },
+                ["resources"] = new Dictionary<string, object?>
+                {
+                    ["subscribe"] = false,
+                    ["listChanged"] = false,
+                },
+                ["prompts"] = new Dictionary<string, object?> { ["listChanged"] = false },
+            },
+            ["serverInfo"] = new Dictionary<string, object?>
+            {
+                ["name"] = Name,
+                ["version"] = typeof(McpServer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0",
+            },
+            ["instructions"] = Instructions,
+        };
+    }
+
+    private McpRequestInfo EffectiveRequestInfo(McpRequestInfo? provided)
+    {
+        provided ??= new McpRequestInfo();
+        return provided with
+        {
+            ProtocolVersion = string.IsNullOrEmpty(provided.ProtocolVersion)
+                ? _protocolVersion
+                : provided.ProtocolVersion,
+            ClientName = string.IsNullOrEmpty(provided.ClientName) ? _clientName : provided.ClientName,
+            ClientVersion = string.IsNullOrEmpty(provided.ClientVersion)
+                ? _clientVersion
+                : provided.ClientVersion,
+        };
+    }
 
     private Dictionary<string, object?> ListTools()
     {
@@ -188,6 +263,7 @@ public sealed class McpServer
 
     private async ValueTask<Dictionary<string, object?>> CallToolAsync(
         JsonElement parameters,
+        McpRequestInfo? requestInfo,
         CancellationToken cancellationToken)
     {
         var name = GetString(parameters, "name") ?? "";
@@ -205,42 +281,70 @@ public sealed class McpServer
                             parameters.TryGetProperty("arguments", out var arguments)
             ? arguments.GetRawText()
             : "{}";
+        var startedAt = DateTimeOffset.UtcNow;
+        var stopwatch = Stopwatch.StartNew();
+        object? result = null;
+        string? text = null;
+        Exception? caught = null;
+        var canceled = false;
         try
         {
-            var result = await tool.Handler(
+            result = await tool.Handler(
                 argumentsJson,
                 new ToolInvocationContext(_resources, "mcp-call"),
                 cancellationToken).ConfigureAwait(false);
-            var text = result switch
+            text = result switch
             {
                 null => "",
                 string value => value,
                 _ => JsonSerializer.Serialize(result, result.GetType(), _json),
             };
-            return new Dictionary<string, object?>
-            {
-                ["content"] = new object[]
-                {
-                    new Dictionary<string, object?> { ["type"] = "text", ["text"] = text },
-                },
-                ["isError"] = false,
-            };
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
         {
-            throw;
+            caught = ex;
+            canceled = true;
         }
         catch (Exception ex)
         {
+            caught = ex;
+        }
+        stopwatch.Stop();
+        if (_tracer is not null)
+        {
+            await _tracer.TraceAsync(
+                tool.Name,
+                argumentsJson,
+                result,
+                text,
+                caught,
+                startedAt,
+                stopwatch.Elapsed,
+                EffectiveRequestInfo(requestInfo)).ConfigureAwait(false);
+        }
+        if (canceled)
+        {
+            throw caught!;
+        }
+        if (caught is not null)
+        {
             return new Dictionary<string, object?>
             {
                 ["content"] = new object[]
                 {
-                    new Dictionary<string, object?> { ["type"] = "text", ["text"] = ex.Message },
+                    new Dictionary<string, object?> { ["type"] = "text", ["text"] = caught.Message },
                 },
                 ["isError"] = true,
             };
         }
+        return new Dictionary<string, object?>
+        {
+            ["content"] = new object[]
+            {
+                new Dictionary<string, object?> { ["type"] = "text", ["text"] = text ?? "" },
+            },
+            ["isError"] = false,
+        };
     }
 
     private Dictionary<string, object?> ListResourceTemplates()

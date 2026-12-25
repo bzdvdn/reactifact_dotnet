@@ -257,6 +257,49 @@ public sealed class K8sTools
   провайдера по `VIDEO_PROVIDER` и ключам, а `PollAsync` переживает временные
   ошибки fetch.
 
+## Трассировка MCP-сервера
+
+`McpServer` принимает опциональный `McpTraceConfig` (параметр конструктора
+`tracing`). Каждый `tools/call` может записываться как отдельный `RunTrace` с
+одним `NodeSpan` (`Node = "mcp"`, `Stage = "mcp"`), `ToolCallSpan` и
+типизированной write-ссылкой `McpToolCall` (`tool`, `arguments`,
+`resultPreview`, `isError`, `error`, `durationMs`):
+
+```csharp
+var server = new McpServer(tools, tracing: new McpTraceConfig
+{
+    TraceStore = store, // ITraceStore или IAsyncTraceStore
+    ContextFactory = info => new McpTraceContext
+    {
+        Scope = "mcp:prod:demo",
+        SessionId = "mcp:session-1",
+        Metadata = new Dictionary<string, string> { ["app_type"] = "demo" },
+    },
+    RecordArguments = true,
+    RecordOutput = true,
+    Redactor = new RegexRedactor(),
+    MaxDataChars = 4000,
+    ClassifyError = result => result is string text && text.StartsWith("error", StringComparison.OrdinalIgnoreCase)
+        ? text
+        : null,
+});
+```
+
+Передавайте метаданные хоста через `HandleRequestAsync(request, requestInfo)` или
+`HandleJsonAsync(json, requestInfo)` с помощью `McpRequestInfo` (`Tool`,
+`RequestId`, `Transport`, `ProtocolVersion`, `ClientName`, `ClientVersion`,
+`SessionId`); непустые поля и `channel = "mcp"` попадают в
+`RunTrace.Metadata`. `Initialize` запоминает версию протокола и client info
+для последующих вызовов; `ServeStdioAsync` по умолчанию ставит transport
+`stdio`. `RecordArguments` по умолчанию выключен; чувствительные ключи
+(`token`, `secret`, `password`, `authorization`, `cookie`, `api_key`,
+`apikey`) маскируются, если не очистить `SensitiveKeys`; аргументы и вывод
+редактируются и ограничиваются по длине. `ClassifyError` помечает
+application-level ошибки в трассе, не меняя MCP-ответ. Ошибки трассировки
+логируются и никогда не ломают tool. `McpTraceColumns.Default()` даёт готовую
+колонку `"MCP tool"` (`TraceColumn`) для типизированного артефакта
+`McpToolCall`. `TraceStoreProvider` разрешает хранилище на каждый вызов.
+
 ## A2A (Agent2Agent)
 
 `Reactifact.A2A` реализует JSON-RPC A2A 0.3 поверх HTTP:

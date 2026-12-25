@@ -15,7 +15,8 @@ internal static class UiTraceEndpointMapper
         string? templateDirectory,
         IReadOnlyList<TraceColumn>? columns = null,
         Func<HttpContext, string?>? ownerResolver = null,
-        bool allowUnownedTraces = false)
+        bool allowUnownedTraces = false,
+        string? dashboardId = null)
     {
         var safeStore = store ?? new InMemoryTraceStore(1000);
         var service = new UiTraceService(safeStore, columns);
@@ -36,7 +37,11 @@ internal static class UiTraceEndpointMapper
             Results.Text(HtmlTemplates.LoadRaw("favicon.svg", templateDirectory), "image/svg+xml"));
 
         group.MapGet("/traces", () => Html(HtmlTemplates.Render("traces.html",
-            new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory)));
+            new Dictionary<string, string>
+            {
+                ["BASE"] = baseUrl,
+                ["DASHBOARD_ID"] = JsonSerializer.Serialize(dashboardId ?? ""),
+            }, templateDirectory)));
         group.MapGet("/sessions", () => Html(HtmlTemplates.Render("sessions.html",
             new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory)));
         group.MapGet("/hitl", () => Html(HtmlTemplates.Render("hitl.html",
