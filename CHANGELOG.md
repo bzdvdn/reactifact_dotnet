@@ -4,10 +4,12 @@ All notable changes to Reactifact for .NET are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] — 2026-12-25
+## [0.1.0-rc.1] — 2026-12-25
 
-First stable release. Package version is `1.0.0`; Python parity tracks upstream
-Reactifact through the v0.46 feature line.
+First public release candidate of the .NET adaptation. Package version is
+`0.1.0-rc.1` (NuGet prerelease; while on 0.x, minor releases may contain
+breaking changes). Python parity tracks upstream Reactifact through the v0.46
+feature line.
 
 ### Added
 
@@ -50,17 +52,17 @@ Reactifact through the v0.46 feature line.
 ### Changed
 
 - Package metadata/version centralized in `Directory.Build.props` and
-  `src/Directory.Build.props`; all packages versioned `1.0.0`.
+  `src/Directory.Build.props`; all packages versioned `0.1.0-rc.1`.
 - Split optional capabilities into dedicated packages so the core and base
   packages stay lean: `Reactifact.Masking.Sqlite`
   (`SqliteDictionaryDetector`), `Reactifact.A2A.AspNetCore` (`MapA2A` server,
   `A2AOptions`) and `Reactifact.Knowledge.Cli` (`reactifact-knowledge` tool;
   `reactifact` now covers `run`, `contracts`, `traces`, `scenario` only).
 - `ApprovalState` no longer includes `Legacy`; pre-release legacy canonicalizer
-  support was removed before the first stable release.
+  support was removed before the first public release.
 
-## [0.53.0]
+## Development line (pre-release, v0.53)
 
-Previous development line (`v0.53`) tracked Python parity through join
+Previous unpublished development line tracked Python parity through join
 ambiguity guards and replay provenance; see repository history and
 `docs/en/python-parity.md`.

@@ -4,7 +4,7 @@
 
 ```bash
 dotnet pack src/Reactifact.Cli -o artifacts
-dotnet tool install --global --add-source artifacts Reactifact.Cli
+dotnet tool install --global --add-source artifacts Reactifact.Cli --prerelease
 # или из исходников:
 dotnet run --project src/Reactifact.Cli -- <command>
 ```
@@ -66,7 +66,7 @@ reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
 
 ```bash
 dotnet pack src/Reactifact.Knowledge.Cli -o artifacts
-dotnet tool install --global --add-source artifacts Reactifact.Knowledge.Cli
+dotnet tool install --global --add-source artifacts Reactifact.Knowledge.Cli --prerelease
 reactifact-knowledge sync|jobs ...
 ```
 

@@ -4,7 +4,7 @@
 
 ```bash
 dotnet pack src/Reactifact.Cli -o artifacts
-dotnet tool install --global --add-source artifacts Reactifact.Cli
+dotnet tool install --global --add-source artifacts Reactifact.Cli --prerelease
 # or run from source:
 dotnet run --project src/Reactifact.Cli -- <command>
 ```
@@ -67,7 +67,7 @@ the core `reactifact` tool stays free of AI/knowledge/PostgreSQL dependencies:
 
 ```bash
 dotnet pack src/Reactifact.Knowledge.Cli -o artifacts
-dotnet tool install --global --add-source artifacts Reactifact.Knowledge.Cli
+dotnet tool install --global --add-source artifacts Reactifact.Knowledge.Cli --prerelease
 reactifact-knowledge sync|jobs ...
 ```
 

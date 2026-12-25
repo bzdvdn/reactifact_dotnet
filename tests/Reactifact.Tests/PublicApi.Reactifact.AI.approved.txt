@@ -168,7 +168,7 @@ type Reactifact.AI.FinalAnswerEvent : Reactifact.AI.ToolLoopEvent | System.IEqua
   prop System.String StopReason { get; set; }
   prop System.String Text { get; set; }
   method virtual Reactifact.AI.FinalAnswerEvent <Clone>$()
-  method System.Void Deconstruct(System.String&, Reactifact.AI.ToolLoopStatus&, System.String&, System.Nullable`1[[Reactifact.AI.ToolLoopBudgetSource, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Boolean&, System.Boolean&)
+  method System.Void Deconstruct(System.String&, Reactifact.AI.ToolLoopStatus&, System.String&, System.Nullable`1[[Reactifact.AI.ToolLoopBudgetSource, Reactifact.AI, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Boolean&, System.Boolean&)
   method System.Boolean Equals(Reactifact.AI.FinalAnswerEvent)
   method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
   method virtual System.Boolean Equals(System.Object)
@@ -708,7 +708,7 @@ type Reactifact.AI.ToolAgentReply : System.Object | System.IEquatable<Reactifact
   prop System.Int32 ToolCallsExecuted { get; set; }
   prop System.Int64 TotalTokens { get; }
   method Reactifact.AI.ToolAgentReply <Clone>$()
-  method System.Void Deconstruct(Reactifact.AI.ToolLoopStatus&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.LLMMessage, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Int32&, System.Int32&)
+  method System.Void Deconstruct(Reactifact.AI.ToolLoopStatus&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.LLMMessage, Reactifact.AI, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Int32&, System.Int32&)
   method System.Boolean Equals(Reactifact.AI.ToolAgentReply)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
@@ -786,7 +786,7 @@ type Reactifact.AI.ToolCallsReadyEvent : Reactifact.AI.ToolLoopEvent | System.IE
   prop System.String Kind { get; }
   prop System.Int32 Round { get; set; }
   method virtual Reactifact.AI.ToolCallsReadyEvent <Clone>$()
-  method System.Void Deconstruct(System.Int32&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.LLMToolCall, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Void Deconstruct(System.Int32&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.LLMToolCall, Reactifact.AI, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null]]&)
   method System.Boolean Equals(Reactifact.AI.ToolCallsReadyEvent)
   method System.Boolean Equals(Reactifact.AI.ToolLoopEvent)
   method virtual System.Boolean Equals(System.Object)
@@ -982,7 +982,7 @@ type Reactifact.AI.ToolSelectionContext : System.Object | System.IEquatable<Reac
   prop System.String Query { get; set; }
   prop System.Int32 Round { get; set; }
   method Reactifact.AI.ToolSelectionContext <Clone>$()
-  method System.Void Deconstruct(System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.ToolObservation, Reactifact.AI, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
+  method System.Void Deconstruct(System.Int32&, System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AI.ToolObservation, Reactifact.AI, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null]]&, System.Collections.Generic.IReadOnlyList`1[[System.String, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]&)
   method System.Boolean Equals(Reactifact.AI.ToolSelectionContext)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()

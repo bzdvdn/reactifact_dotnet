@@ -17,7 +17,7 @@ type Reactifact.AspNetCore.ChatHistory : System.Object | System.IEquatable<React
   prop System.Collections.Generic.IReadOnlyList<Reactifact.AspNetCore.ArtifactResponse> Artifacts { get; set; }
   prop System.String SessionId { get; set; }
   method Reactifact.AspNetCore.ChatHistory <Clone>$()
-  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AspNetCore.ArtifactResponse, Reactifact.AspNetCore, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]&)
+  method System.Void Deconstruct(System.String&, System.Collections.Generic.IReadOnlyList`1[[Reactifact.AspNetCore.ArtifactResponse, Reactifact.AspNetCore, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null]]&)
   method System.Boolean Equals(Reactifact.AspNetCore.ChatHistory)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()

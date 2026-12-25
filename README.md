@@ -2,7 +2,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-v1.0.0-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
+[![Version](https://img.shields.io/badge/version-v0.1.0--rc.1-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
 [![Tests](https://img.shields.io/badge/tests-516%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
@@ -233,8 +233,8 @@ docs/adr/            architecture decision records
 
 ## Python parity and status
 
-Reactifact for .NET **1.0.0** is the first stable package release. It tracks the
-Python v0.46 feature set with v0.47 AI
+Reactifact for .NET **0.1.0-rc.1** is the first public release candidate of the
+.NET adaptation. It tracks the Python v0.46 feature set with v0.47 AI
 production hardening, v0.48 recipe/example parity, v0.49 remaining examples,
 v0.50 A2A/media providers, v0.51 video/small examples, v0.52 capture/audit/
 calibration hardening and v0.53 join ambiguity/replay guards: typed runtime,
