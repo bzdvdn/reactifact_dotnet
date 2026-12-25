@@ -27,6 +27,7 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
 - `POST /chat`, `POST /api/chat`, `POST /api/chat/stream` (SSE)
 - `GET /chat/history/{sessionId}`, `GET/DELETE /api/runs/{sessionId}`
 - `GET /traces`, `GET /sessions`, `GET /hitl`, `GET /contracts`
+- `GET /api/support/receipt/{sessionId}` — audit receipt for the session's latest reply
 - `GET /health`
 
 ## Layout
@@ -37,6 +38,7 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
 | `Services.cs` | Fake order/policy clients and data loading. |
 | `SupportFlow.cs` | Flow assembly: lookup, retrieve, join, decide, approval HITL, reply, finalize. |
 | `SupportChat.cs` | Chat reply/state/history adaptation. |
+| `SupportReceipt.cs` | Audit receipt (`Audit.BuildReport`) builder and CLI summary. |
 | `SupportServer.cs` | ASP.NET Core host and trace configuration. |
 | `Program.cs` | CLI demo and web entry point. |
 | `data/` | `orders.json`, `policy.json`, `policy.md` fixtures. |
@@ -51,6 +53,12 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
   literal token multiset (including length and one currency unit per amount):
   `$1,000`, `€89.00`, repeated `$89.00`, bare `89.00` and locale variants like
   `$1.000` all fail closed.
+- **Pre-registered expectations.** `decide` carries two `BLOCK` expectations:
+  `refund-non-negative` (`amount >= 0`) and `refund-supported-currency`
+  (`currency` in `USD`/`EUR`/`GBP`). They are checked before commit; the
+  content-addressed manifest is seeded into the `Context` and surfaced by
+  `SupportReceipt.Build`/`Summary`, the CLI `receipt:` lines and
+  `GET /api/support/receipt/{sessionId}`.
 - **Idempotency is business-keyed.** `Order`, `Policy` and `Decision` use
   stable order-scoped ids; `Decision.RefundKey` is `refund:{order_id}`.
   `PolicyVersion` stays in the `Decision` content hash and approval binding,

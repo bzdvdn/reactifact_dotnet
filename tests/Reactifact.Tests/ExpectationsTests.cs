@@ -187,6 +187,35 @@ public class ExpectationsTests
     }
 
     [Fact]
+    public async Task Chat_Seeds_Expectation_Manifest_Into_Session_Context()
+    {
+        var expectation = new Expectation
+        {
+            Id = "positive-amount",
+            ArtifactType = nameof(Payment),
+            Field = "amount",
+            Op = ExpectationOp.Ge,
+            Value = 0,
+        };
+        var flow = PaymentFlow(expectation, ExpectationAction.Flag);
+        var store = new InMemorySessionStore();
+        var chat = new Chat(flow.BuildApplication(), new ChatConfig
+        {
+            Store = store,
+            SeedFactory = (_, _) => new Request(10),
+            ReplyFactory = _ => "ok",
+        });
+
+        await chat.InvokeAsync("hello", "s1");
+
+        var session = store.Load("s1");
+        Assert.NotNull(session);
+        var seeded = session!.Latest<ExpectationManifest>();
+        Assert.NotNull(seeded);
+        Assert.Equal(flow.ExpectationManifest().ManifestSha256, seeded!.Data.ManifestSha256);
+    }
+
+    [Fact]
     public void Flow_Validate_Reports_Duplicate_Expectation_Ids()
     {
         var flow = new Flow("dupes");

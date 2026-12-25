@@ -10,6 +10,35 @@ public static class SupportFlow
 {
     public static string DefaultDataDir => Path.Combine(AppContext.BaseDirectory, "data");
 
+    /// <summary>
+    /// Pre-registered expectations for the deterministic decision step. They are
+    /// checked before commit; the content-addressed manifest is seeded into the
+    /// Context and surfaced in <see cref="AuditReport.ExpectationManifests"/>.
+    /// </summary>
+    public static IReadOnlyList<Expectation> SupportExpectations { get; } =
+    [
+        new Expectation
+        {
+            Id = "refund-non-negative",
+            Description = "a refund amount is never negative",
+            ArtifactType = nameof(Decision),
+            Field = "amount",
+            Op = ExpectationOp.Ge,
+            Value = 0,
+            Message = "refund amount must be non-negative",
+        },
+        new Expectation
+        {
+            Id = "refund-supported-currency",
+            Description = "refund currency is one of the supported currencies",
+            ArtifactType = nameof(Decision),
+            Field = "currency",
+            Op = ExpectationOp.In,
+            Value = new[] { "USD", "EUR", "GBP" },
+            Message = "refund currency must be USD, EUR or GBP",
+        },
+    ];
+
     public static RuntimeResources BuildResources(
         string? dataDir = null,
         ILLMProvider? provider = null,
@@ -120,7 +149,9 @@ public static class SupportFlow
                 return NodeOutput.Create(decision, id: $"decision:{decision.OrderId}");
             },
             Inputs.Of(("order", orderJoined), ("policy", policyJoined)),
-            provenance: null);
+            provenance: null,
+            expectations: SupportExpectations,
+            onExpectationViolation: ExpectationAction.Block);
 
         var replyNode = flow.Node<Reply>(
             "reply",

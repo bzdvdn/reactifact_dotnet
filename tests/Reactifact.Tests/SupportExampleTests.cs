@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Reactifact;
 using Reactifact.AI;
 using Reactifact.Support;
@@ -227,6 +228,134 @@ public class SupportExampleTests
         }
         var health = await client.GetStringAsync("/health");
         Assert.Contains("\"ok\":true", health);
+    }
+
+    [Fact]
+    public async Task Support_Receipt_Surfaces_PreRegistered_Expectations_And_Versions()
+    {
+        var (context, _) = await RunOnceAsync("refund ORD-1042", SupportFlow.BuildApplication(traces: true));
+        var reply = SupportReceipt.LatestReply(context);
+        Assert.NotNull(reply);
+        var manifest = SupportFlow.BuildFlow().ExpectationManifest();
+        Assert.Equal(
+            new[] { "refund-non-negative", "refund-supported-currency" },
+            manifest.Expectations.Select(expectation => expectation.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
+        var seeded = context.Latest<ExpectationManifest>();
+        Assert.NotNull(seeded);
+        Assert.Equal(manifest.ManifestSha256, seeded!.Data.ManifestSha256);
+
+        var report = SupportReceipt.Build(context, reply!);
+        Assert.Equal(Audit.HashAlgorithm, report.HashAlgorithm);
+        Assert.Equal(Audit.CanonicalizationVersion, report.HashCanonicalization);
+        Assert.False(string.IsNullOrEmpty(report.HashScope));
+        Assert.False(string.IsNullOrEmpty(report.CodeVersion));
+        Assert.Equal(SupportReceipt.PromptVersion, report.PromptVersion);
+        var decision = context.Latest<Decision>();
+        Assert.NotNull(decision);
+        Assert.Equal(decision!.Data.PolicyVersion, report.Metadata["policy_version"]);
+        var manifestReport = Assert.Single(report.ExpectationManifests);
+        Assert.Equal(manifest.ManifestSha256, manifestReport.ManifestSha256);
+        Assert.Empty(report.ExpectationResults);
+
+        var summary = SupportReceipt.Summary(report);
+        Assert.Contains(summary, line => line.Contains(Audit.CanonicalizationVersion, StringComparison.Ordinal));
+        Assert.Contains(summary, line => line.Contains("expectations: manifest=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Support_Expectation_Blocks_Unsupported_Currency()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-support-expectations",
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(directory);
+            foreach (var file in new[] { "policy.json", "policy.md", "orders.json" })
+            {
+                File.Copy(Path.Combine(SupportFlow.DefaultDataDir, file), Path.Combine(directory, file));
+            }
+            var ordersPath = Path.Combine(directory, "orders.json");
+            var orders = JsonNode.Parse(File.ReadAllText(ordersPath))!.AsArray();
+            orders[0]!["currency"] = "XYZ";
+            File.WriteAllText(ordersPath, orders.ToJsonString());
+
+            var app = SupportFlow.BuildApplication(dataDir: directory, traces: true);
+            var context = new Context();
+            context.Create(SupportChat.Seed("refund ORD-1042"));
+
+            var error = await Assert.ThrowsAsync<ExpectationViolation>(() => app.RunAsync(context));
+
+            Assert.Contains("refund-supported-currency", error.Message, StringComparison.Ordinal);
+            Assert.Null(context.Latest<Decision>());
+            Assert.Null(context.Latest<ExpectationResult>());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Support_Receipt_Matches_Decision_To_Reply_Query()
+    {
+        var context = new Context();
+        var reply = context.Create(
+            new Reply { OrderId = "ORD-1", QueryId = "q1", Text = "first" },
+            "reply:1");
+        context.Create(new Decision
+        {
+            OrderId = "ORD-1",
+            QueryId = "q1",
+            Approved = true,
+            Amount = 10,
+            Reason = "ok",
+            WindowDays = 30,
+            AutoRefundLimit = 100,
+            PolicyVersion = "policy-1",
+            RefundKey = "refund:ORD-1",
+        }, "decision:ORD-1");
+        context.Create(new Decision
+        {
+            OrderId = "ORD-2",
+            QueryId = "q2",
+            Approved = true,
+            Amount = 20,
+            Reason = "ok",
+            WindowDays = 30,
+            AutoRefundLimit = 100,
+            PolicyVersion = "policy-2",
+            RefundKey = "refund:ORD-2",
+        }, "decision:ORD-2");
+
+        var report = SupportReceipt.Build(context, reply);
+
+        Assert.Equal("policy-1", report.Metadata["policy_version"]);
+    }
+
+    [Fact]
+    public async Task Support_Web_Receipt_Endpoint_Returns_Audit_Report()
+    {
+        await using var web = SupportServer.BuildWebApplication(
+            url: "http://127.0.0.1:0", detectEnvironment: false);
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var chat = await client.PostAsync("/chat",
+            Json("{\"sessionId\":\"receipt-s1\",\"message\":\"refund ORD-1042\"}"));
+        Assert.Equal(HttpStatusCode.OK, chat.StatusCode);
+        using var receipt = JsonDocument.Parse(await client.GetStringAsync("/api/support/receipt/receipt-s1"));
+        Assert.Equal("sha256", receipt.RootElement.GetProperty("hashAlgorithm").GetString());
+        Assert.Equal(Audit.CanonicalizationVersion, receipt.RootElement.GetProperty("hashCanonicalization").GetString());
+        Assert.False(string.IsNullOrEmpty(
+            receipt.RootElement.GetProperty("metadata").GetProperty("policy_version").GetString()));
+        var manifests = receipt.RootElement.GetProperty("expectationManifests");
+        Assert.True(manifests.GetArrayLength() > 0);
+        Assert.False(string.IsNullOrEmpty(manifests[0].GetProperty("manifestSha256").GetString()));
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync("/api/support/receipt/missing")).StatusCode);
     }
 
     private static StringContent Json(string json) =>

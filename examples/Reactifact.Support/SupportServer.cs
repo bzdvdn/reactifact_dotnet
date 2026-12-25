@@ -59,6 +59,22 @@ public static class SupportServer
             DataFactory = result => SupportChat.State(result),
             PendingAnswerFactory = (message, answerTypeId) => SupportChat.PendingAnswer(message, answerTypeId),
         });
+        web.MapGet("/api/support/receipt/{sessionId}", async (string sessionId, CancellationToken cancellationToken) =>
+        {
+            Context? session = sessions is IAsyncSessionStore asyncStore
+                ? await asyncStore.LoadAsync(sessionId, cancellationToken).ConfigureAwait(false)
+                : sessions.Load(sessionId);
+            if (session is null)
+            {
+                return Results.NotFound();
+            }
+            var reply = SupportReceipt.LatestReply(session);
+            if (reply is null)
+            {
+                return Results.NotFound();
+            }
+            return Results.Json(SupportReceipt.Build(session, reply), JsonDefaults.Options);
+        });
         web.MapGet("/health", () => Results.Json(new { ok = true }));
         var webRoot = Path.Combine(AppContext.BaseDirectory, "support-web");
         if (Directory.Exists(webRoot))

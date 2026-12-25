@@ -118,7 +118,8 @@ package boundaries.
   manifest seeding and `AuditReport` fields; shared `ApprovalState` moved into
   core; standalone MCP server call traces
   (`McpTraceConfig`, `McpRequestInfo`, `McpToolCall`, `McpTraceColumns`);
-  `dashboardId` namespace isolation for multiple trace dashboards.
+  `dashboardId` namespace isolation for multiple trace dashboards; Support
+  example pre-registered expectations and audit receipt endpoint/CLI.
 
 ## Design differences
 

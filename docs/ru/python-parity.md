@@ -120,7 +120,8 @@ Reactifact для .NET — порт Python-фреймворка
   в core; standalone-трассы вызовов
   MCP-сервера (`McpTraceConfig`, `McpRequestInfo`, `McpToolCall`,
   `McpTraceColumns`); изоляция браузерных настроек по `dashboardId` для
-  нескольких дашбордов трасс.
+  нескольких дашбордов трасс; pre-registered ожидания и audit-квитанция в
+  Support-примере (endpoint + CLI).
 
 ## Отличия дизайна
 

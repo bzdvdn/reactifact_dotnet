@@ -11,7 +11,7 @@ if (string.Equals(mode, "web", StringComparison.OrdinalIgnoreCase) ||
               ?? "http://127.0.0.1:5080";
     await using var web = SupportServer.BuildWebApplication(url: url);
     Console.WriteLine($"Northstar Support web UI: {url}");
-    Console.WriteLine("Endpoints: POST /chat, GET /chat/history/{sessionId}, GET /traces, /sessions, /hitl, /contracts");
+    Console.WriteLine("Endpoints: POST /chat, GET /chat/history/{sessionId}, GET /api/support/receipt/{sessionId}, GET /traces, /sessions, /hitl, /contracts");
     await web.RunAsync();
     return;
 }
@@ -59,12 +59,17 @@ foreach (var (label, text) in scenarios)
         result = await app.RunAsync(context);
         Console.WriteLine($"  approved reply: {SupportChat.TerminalReply(context)}");
     }
-    var reply = result.Context.Latest<Reply>()?.Data;
-    if (reply is not null)
+    var replyArtifact = result.Context.Latest<Reply>();
+    if (replyArtifact is not null)
     {
+        var reply = replyArtifact.Data;
         Console.WriteLine(
             $"  outcome: approved={reply.Approved} escalated={reply.Escalated} amount={SupportFlow.Money(reply.Amount, reply.Currency)}");
         Console.WriteLine($"  citations: {string.Join(", ", reply.Citations)}");
+        foreach (var line in SupportReceipt.Summary(SupportReceipt.Build(result.Context, replyArtifact)))
+        {
+            Console.WriteLine($"  receipt: {line}");
+        }
     }
     Console.WriteLine();
 }

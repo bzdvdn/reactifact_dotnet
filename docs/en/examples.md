@@ -20,9 +20,11 @@ dotnet run --project examples/Reactifact.Demo
 Northstar refund assistant: `Question → lookup-order (@tool fetch_order) +
 retrieve-policy → Join → decide → reply/approval HITL → finalize`. Optional LLM
 only rephrases verified facts (fabricated numeric/currency tokens fall back);
-approvals are bound to the exact decision hash with algorithm/canonicalization
-tags and a TTL, use the business-only `refund:{order_id}` key, and resume
-through chat with `Reply.ApprovalState` marking
+decisions carry pre-registered `BLOCK` expectations and an audit receipt
+(`GET /api/support/receipt/{sessionId}`/CLI), approvals are bound to the exact
+decision hash with algorithm/canonicalization tags and a TTL, use the
+business-only `refund:{order_id}` key, and resume through chat with
+`Reply.ApprovalState` marking
 approved/rejected/stale/expired/unverifiable and
 `Reply.ApprovalHashCanonicalization` recording the verifier tag.
 

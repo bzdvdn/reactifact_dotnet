@@ -20,9 +20,10 @@ dotnet run --project examples/Reactifact.Demo
 Refund-ассистент Northstar: `Question → lookup-order (@tool fetch_order) +
 retrieve-policy → Join → decide → reply/approval HITL → finalize`. Опциональная
 LLM только перефразирует проверенные факты (выдуманные числовые/валютные
-токены приводят к fallback); approval привязан к точному хешу решения с тегами
-алгоритма/канонизации и TTL, использует business-key `refund:{order_id}` и
-возобновляется через чат с `Reply.ApprovalState`
+токены приводят к fallback); решения имеют pre-registered `BLOCK`-ожидания и
+audit-квитанцию (`GET /api/support/receipt/{sessionId}`/CLI), approval привязан
+к точному хешу решения с тегами алгоритма/канонизации и TTL, использует
+business-key `refund:{order_id}` и возобновляется через чат с `Reply.ApprovalState`
 (approved/rejected/stale/expired/unverifiable) и
 `Reply.ApprovalHashCanonicalization` с тегом проверки.
 
