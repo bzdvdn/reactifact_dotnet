@@ -222,7 +222,7 @@ dotnet format Reactifact.slnx --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj --collect:"XPlat Code Coverage" --results-directory TestResults
 python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60
-dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500
+dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500 --check
 ```
 
 The test suite covers 541 tests including public API approval for all published

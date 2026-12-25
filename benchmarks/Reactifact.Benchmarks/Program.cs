@@ -18,12 +18,13 @@ internal static class Program
             Console.Error.WriteLine("--iterations must be positive");
             return 2;
         }
+        var check = args.Contains("--check", StringComparer.Ordinal);
         Console.WriteLine($"Reactifact benchmarks: iterations={iterations.ToString(CultureInfo.InvariantCulture)}");
         await BenchmarkFlowAsync(iterations).ConfigureAwait(false);
-        BenchmarkContextPatch(iterations);
+        var patchOk = BenchmarkContextPatch(iterations, check);
         BenchmarkExpectations(Math.Max(iterations * 25, 10_000));
         BenchmarkContextHashing(Math.Max(iterations * 5, 1_000));
-        return 0;
+        return patchOk ? 0 : 1;
     }
 
     private static async Task BenchmarkFlowAsync(int iterations)
@@ -80,7 +81,7 @@ internal static class Program
             GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore);
     }
 
-    private static void BenchmarkContextPatch(int iterations)
+    private static bool BenchmarkContextPatch(int iterations, bool check)
     {
         const int size = 10_000;
         var context = new Context();
@@ -103,8 +104,18 @@ internal static class Program
             context.ApplyPatch(new Patch().Update($"payment:{i % size}", new Payment(i + size + 1, "USD")));
         }
         stopwatch.Stop();
-        Report("context.applyPatch(10k artifacts)", count, stopwatch.Elapsed,
-            GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore);
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
+        Report("context.applyPatch(10k artifacts)", count, stopwatch.Elapsed, allocated);
+        const long maxAllocatedPerPatch = 256 * 1024;
+        var allocatedPerPatch = allocated / count;
+        if (check && allocatedPerPatch > maxAllocatedPerPatch)
+        {
+            Console.Error.WriteLine(
+                $"benchmark check failed: context.applyPatch allocated {allocatedPerPatch} B/op " +
+                $"(limit {maxAllocatedPerPatch} B/op); patch application may be copying the whole context");
+            return false;
+        }
+        return true;
     }
 
     private static void BenchmarkContextHashing(int iterations)

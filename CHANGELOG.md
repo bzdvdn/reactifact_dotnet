@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **CI benchmark guard:** `Reactifact.Benchmarks --check` fails when
+  `context.applyPatch(10k artifacts)` exceeds 256 KiB allocated per patch
+  (catching accidental full-context copying); the CI smoke job now runs with
+  `--check`.
 - **CLI decomposition and shared loading helpers:** extracted
   `AssemblyMemberAccess` (`src/Shared`) used by both `reactifact` and
   `reactifact-knowledge`; moved `FlowLoader`/`LoadedFlow`,
