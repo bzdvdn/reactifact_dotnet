@@ -223,11 +223,16 @@ public static class ForkLabExample
                 llm,
                 new LLMRequest
                 {
-                    SystemPrompt = "You are a careful research assistant. Reword one finding without changing its meaning or inventing facts.",
+                    SystemPrompt = ForkLabPrompts.RewordSystem,
                     Messages =
                     [
-                        LLMMessage.User(
-                            $"Topic: {question.Topic}\nQuestion: {question.Text}\nFinding: {snippet}\n\nReturn JSON with the reworded finding."),
+                        LLMMessage.User($"""
+                            Topic: {question.Topic}
+                            Question: {question.Text}
+                            Finding: {snippet}
+
+                            Return JSON with the reworded finding.
+                            """),
                     ],
                 },
                 cancellationToken: cancellationToken).ConfigureAwait(false);

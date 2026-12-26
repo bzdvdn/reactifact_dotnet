@@ -28,16 +28,23 @@ internal static class CodeReviewSteps
         {
             try
             {
+                var instructions = string.IsNullOrWhiteSpace(request.Data.Instructions)
+                    ? "(none)"
+                    : request.Data.Instructions;
                 var body = await StructuredLLM.CompleteAsync<ReviewBody>(
                     llm,
                     new LLMRequest
                     {
-                        SystemPrompt = CodeReviewExample.ReviewSystem,
+                        SystemPrompt = CodeReviewPrompts.ReviewSystem,
                         Messages =
                         [
-                            LLMMessage.User(
-                                $"File: {file.Data.Path}\n\n{file.Data.Patch}\n\n" +
-                                $"Instructions: {(string.IsNullOrWhiteSpace(request.Data.Instructions) ? "(none)" : request.Data.Instructions)}"),
+                            LLMMessage.User($"""
+                                File: {file.Data.Path}
+
+                                {file.Data.Patch}
+
+                                Instructions: {instructions}
+                                """),
                         ],
                     },
                     cancellationToken: cancellationToken).ConfigureAwait(false);

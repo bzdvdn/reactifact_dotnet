@@ -68,9 +68,7 @@ internal static class SupportReplyComposer
         {
             var response = await provider.CompleteAsync(new LLMRequest
             {
-                SystemPrompt =
-                    "You are a concise, warm support agent. Rephrase the verified answer. " +
-                    "Do not invent numbers, dates, or policy terms. Keep the exact order id and amount.",
+                SystemPrompt = SupportPrompts.RephraseSystem,
                 Messages = [LLMMessage.User(baseline)],
                 MaxOutputTokens = 400,
             }, cancellationToken).ConfigureAwait(false);

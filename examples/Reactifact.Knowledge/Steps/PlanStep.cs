@@ -25,8 +25,10 @@ internal static class KnowledgePlanStep
         }
         progress.Report("Replying from general knowledge", ProgressKind.Agent);
         var provider = resources.TryGet<ILLMProvider>();
-        var body = await KnowledgeCompletion.CompleteAsync<AnswerBody>(provider,
-            $"Answer concisely and to the point:\n{text}", cancellationToken).ConfigureAwait(false);
+        var body = await KnowledgeCompletion.CompleteAsync<AnswerBody>(provider, $"""
+            Answer concisely and to the point:
+            {text}
+            """, cancellationToken).ConfigureAwait(false);
         var reply = body?.Text.Trim() is { Length: > 0 } value
             ? value
             : "This question doesn't require consulting the documentation.";

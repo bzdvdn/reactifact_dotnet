@@ -22,8 +22,10 @@ internal static class KnowledgeEvidenceStep
         var doc = docArtifact.Data;
         progress.Report($"Extracting key facts from «{doc.Path}»...", ProgressKind.Agent,
             new Dictionary<string, object?> { ["path"] = doc.Path });
-        var body = await KnowledgeCompletion.CompleteAsync<AnswerBody>(resources.TryGet<ILLMProvider>(),
-            $"Extract a short factual digest from the document:\n{doc.Content}", cancellationToken).ConfigureAwait(false);
+        var body = await KnowledgeCompletion.CompleteAsync<AnswerBody>(resources.TryGet<ILLMProvider>(), $"""
+            Extract a short factual digest from the document:
+            {doc.Content}
+            """, cancellationToken).ConfigureAwait(false);
         var text = body?.Text.Trim() is { Length: > 0 } value
             ? value
             : KnowledgeCommon.TruncateAtWord(string.Join(" ", doc.Content.Split((char[]?)null,

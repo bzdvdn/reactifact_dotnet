@@ -24,11 +24,6 @@ public static partial class CodeReviewExample
              return user_input
         """;
 
-    internal const string ReviewSystem =
-        "You are a careful code reviewer. Review only the added lines in the provided unified diff. " +
-        "Report concrete, actionable findings; do not invent issues. Prefer severity=error for security/data-loss bugs, " +
-        "warning for likely defects, info for maintainability notes.";
-
     private static readonly (Regex Pattern, string Severity, string Rule, string Message)[] Rules =
     [
         (new Regex(@"\b(?:eval|exec)\s*\(", RegexOptions.CultureInvariant), "error", "dynamic-code",

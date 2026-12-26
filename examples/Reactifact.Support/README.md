@@ -44,6 +44,7 @@ keep the `Reactifact.Support` namespace for simple imports).
 | `Steps/Steps.cs` | Typed `[Node]` step methods (`LookupOrder`, `RetrievePolicy`, `Decide`, `Reply`, `Finalize`). |
 | `Steps/ReplyComposer.cs` | Deterministic reply composition and LLM prose validation (takes `ILLMProvider?`, not `NodeContext`). |
 | `Domain/RefundDomain.cs`, `Domain/Approval.cs` | Pure refund rules/money formatting and decision-hash/TTL approval checks. |
+| `Prompts/Prompts.cs` | Multiline raw-string prompt constants for optional LLM phrasing. |
 | `Chat/Chat.cs` | Chat reply/state/history adaptation. |
 | `Receipts/Receipt.cs` | Audit receipt (`Audit.BuildReport`) builder and CLI summary. |
 | `Web/Server.cs` + partials | ASP.NET Core host, trace configuration and appsettings/LLM configuration. |

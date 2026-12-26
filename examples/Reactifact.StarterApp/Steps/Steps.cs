@@ -58,11 +58,20 @@ internal static class StarterAppSteps
         {
             try
             {
-                var prompt = string.Join("\n\n", docs.Select(doc => $"[{doc.Data.Locator}]\n{doc.Data.Text}"));
+                var sourceBlocks = docs.Select(doc => $"""
+                    [{doc.Data.Locator}]
+                    {doc.Data.Text}
+                    """);
+                var prompt = string.Join("\n\n", sourceBlocks);
                 var response = await provider.CompleteAsync(new LLMRequest
                 {
                     SystemPrompt = StarterAppExample.RagSystem,
-                    Messages = [LLMMessage.User($"Question: {q}\n\nSources:\n{prompt}")],
+                    Messages = [LLMMessage.User($"""
+                        Question: {q}
+
+                        Sources:
+                        {prompt}
+                        """)],
                 }, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(response.Message.Content))
                 {

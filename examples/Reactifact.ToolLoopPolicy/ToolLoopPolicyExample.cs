@@ -9,6 +9,10 @@ namespace Reactifact.ToolLoopPolicyExample;
 /// </summary>
 public static class ToolLoopPolicyExample
 {
+    private const string SystemPrompt = """
+        Inspect the workspace and clean up safely.
+        """;
+
     private static readonly LLMTool ReadFile = new()
     {
         Name = "read_file",
@@ -48,7 +52,7 @@ public static class ToolLoopPolicyExample
             [ReadFile, DeleteFile],
             new ToolLoopOptions
             {
-                SystemPrompt = "Inspect the workspace and clean up safely.",
+                SystemPrompt = SystemPrompt,
                 Stream = true,
                 MaxToolCalls = 2,
                 KeepRecentObservations = 1,
@@ -79,7 +83,7 @@ public static class ToolLoopPolicyExample
             [ReadFile, DeleteFile],
             new ToolLoopOptions
             {
-                SystemPrompt = "Inspect the workspace and clean up safely.",
+                SystemPrompt = SystemPrompt,
                 Stream = true,
                 MaxToolCalls = 2,
                 KeepRecentObservations = 1,

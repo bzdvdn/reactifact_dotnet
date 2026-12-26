@@ -40,7 +40,10 @@ internal static class CrewSteps
                     SystemPrompt = "You are a concise support agent. Explain the decision politely.",
                     Messages =
                     [
-                        LLMMessage.User($"Ticket: {ticketData.Text}\nDecision: {decisionData.Verdict} — {decisionData.Reason}"),
+                        LLMMessage.User($"""
+                            Ticket: {ticketData.Text}
+                            Decision: {decisionData.Verdict} — {decisionData.Reason}
+                            """),
                     ],
                 }, cancellationToken).ConfigureAwait(false);
                 text = response.Message.Content;

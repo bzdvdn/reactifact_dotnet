@@ -78,11 +78,17 @@ internal static class ForkLabSteps
                     llm,
                     new LLMRequest
                     {
-                        SystemPrompt = "You are a careful research assistant. Synthesize only from the supplied facts; keep branch and source attribution accurate.",
+                        SystemPrompt = ForkLabPrompts.SynthesizeSystem,
                         Messages =
                         [
-                            LLMMessage.User(
-                                $"Topic: {questionData.Topic}\nQuestion: {questionData.Text}\nFacts:\n{facts}\n\nReturn JSON with a concise answer."),
+                            LLMMessage.User($"""
+                                Topic: {questionData.Topic}
+                                Question: {questionData.Text}
+                                Facts:
+                                {facts}
+
+                                Return JSON with a concise answer.
+                                """),
                         ],
                     },
                     cancellationToken: cancellationToken).ConfigureAwait(false);

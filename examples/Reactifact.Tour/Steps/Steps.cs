@@ -51,10 +51,14 @@ internal static class TourSteps
         {
             try
             {
+                var bulletLines = string.Join("\n", lines.Select(line => $"- {line}"));
                 var response = await llm.CompleteAsync(new LLMRequest
                 {
                     SystemPrompt = "You are a precise technical writer. Reply with one sentence.",
-                    Messages = [LLMMessage.User("Summarize:\n" + string.Join("\n", lines.Select(line => "- " + line)))],
+                    Messages = [LLMMessage.User($"""
+                        Summarize:
+                        {bulletLines}
+                        """)],
                 }, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(response.Message.Content))
                 {

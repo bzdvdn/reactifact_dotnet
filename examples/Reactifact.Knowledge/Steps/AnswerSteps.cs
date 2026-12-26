@@ -69,21 +69,31 @@ internal static class KnowledgeAnswerSteps
         {
             materialLines += $"\n\n⚠ Contradictions found between claims (n={conflicts}).";
         }
-        var prompt = "Assemble a coherent answer to the question based on the facts.";
+        var sections = new List<string>
+        {
+            """
+            Assemble a coherent answer to the question based on the facts.
+            """,
+        };
         if (calculations.Length > 0 && resources.Get("skills") is SkillLibrary skills)
         {
             var situation = "reporting an answer backed by a number computed from structured storage (a spreadsheet/CSV table)";
             foreach (var skill in skills.Match(situation))
             {
-                prompt += $"\n\nInstruction ({skill.Name}): {skill.Body}";
+                sections.Add($"Instruction ({skill.Name}): {skill.Body}");
             }
         }
         var conversation = KnowledgeCommon.ConversationText(context, queryId);
         if (conversation.Length > 0)
         {
-            prompt += $"\n\n{conversation}";
+            sections.Add(conversation);
         }
-        prompt += $"\nQuestion: {turn.Text}\nFacts:\n{materialLines}";
+        sections.Add($"""
+            Question: {turn.Text}
+            Facts:
+            {materialLines}
+            """);
+        var prompt = string.Join("\n\n", sections);
         var body = await KnowledgeCompletion.CompleteAsync<AnswerBody>(resources.TryGet<ILLMProvider>(), prompt, cancellationToken)
             .ConfigureAwait(false);
         string text;

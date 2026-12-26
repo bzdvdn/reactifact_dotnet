@@ -172,8 +172,12 @@ public static class MaskingExample
         return 0;
     }
 
-    private static string BuildUserPrompt(string table) =>
-        "Directory:\n" + table + "\n\nQuestion: who earns the highest salary, which department are they in, and who are the top 3 earners?";
+    private static string BuildUserPrompt(string table) => $"""
+        Directory:
+        {table}
+
+        Question: who earns the highest salary, which department are they in, and who are the top 3 earners?
+        """;
 
     private sealed partial class DirectoryStandIn : ILLMProvider
     {

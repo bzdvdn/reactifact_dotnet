@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **Readable example prompts:** prompt constants and request bodies in examples
+  use multiline raw string literals (`"""` / interpolated `$"""`) instead of
+  `+` concatenated single-line strings. Prompts live in `Prompts/Prompts.cs`
+  for DevOps, Support, CodeReview, Workspaces and ForkLab; Knowledge, StarterApp,
+  Masking, Crew, Tour and ToolLoopPolicy format dynamic user prompts with
+  interpolated raw blocks.
 - **Fail-fast node input binding validation:** generated `[Node]` binders now
   require an input binding for non-null `Artifact<T>`/`IArtifact`/many-artifact
   parameters at `Flow.Node` registration time, and the reflection binder throws

@@ -28,9 +28,7 @@ public static class WorkspacesExample
         "No model is configured. Set OPENROUTER_API_KEY, or OPENAI_BASE_URL + OPENAI_API_KEY, to enable the research model.";
 
     /// <summary>System prompt for the research workspace.</summary>
-    public const string ResearchSystem =
-        "You are the research workspace of a multi-domain assistant. Answer in a few short paragraphs. " +
-        "Cite the document title when the user refers to one; if you do not know, say so instead of inventing a source.";
+    public const string ResearchSystem = WorkspacesPrompts.ResearchSystem;
 
     /// <summary>Runs the CLI demo (default) or hosts the web app (<c>web</c>).</summary>
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)

@@ -25,8 +25,10 @@ public static class StarterAppExample
         "No model configured. Set OPENROUTER_API_KEY, or OPENAI_BASE_URL + OPENAI_API_KEY, in .env — or use the offline 'rag' mode, which still cites your documents.";
 
     /// <summary>System prompt for RAG answers.</summary>
-    public const string RagSystem =
-        "Answer the question using only the provided sources. Cite sources by their locator when you use them. If the sources do not contain the answer, say so plainly — do not invent facts.";
+    public const string RagSystem = """
+        Answer the question using only the provided sources. Cite sources by their locator when you use them.
+        If the sources do not contain the answer, say so plainly — do not invent facts.
+        """;
 
     /// <summary>Builds the structured one-call flow.</summary>
     public static Flow BuildStructuredFlow()
