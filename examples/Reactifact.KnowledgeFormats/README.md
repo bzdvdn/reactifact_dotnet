@@ -20,17 +20,25 @@ generated corpus ──> FilesystemConnector ──> AutoExtractor ──> Sqlit
 dotnet run --project examples/Reactifact.KnowledgeFormats
 dotnet run --project examples/Reactifact.KnowledgeFormats -- --json
 dotnet run --project examples/Reactifact.KnowledgeFormats -- --data /tmp/formats --reset
+
+# /knowledge/ status page + /api/query on http://127.0.0.1:5085
+dotnet run --project examples/Reactifact.KnowledgeFormats -- serve
+# serve an existing index without an ingest pass
+dotnet run --project examples/Reactifact.KnowledgeFormats -- serve --no-ingest --data /tmp/formats
 ```
 
 The second run is incremental: unchanged documents are skipped while the job
-ledger keeps the run history.
+ledger keeps the run history. `serve` reuses the same corpus, SQLite index,
+docstore and job ledger and mounts `MapKnowledge` at `/knowledge/`, `/` redirects
+there, and `/api/query?q=...&top_k=3&hybrid=true` returns retrieval hits.
 
 ## Layout
 
 | File | Role |
 | --- | --- |
 | `Program.cs` | Entry point delegating to `KnowledgeFormatsExample.RunAsync`. |
-| `KnowledgeFormatsExample.cs` | Generates the eight-format corpus, runs `KnowledgeJobRunner`, lists ledger jobs and runs a hybrid query. |
+| `KnowledgeFormatsExample.cs` | Prepares the corpus/pipeline (`KnowledgeFormatsWorkspace`), runs `KnowledgeJobRunner`, lists ledger jobs and runs a hybrid query. |
+| `KnowledgeFormatsWeb.cs` | ASP.NET Core host: `MapKnowledge` status/jobs pages and `/api/query`. |
 | `appsettings.json` | Console logging defaults. |
 
 ## Notes

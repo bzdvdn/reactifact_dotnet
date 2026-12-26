@@ -90,6 +90,27 @@ SSE-эндпоинты выставляют `text/event-stream`, `Cache-Control:
 сбрасывают каждое событие. Ходы одной сессии сериализуются `SemaphoreSlim`;
 при сбое используется настроенный fallback-ответ.
 
+## MCP поверх HTTP
+
+`Reactifact.Mcp.AspNetCore` предоставляет `MapMcp(server, options)` для
+`Reactifact.Mcp.McpServer`. Он монтирует один stateless JSON-RPC POST-эндпоинт
+(по умолчанию `/mcp`): initialize/list/call, `202` для notifications, лимит
+`MaxRequestBodyBytes`, transport/request-метаданные для `McpTraceConfig` и
+secure-by-default конвенцию авторизации (для локального демо явно
+`RequireAuthorization = false`):
+
+```csharp
+web.MapMcp(mcpServer, options =>
+{
+    options.Path = "/mcp";
+    options.RequireAuthorization = false; // локальное демо; для public включите auth
+});
+```
+
+`Reactifact.ChatMcp` объединяет чат и MCP в одном хосте с двумя раздельными
+дашбордами (`dashboardId: "chat"` и `dashboardId: "mcp"`) поверх общего
+`ITraceStore`; MCP-дашборд использует `McpTraceColumns.Default()`.
+
 ## Online evaluation эндпоинты
 
 ```csharp
@@ -122,6 +143,10 @@ app.MapOnlineEval(evaluator); // POST /api/evals/run, GET /api/evals/report, /su
 - `KnowledgeServer` — SSE-чат, колонки `Question`/`Answer`/`Sources`,
   `/knowledge/`, `/api/knowledge/status` и эндпоинты журнала задач (и под
   `/knowledge/api/knowledge/*`), `/api/runs/*`, `/contracts`.
+- `ChatMcp` — чат + MCP в одном процессе, общий trace store, раздельные
+  дашборды `chat`/`mcp` и HTTP-эндпоинт `MapMcp`.
+- `MedicLabServer`, `RepairServer`, `ForkLabServer`, `KnowledgeFormatsWeb` —
+  интерактивные HITL chat/web примеры с трассами (и CSV/serve эндпоинтами).
 
 ## Примечания
 

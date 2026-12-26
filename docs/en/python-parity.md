@@ -105,6 +105,14 @@ package boundaries.
   ledger/runner/refresher/CLI/web job API, reusable `MapKnowledge` router,
   `AddSearchSources`/`AddMaterializeDoc`, `CasesFromDataset`, SQLite durable
   trace tags, incremental state, MMR/max-per-doc/ACL.
+- **App parity follow-up (post-v0.53):** `Reactifact.Mcp.AspNetCore.MapMcp`
+  JSON-RPC-over-HTTP endpoint; `Reactifact.ChatMcp` (chat + MCP in one process,
+  `chat`/`mcp` scopes, two dashboards, error classification); interactive
+  `MedicLab` chat/web with HITL deepen/stop steering; interactive `Repair`
+  chat/web with design choice, approval HITL and estimate CSV; `ForkLab` SSE
+  web + Mermaid provenance; `KnowledgeFormats serve` (`/knowledge/` +
+  `/api/query`); `KnowledgeScenarios` (GPU cost, greeting, memory); `Workspaces`
+  optional Basic-auth `/admin/traces` and Postgres trace store (`TRACES_DSN`).
 - **DevOps/Support/Knowledge examples:** ported flows, HITL, guardrails/authz,
   memory, tools, chat/web, trace columns, online evaluation, branches demo.
   Also `Reactifact.Outbox` (idempotent dispatch cases), `Reactifact.Masking`
@@ -174,6 +182,20 @@ package boundaries.
 - Some advanced Python eval features and an E2B sandbox adapter (absent in the
   Python package too) are not implemented; image/speech/transcription/video,
   A2A, token/cost accounting, quota and LLM-judge metrics are available.
+- `chat_mcp` uses `MapMcp` as a stateless JSON-RPC POST endpoint (no MCP
+  streamable-HTTP session manager/SSE server); `McpServer` still supports
+  stdio and custom HTTP transports.
+- `MedicLab` uses deterministic local fixtures/hypotheses: live web pages via
+  `MEDIC_LAB_URLS`, LLM-generated hypotheses/deepening queries/report synthesis
+  and cross-claim contradiction links are not yet ported. `Repair` remains
+  deterministic for catalog/plan design options (no LLM design/plan/image
+  preview/scenario fixtures yet).
+- CLI/tooling parity is partial: `new`, `daemon`, `doctor`, `check`, `config`,
+  `eval`, `graph`, `replay`, `validate`, `branch`, `dev`, `demo` and
+  `traces prune` are Python-only; .NET has `run`, `contracts`, `traces`,
+  `scenario`, `skills`, `knowledge`, plus `dotnet new` templates for agent/web
+  (no daemon/fastapi_chat templates). The `from-crewai`/`from-langchain` skills
+  are represented by the combined `reactifact-migration` skill.
 - No Python-byte-identical canonical JSON hashing; cross-language persisted
   contexts are not directly interchangeable.
 - HTTP adapters rely on the host for auth/CORS/rate limiting/OpenAPI; SSE is

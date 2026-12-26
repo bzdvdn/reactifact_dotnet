@@ -50,6 +50,17 @@ ops). Configure `OPENROUTER_API_KEY` or `OPENAI_BASE_URL` + `OPENAI_API_KEY`
 - `GET /ops/traces`, `GET /ops/contracts`, `GET /ops/api/ui/traces`
 - `GET /health`
 
+## Optional admin + PostgreSQL
+
+Set both `TRACE_USER` and `TRACE_PASSWORD` (or pass `adminUser`/`adminPassword`
+to `BuildWebApplication`) to mount the combined `/admin/traces` dashboard
+covering both scopes. `/admin/*` requires HTTP Basic credentials; without both
+variables the admin routes are not mapped.
+
+Set `TRACES_DSN` or `REACTIFACT_TRACES_POSTGRES` (a `postgresql://...` URI or
+Npgsql connection string) to use `PostgresTraceStore` instead of the in-memory
+or SQLite trace store; workspace scoping still works through `ScopedTraceStore`.
+
 ## Layout
 
 | File | Role |
@@ -59,6 +70,7 @@ ops). Configure `OPENROUTER_API_KEY` or `OPENAI_BASE_URL` + `OPENAI_API_KEY`
 | `Steps/Steps.cs` | Typed `[Node]` research answer step. |
 | `Prompts/Prompts.cs` | Multiline raw-string research workspace prompt. |
 | `ScopedTraceStore.cs` | `ITraceStore` view restricted to a workspace scope. |
+| `WorkspacesAdmin.cs` | Basic-auth check, `/admin` route helper and PostgreSQL connection-string normalization. |
 | `Program.cs` | Entry point. |
 
 ## Configuration

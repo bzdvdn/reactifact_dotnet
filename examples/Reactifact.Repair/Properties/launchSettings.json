@@ -3,6 +3,8 @@
   "profiles": {
     "Demo": { "commandName": "Project", "commandLineArgs": "" },
     "Json": { "commandName": "Project", "commandLineArgs": "--json" },
-    "Replan": { "commandName": "Project", "commandLineArgs": "--budget 5000" }
+    "Replan": { "commandName": "Project", "commandLineArgs": "--budget 5000" },
+    "Chat": { "commandName": "Project", "commandLineArgs": "chat" },
+    "Web": { "commandName": "Project", "commandLineArgs": "web" }
   }
 }

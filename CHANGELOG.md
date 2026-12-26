@@ -6,6 +6,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ## [Unreleased]
 
+### Added
+
+- **MCP HTTP hosting + `chat_mcp` parity:** new `Reactifact.Mcp.AspNetCore`
+  package with `MapMcp` (stateless JSON-RPC-over-HTTP mapping around
+  `McpServer`, request-size limits, transport/request metadata and
+  secure-by-default authorization). New `Reactifact.ChatMcp` example serves a
+  typed chat flow and an MCP server from one process over a shared trace store,
+  with separate `chat`/`mcp` scopes and two dashboards (`McpTraceColumns`,
+  JSON `{"error": ...}` error classification).
+- **Interactive example parity:** `MedicLab` gains interactive HITL steering
+  (deepen a hypothesis by index or stop for report), chat/web host with
+  round-aware evidence; `Repair` gains interactive design choice and final
+  approval HITL, chat/web modes, trace columns and
+  `/api/runs/{sessionId}/estimate.csv`; `ForkLab` gains SSE web host and
+  Mermaid provenance rendering; `KnowledgeFormats` gains `serve` with
+  `/knowledge/` status/jobs and `/api/query`; `Knowledge` gains `ScenarioLab`
+  scenarios (`KnowledgeScenarios`: GPU cost, greeting, multi-turn memory);
+  `Workspaces` gains optional Basic-auth `/admin/traces` and PostgreSQL trace
+  store (`TRACES_DSN`/`REACTIFACT_TRACES_POSTGRES`).
+- **Tests/docs:** tests for `MapMcp`, `ChatMcp`, interactive `MedicLab`/`Repair`
+  flows and web APIs, `ForkLab` SSE/Mermaid, `KnowledgeFormats serve`,
+  `Knowledge` scenarios and `Workspaces` admin/Postgres DSN; package/solution
+  docs and parity/gap notes updated (622 tests).
+
 ### Changed
 
 - **Package boundaries:** split knowledge PostgreSQL stores out of

@@ -90,6 +90,29 @@ SSE endpoints set `text/event-stream`, `Cache-Control: no-cache` and flush each
 event. Each session turn is serialized with a `SemaphoreSlim`; failures fall
 back to the configured reply.
 
+## MCP over HTTP
+
+`Reactifact.Mcp.AspNetCore` provides `MapMcp(server, options)` for a
+`Reactifact.Mcp.McpServer`. It maps one stateless JSON-RPC POST endpoint
+(default `/mcp`) that accepts initialize/list/call requests, returns `202` for
+notifications, enforces `MaxRequestBodyBytes`, attaches transport/request
+metadata for `McpTraceConfig`, and follows the same secure-by-default
+authorization convention (opt out explicitly with `RequireAuthorization = false`
+for local demos):
+
+```csharp
+web.MapMcp(mcpServer, options =>
+{
+    options.Path = "/mcp";
+    options.RequireAuthorization = false; // local demo; enable auth for public hosts
+});
+```
+
+`Reactifact.ChatMcp` combines chat and MCP in one host with two scoped
+dashboards: `MapReactifactTracePages(..., prefix: "/dashboards/chat", dashboardId: "chat")`
+and `MapReactifactTracePages(..., prefix: "/dashboards/mcp", dashboardId: "mcp",
+traceColumns: McpTraceColumns.Default())` over a shared `ITraceStore`.
+
 ## Online evaluation endpoints
 
 ```csharp
@@ -122,6 +145,10 @@ uses the store’s `ITraceReviewStore` implementation for durable tags.
 - `KnowledgeServer` — SSE chat, `Question`/`Answer`/`Sources` trace columns,
   `/knowledge/` page, `/api/knowledge/status` and job ledger endpoints (also
   under `/knowledge/api/knowledge/*`), `/api/runs/*`, `/contracts`.
+- `ChatMcp` — chat + MCP server in one process, shared trace store, separate
+  `chat`/`mcp` dashboards and `MapMcp` HTTP endpoint.
+- `MedicLabServer`, `RepairServer`, `ForkLabServer`, `KnowledgeFormatsWeb` —
+  interactive HITL chat/web examples with traces (and CSV/serve endpoints).
 
 ## Notes
 

@@ -20,6 +20,7 @@
     <Project Path="src/Reactifact.Logging/Reactifact.Logging.csproj" />
     <Project Path="src/Reactifact.Masking.Sqlite/Reactifact.Masking.Sqlite.csproj" />
     <Project Path="src/Reactifact.Masking/Reactifact.Masking.csproj" />
+    <Project Path="src/Reactifact.Mcp.AspNetCore/Reactifact.Mcp.AspNetCore.csproj" />
     <Project Path="src/Reactifact.Mcp/Reactifact.Mcp.csproj" />
     <Project Path="src/Reactifact.Postgres/Reactifact.Postgres.csproj" />
     <Project Path="src/Reactifact.Knowledge.Postgres/Reactifact.Knowledge.Postgres.csproj" />
@@ -37,6 +38,7 @@
     <Project Path="examples/Reactifact.Support/Reactifact.Support.csproj" />
     <Project Path="examples/Reactifact.Outbox/Reactifact.Outbox.csproj" />
     <Project Path="examples/Reactifact.Masking/Reactifact.MaskingExample.csproj" />
+    <Project Path="examples/Reactifact.ChatMcp/Reactifact.ChatMcp.csproj" />
     <Project Path="examples/Reactifact.CodeReview/Reactifact.CodeReview.csproj" />
     <Project Path="examples/Reactifact.ForkLab/Reactifact.ForkLab.csproj" />
     <Project Path="examples/Reactifact.Workspaces/Reactifact.Workspaces.csproj" />

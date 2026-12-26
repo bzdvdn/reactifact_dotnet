@@ -6,8 +6,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Generators\Reactifact.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.AspNetCore.Dashboard\Reactifact.AspNetCore.Dashboard.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Sqlite\Reactifact.Sqlite.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="data\price.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,8 @@
+type Reactifact.Mcp.AspNetCore.McpEndpointRouteBuilderExtensions : System.Object
+  method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapMcp(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Mcp.McpServer, System.Action<Reactifact.Mcp.AspNetCore.McpHttpEndpointOptions>)
+type Reactifact.Mcp.AspNetCore.McpHttpEndpointOptions : System.Object
+  ctor ()
+  prop System.Int64 MaxRequestBodyBytes { get; set; }
+  prop System.String Path { get; set; }
+  prop System.Func<Microsoft.AspNetCore.Http.HttpContext, Reactifact.Mcp.McpRequestInfo, Reactifact.Mcp.McpRequestInfo> RequestInfoFactory { get; set; }
+  prop System.Nullable<System.Boolean> RequireAuthorization { get; set; }

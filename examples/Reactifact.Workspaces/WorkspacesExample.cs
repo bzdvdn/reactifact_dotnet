@@ -122,7 +122,10 @@ public static class WorkspacesExample
         string? dataDir = null,
         ILLMProvider? provider = null,
         bool detectEnvironment = true,
-        ITraceStore? sharedTraceStore = null)
+        ITraceStore? sharedTraceStore = null,
+        string? adminUser = null,
+        string? adminPassword = null,
+        string? traceStoreConnectionString = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -141,9 +144,16 @@ public static class WorkspacesExample
         }
         var web = builder.Build();
         var loggerFactory = web.Services.GetRequiredService<ILoggerFactory>();
-        var sharedTrace = sharedTraceStore ?? (dataDir is null
-            ? new InMemoryTraceStore()
-            : new SqliteTraceStore(Path.Combine(dataDir, "traces.db")));
+        var connectionString = traceStoreConnectionString
+                               ?? Environment.GetEnvironmentVariable("TRACES_DSN")
+                               ?? Environment.GetEnvironmentVariable("REACTIFACT_TRACES_POSTGRES");
+        var sharedTrace = sharedTraceStore
+                          ?? (!string.IsNullOrWhiteSpace(connectionString)
+                              ? new Reactifact.Postgres.PostgresTraceStore(
+                                  WorkspacesAdmin.NormalizePostgresConnectionString(connectionString))
+                              : dataDir is null
+                                  ? new InMemoryTraceStore()
+                                  : new SqliteTraceStore(Path.Combine(dataDir, "traces.db")));
         var dataRoot = dataDir is null ? null : Path.GetFullPath(dataDir);
         var researchApp = BuildResearchApplication(provider, sharedTrace);
         var opsResources = dataRoot is null
@@ -212,7 +222,31 @@ public static class WorkspacesExample
             DataFactory = result => DevOpsChat.State(result.Context),
             HistoryFactory = context => DevOpsChat.State(context),
         });
-        web.MapGet("/", () => Results.Content(RenderLandingPage(), "text/html; charset=utf-8"));
+        var resolvedAdminUser = adminUser ?? Environment.GetEnvironmentVariable("TRACE_USER");
+        var resolvedAdminPassword = adminPassword ?? Environment.GetEnvironmentVariable("TRACE_PASSWORD");
+        var adminEnabled = !string.IsNullOrWhiteSpace(resolvedAdminUser) &&
+                           !string.IsNullOrWhiteSpace(resolvedAdminPassword);
+        if (adminEnabled)
+        {
+            web.Use(async (context, next) =>
+            {
+                if (context.Request.Path.StartsWithSegments("/admin") &&
+                    !WorkspacesAdmin.IsAuthorized(context, resolvedAdminUser!, resolvedAdminPassword!))
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    context.Response.Headers.WWWAuthenticate = "Basic realm=\"reactifact admin\"";
+                    return;
+                }
+                await next().ConfigureAwait(false);
+            });
+            web.MapReactifactTracePages(
+                sharedTrace,
+                prefix: "/admin",
+                title: "All workspace traces",
+                dashboardId: "admin",
+                requireAuthorization: false);
+        }
+        web.MapGet("/", () => Results.Content(RenderLandingPage(adminEnabled), "text/html; charset=utf-8"));
         web.MapGet("/research/", () => Results.Content(RenderWorkspacePage("research"), "text/html; charset=utf-8"));
         web.MapGet("/ops/", () => Results.Content(RenderWorkspacePage("ops"), "text/html; charset=utf-8"));
         web.MapGet("/health", () => Results.Json(new Dictionary<string, object?> { ["ok"] = true }));
@@ -255,22 +289,40 @@ public static class WorkspacesExample
         ["workspace"] = "research",
     };
 
-    private static string RenderLandingPage() => """
-        <!doctype html><html lang="en"><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1"><title>reactifact workspaces</title>
-        <style>body{margin:0;background:#10151a;color:#e6edf3;font:15px/1.55 system-ui,sans-serif}
-        main{max-width:820px;margin:0 auto;padding:48px 20px}h1{margin:0 0 6px}p{color:#8b98a5}
-        .grid{display:grid;gap:14px}.card{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid #26313c;border-radius:14px;background:#182129;color:inherit;text-decoration:none}
-        .card:hover{border-color:#ff9d5c}.card b{color:#ff9d5c;font-size:17px}.card em{color:#8b98a5;font-style:normal;font-size:12.5px}
-        a.small{color:#ff9d5c;font-size:12.5px;text-decoration:none;margin-right:14px}</style></head><body><main>
-        <h1>reactifact workspaces</h1><p>Two applications, one process, one trace store, isolated dashboards.</p>
-        <div class="grid">
-        <a class="card" href="/research/"><b>Research</b><span>Docs and knowledge questions with citations when available.</span><em>scope: research</em></a>
-        <div><a class="small" href="/research/traces">traces</a><a class="small" href="/research/contracts">contracts</a></div>
-        <a class="card" href="/ops/"><b>Ops</b><span>k8s / GitLab / Ansible triage with read-only tools and HITL.</span><em>scope: ops</em></a>
-        <div><a class="small" href="/ops/traces">traces</a><a class="small" href="/ops/contracts">contracts</a></div>
-        </div></main></body></html>
-        """;
+    private static string RenderLandingPage(bool adminEnabled = false) => adminEnabled
+        ? """
+          <!doctype html><html lang="en"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1"><title>reactifact workspaces</title>
+          <style>body{margin:0;background:#10151a;color:#e6edf3;font:15px/1.55 system-ui,sans-serif}
+          main{max-width:820px;margin:0 auto;padding:48px 20px}h1{margin:0 0 6px}p{color:#8b98a5}
+          .grid{display:grid;gap:14px}.card{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid #26313c;border-radius:14px;background:#182129;color:inherit;text-decoration:none}
+          .card:hover{border-color:#ff9d5c}.card b{color:#ff9d5c;font-size:17px}.card em{color:#8b98a5;font-style:normal;font-size:12.5px}
+          a.small{color:#ff9d5c;font-size:12.5px;text-decoration:none;margin-right:14px}</style></head><body><main>
+          <h1>reactifact workspaces</h1><p>Two applications, one process, one trace store, isolated dashboards.</p>
+          <div class="grid">
+          <a class="card" href="/research/"><b>Research</b><span>Docs and knowledge questions with citations when available.</span><em>scope: research</em></a>
+          <div><a class="small" href="/research/traces">traces</a><a class="small" href="/research/contracts">contracts</a></div>
+          <a class="card" href="/ops/"><b>Ops</b><span>k8s / GitLab / Ansible triage with read-only tools and HITL.</span><em>scope: ops</em></a>
+          <div><a class="small" href="/ops/traces">traces</a><a class="small" href="/ops/contracts">contracts</a></div>
+          <div><a class="small" href="/admin/traces">all traces (admin)</a></div>
+          </div></main></body></html>
+          """
+        : """
+          <!doctype html><html lang="en"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1"><title>reactifact workspaces</title>
+          <style>body{margin:0;background:#10151a;color:#e6edf3;font:15px/1.55 system-ui,sans-serif}
+          main{max-width:820px;margin:0 auto;padding:48px 20px}h1{margin:0 0 6px}p{color:#8b98a5}
+          .grid{display:grid;gap:14px}.card{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid #26313c;border-radius:14px;background:#182129;color:inherit;text-decoration:none}
+          .card:hover{border-color:#ff9d5c}.card b{color:#ff9d5c;font-size:17px}.card em{color:#8b98a5;font-style:normal;font-size:12.5px}
+          a.small{color:#ff9d5c;font-size:12.5px;text-decoration:none;margin-right:14px}</style></head><body><main>
+          <h1>reactifact workspaces</h1><p>Two applications, one process, one trace store, isolated dashboards.</p>
+          <div class="grid">
+          <a class="card" href="/research/"><b>Research</b><span>Docs and knowledge questions with citations when available.</span><em>scope: research</em></a>
+          <div><a class="small" href="/research/traces">traces</a><a class="small" href="/research/contracts">contracts</a></div>
+          <a class="card" href="/ops/"><b>Ops</b><span>k8s / GitLab / Ansible triage with read-only tools and HITL.</span><em>scope: ops</em></a>
+          <div><a class="small" href="/ops/traces">traces</a><a class="small" href="/ops/contracts">contracts</a></div>
+          </div></main></body></html>
+          """;
 
     private static string RenderWorkspacePage(string workspace)
     {

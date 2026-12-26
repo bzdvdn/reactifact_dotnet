@@ -36,6 +36,19 @@ dotnet run --project examples/Reactifact.Support -- web       # :5080
 Маршруты: `/`, `POST /chat`, `/api/chat`, `/api/chat/stream`,
 `/api/runs/{sid}`, `/traces`, `/sessions`, `/hitl`, `/contracts`, `/health`.
 
+## Reactifact.ChatMcp
+
+Один процесс с типизированным чатом и MCP-сервером: общий детерминированный
+каталог и общий trace store, раздельные scope `chat`/`mcp`, два дашборда
+(`/dashboards/chat/traces`, `/dashboards/mcp/traces`). `MapMcp` публикует
+JSON-RPC по HTTP на `/mcp`; `McpTraceConfig` пишет standalone-трассы вызовов
+инструментов и классифицирует JSON `{"error": ...}` как trace-ошибку.
+
+```bash
+dotnet run --project examples/Reactifact.ChatMcp
+dotnet run --project examples/Reactifact.ChatMcp -- web            # :5084
+```
+
 ## Reactifact.DevOps
 
 Мульти-агентный DevOps-ассистент: router → специалисты Kubernetes/GitLab/Ansible
@@ -90,6 +103,7 @@ PPTX, PDF) и прогоняет его через `AutoExtractor`, `SectionsChu
 dotnet run --project examples/Reactifact.KnowledgeFormats
 dotnet run --project examples/Reactifact.KnowledgeFormats -- --json
 dotnet run --project examples/Reactifact.KnowledgeFormats -- --data /tmp/formats --reset
+dotnet run --project examples/Reactifact.KnowledgeFormats -- serve   # :5085, /knowledge/ + /api/query
 ```
 
 ## Reactifact.KnowledgeBase
@@ -158,6 +172,8 @@ dotnet run --project examples/Reactifact.ForkLab
 dotnet run --project examples/Reactifact.ForkLab -- --conflict
 dotnet run --project examples/Reactifact.ForkLab -- --question "Why?" --json
 dotnet run --project examples/Reactifact.ForkLab -- --llm
+dotnet run --project examples/Reactifact.ForkLab -- --mermaid
+dotnet run --project examples/Reactifact.ForkLab -- web            # :5086 SSE + Mermaid provenance
 ```
 
 ## Reactifact.Workspaces
@@ -174,7 +190,9 @@ dotnet run --project examples/Reactifact.Workspaces -- web --url=http://127.0.0.
 
 Маршруты: `/` (лендинг), `/research/`, `/ops/`, `/research/traces`,
 `/ops/traces`, `/research/contracts`, `/ops/contracts`, `/research/api/chat`,
-`/ops/api/chat` и `/health`.
+`/ops/api/chat` и `/health`. `TRACE_USER`/`TRACE_PASSWORD` включают Basic-auth
+`/admin/traces`; `TRACES_DSN` (или `REACTIFACT_TRACES_POSTGRES`) переключает
+trace store на PostgreSQL.
 
 ## Reactifact.Crew
 
@@ -206,10 +224,14 @@ dotnet run --project examples/Reactifact.Tour -- --json
 Лаборатория гипотез: вопрос порождает четыре гипотезы, каждая исследуется по
 фикстурам `pages/*.md` с детерминированной оценкой поддержки/противоречий/
 покрытия/уверенности и ранжируется в отчёт с явной неопределённостью.
+`chat` и `web` используют интерактивный flow: после оценки гипотез можно
+углубить одну по номеру (`0`–`3`/`H3`) или ответить `stop` для отчёта.
 
 ```bash
 dotnet run --project examples/Reactifact.MedicLab
 dotnet run --project examples/Reactifact.MedicLab -- --json
+dotnet run --project examples/Reactifact.MedicLab -- chat
+dotnet run --project examples/Reactifact.MedicLab -- web            # :5087
 ```
 
 ## Reactifact.Repair
@@ -222,7 +244,12 @@ dotnet run --project examples/Reactifact.MedicLab -- --json
 dotnet run --project examples/Reactifact.Repair
 dotnet run --project examples/Reactifact.Repair -- --budget 5000
 dotnet run --project examples/Reactifact.Repair -- --csv estimate.csv
+dotnet run --project examples/Reactifact.Repair -- chat
+dotnet run --project examples/Reactifact.Repair -- web            # :5088
 ```
+
+`chat` и `web` добавляют HITL выбора дизайна и финального approval; web-хост
+также отдаёт `/api/runs/{sessionId}/estimate.csv`.
 
 ## Reactifact.FinTechAudit
 

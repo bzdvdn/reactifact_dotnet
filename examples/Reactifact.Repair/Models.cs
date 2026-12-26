@@ -6,6 +6,12 @@ public sealed record UserMsg(string Text);
 /// <summary>Chat reply artifact.</summary>
 public sealed record ChatReply(string Text);
 
+/// <summary>Interactive design selection reply.</summary>
+public sealed record DesignChoice(string Answer);
+
+/// <summary>Interactive final-approval reply.</summary>
+public sealed record ApprovalDecision(bool Approved, string? Reason = null);
+
 /// <summary>Extracted project facts with deterministic geometry.</summary>
 public sealed record ProjectInfo
 {

@@ -24,15 +24,28 @@ public static class ForkLabExample
 
                 Usage:
                   dotnet run --project examples/Reactifact.ForkLab -- [--question <text>] [--topic <text>]
-                      [--conflict] [--json] [--llm]
+                      [--conflict] [--mermaid] [--json] [--llm]
+                  dotnet run --project examples/Reactifact.ForkLab -- web [--url=<url>]
 
                 --conflict shows a real MergeConflictException and resolves it with an explicit policy.
+                web starts the ASP.NET Core SSE app on :5086.
                 """).ConfigureAwait(false);
+            return 0;
+        }
+        if (args.Contains("web", StringComparer.OrdinalIgnoreCase) || args.Contains("--web", StringComparer.OrdinalIgnoreCase))
+        {
+            var url = args.FirstOrDefault(argument => argument.StartsWith("--url=", StringComparison.Ordinal))?[6..]
+                      ?? "http://127.0.0.1:5086";
+            await using var web = ForkLabServer.BuildWebApplication(url);
+            await output.WriteLineAsync($"Reactifact fork-lab web: {url}").ConfigureAwait(false);
+            await output.WriteLineAsync($"SSE endpoint: {url}/api/ask/stream").ConfigureAwait(false);
+            await web.RunAsync().ConfigureAwait(false);
             return 0;
         }
         var question = ValueOf(args, "--question") ?? "Which design recovers the most thermal energy?";
         var topic = ValueOf(args, "--topic") ?? "thermal energy recovery in HVAC design";
         var conflict = args.Contains("--conflict", StringComparer.OrdinalIgnoreCase);
+        var mermaid = args.Contains("--mermaid", StringComparer.OrdinalIgnoreCase);
         var json = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
         ILLMProvider? llm = null;
         if (args.Contains("--llm", StringComparer.OrdinalIgnoreCase))
@@ -50,7 +63,19 @@ public static class ForkLabExample
         var data = ResultData(merged);
         if (json)
         {
-            await output.WriteLineAsync(JsonSerializer.Serialize(data, new JsonSerializerOptions(JsonDefaults.Options) { WriteIndented = true }))
+            object payload = mermaid
+                ? new Dictionary<string, object?>
+                {
+                    ["answer"] = data.Answer,
+                    ["sources"] = data.Sources,
+                    ["splits"] = data.Splits,
+                    ["version"] = data.Version,
+                    ["evidences"] = data.Evidences,
+                    ["relations"] = data.Relations,
+                    ["mermaid"] = ForkLabServer.RenderMermaid(merged),
+                }
+                : data;
+            await output.WriteLineAsync(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonDefaults.Options) { WriteIndented = true }))
                 .ConfigureAwait(false);
             return 0;
         }
@@ -70,6 +95,11 @@ public static class ForkLabExample
         }
         await output.WriteLineAsync($"  sources: {(data.Sources.Count == 0 ? "—" : string.Join(", ", data.Sources))}").ConfigureAwait(false);
         await output.WriteLineAsync($"  provenance links: {merged.Relations().Count}").ConfigureAwait(false);
+        if (mermaid)
+        {
+            await output.WriteLineAsync().ConfigureAwait(false);
+            await output.WriteLineAsync(ForkLabServer.RenderMermaid(merged)).ConfigureAwait(false);
+        }
         return 0;
     }
 

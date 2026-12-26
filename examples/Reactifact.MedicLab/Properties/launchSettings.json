@@ -2,6 +2,8 @@
   "$schema": "https://json.schemastore.org/launchsettings.json",
   "profiles": {
     "Demo": { "commandName": "Project", "commandLineArgs": "" },
-    "Json": { "commandName": "Project", "commandLineArgs": "--json" }
+    "Json": { "commandName": "Project", "commandLineArgs": "--json" },
+    "Chat": { "commandName": "Project", "commandLineArgs": "chat" },
+    "Web": { "commandName": "Project", "commandLineArgs": "web" }
   }
 }

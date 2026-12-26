@@ -1,6 +1,6 @@
 namespace Reactifact.RepairExample;
 
-/// <summary>Typed steps for the staged repair planner.</summary>
+/// <summary>Typed steps for the staged repair planner (deterministic and interactive modes).</summary>
 internal sealed class RepairSteps(
     IReadOnlyList<RepairServices.CatalogItem> catalog,
     double? budgetOverride)
@@ -32,6 +32,59 @@ internal sealed class RepairSteps(
     public NodeOutput<Project> ChooseDesign(Artifact<Project> project, Changes changes)
     {
         var option = project.Data.DesignOptions[0];
+        changes.Update(project.Id, project.Data with
+        {
+            Stage = "plan",
+            DesignChoice = option.Name,
+            Palette = option.Palette,
+        });
+        return NodeOutput<Project>.None;
+    }
+
+    [Node]
+    public NodeOutput<Project> AskDesign(
+        Artifact<Project> project,
+        IReadOnlyContext context,
+        Human<Project> human)
+    {
+        if (context.HasPendingQuestion())
+        {
+            return NodeOutput<Project>.None;
+        }
+        var options = string.Join("\n", project.Data.DesignOptions.Select((option, index) =>
+            $"  {index + 1}. {option.Name} — {option.Description}"));
+        return human.Ask<DesignChoice>(
+            $"Выберите вариант дизайна:\n{options}\n\nОтветьте номером варианта (например, 1).",
+            QuestionKind.General,
+            notes: new Dictionary<string, object?> { ["project_id"] = project.Id },
+            id: $"design:{project.Id}");
+    }
+
+    [Node]
+    public NodeOutput<Project> ApplyDesign(
+        Artifact<DesignChoice> answer,
+        IReadOnlyContext context,
+        Changes changes)
+    {
+        var project = context.List<Project>().LastOrDefault();
+        if (project is null || project.Data.Stage != "design_choice")
+        {
+            return NodeOutput<Project>.None;
+        }
+        var options = project.Data.DesignOptions;
+        var raw = (answer.Data.Answer ?? "").Trim();
+        DesignOption? option = null;
+        if (int.TryParse(raw, out var number) && number >= 1 && number <= options.Count)
+        {
+            option = options[number - 1];
+        }
+        option ??= options.FirstOrDefault(candidate =>
+                        string.Equals(candidate.Name, raw, StringComparison.OrdinalIgnoreCase))
+                    ?? options.FirstOrDefault();
+        if (option is null)
+        {
+            return NodeOutput<Project>.None;
+        }
         changes.Update(project.Id, project.Data with
         {
             Stage = "plan",
@@ -79,6 +132,56 @@ internal sealed class RepairSteps(
         var approved = project.Data with { Stage = "assistant", Approved = true };
         changes.Update(project.Id, approved);
         changes.Create(new ChatReply($"План из {approved.Plan.Count} этапов согласован. Итого: {approved.Estimate?.Total:0.##} ₽."), "reply:done");
+        return NodeOutput<Project>.None;
+    }
+
+    [Node]
+    public NodeOutput<Project> AskApproval(
+        Artifact<Project> project,
+        IReadOnlyContext context,
+        Human<Project> human)
+    {
+        if (context.HasPendingQuestion())
+        {
+            return NodeOutput<Project>.None;
+        }
+        var total = project.Data.Estimate?.Total ?? 0;
+        var warnings = project.Data.Estimate?.Warnings.Count > 0
+            ? "\n" + string.Join("\n", project.Data.Estimate.Warnings)
+            : "";
+        return human.Ask<ApprovalDecision>(
+            $"Смета готова: {total:0.##} ₽.{warnings}\n\nСогласовать план? Ответьте «да» или «нет».",
+            QuestionKind.Approval,
+            notes: new Dictionary<string, object?>
+            {
+                ["project_id"] = project.Id,
+                ["total"] = total,
+            },
+            id: $"approval:{project.Id}");
+    }
+
+    [Node]
+    public NodeOutput<Project> ApplyApproval(
+        Artifact<ApprovalDecision> answer,
+        IReadOnlyContext context,
+        Changes changes)
+    {
+        var project = context.List<Project>().LastOrDefault();
+        if (project is null || project.Data.Stage != "final_approval")
+        {
+            return NodeOutput<Project>.None;
+        }
+        var approved = answer.Data.Approved;
+        changes.Update(project.Id, project.Data with
+        {
+            Stage = "assistant",
+            Approved = approved,
+        });
+        var total = project.Data.Estimate?.Total;
+        var reply = approved
+            ? $"План из {project.Data.Plan.Count} этапов согласован. Итого: {total:0.##} ₽."
+            : $"План отклонён. Итого: {total:0.##} ₽. Измените бюджет или опишите проект заново.";
+        changes.Create(new ChatReply(reply), $"reply:{project.Id}:done");
         return NodeOutput<Project>.None;
     }
 }

@@ -47,8 +47,8 @@ Reactifact для .NET — идиоматичный порт Python-фреймв
 | Ядро | `Reactifact` — `Context`, `Artifact<T>`, `Patch`, `Flow`, `Runtime`, `Application`, `Changes`, `Linked<T>`, `Updated<T>`, `Scope`, `SourceSearch`, `Budget`, `QuotaTracker`, `EvalRunner`, `Audit`, `Capture`, `Calibration`, `Replay`, `PlanExecute`, `MapReduce`, `ReflectionLoop`, `Swarm` |
 | AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `AccountedLLMProvider`, `LLMJudge`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
 | Песочница | `Reactifact.Sandbox` — `ISandboxBackend`, `SandboxPolicy`, `FakeSandboxBackend`, `DockerSandboxBackend`, `SandboxTool` |
-| Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`; `Reactifact.AspNetCore.Dashboard` — `MapReactifactDashboard`, `MapReactifactTracePages`, `MapReactifactContractsPage`, шаблоны trace UI |
+| Веб | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`; `Reactifact.AspNetCore.Dashboard` — `MapReactifactDashboard`, `MapReactifactTracePages`, `MapReactifactContractsPage`, шаблоны trace UI; `Reactifact.Mcp.AspNetCore` — `MapMcp` |
 | Хранилища | `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.Knowledge.Postgres` |
 | Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |
 | A2A / медиа | `Reactifact.A2A` (клиент/remote-агент), `Reactifact.A2A.AspNetCore` (серверный роутер), `Reactifact.AI` (`IImageProvider`, `ISpeechProvider`, `ITranscriberProvider`, env-фабрики) |
-| Инфраструктура | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Knowledge.Cli`, `Reactifact.Mcp`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite` |
+| Инфраструктура | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Knowledge.Cli`, `Reactifact.Mcp`, `Reactifact.Mcp.AspNetCore`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite` |

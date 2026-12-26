@@ -105,6 +105,14 @@ Reactifact для .NET — порт Python-фреймворка
   refresher/CLI/web API, переиспользуемый роутер `MapKnowledge`,
   `AddSearchSources`/`AddMaterializeDoc`, `CasesFromDataset`, durable-теги SQLite,
   инкрементальное состояние, MMR/max-per-doc/ACL.
+- **Догоняющий паритет приложений (после v0.53):** `Reactifact.Mcp.AspNetCore.MapMcp`
+  (JSON-RPC-over-HTTP эндпоинт); `Reactifact.ChatMcp` (чат + MCP в одном
+  процессе, scope `chat`/`mcp`, два дашборда, классификация ошибок);
+  интерактивные `MedicLab` chat/web с HITL deepen/stop; интерактивные `Repair`
+  chat/web с выбором дизайна, approval HITL и CSV-сметой; `ForkLab` SSE web +
+  Mermaid provenance; `KnowledgeFormats serve` (`/knowledge/` + `/api/query`);
+  `KnowledgeScenarios` (GPU cost, greeting, memory); `Workspaces` — опциональный
+  Basic-auth `/admin/traces` и Postgres trace store (`TRACES_DSN`).
 - **DevOps/Support/Knowledge примеры:** портированные flow, HITL, guardrails/
   authz, память, tools, чат/веб, колонки трасс, online evaluation, branches
   demo. Также `Reactifact.Outbox` (кейсы идемпотентной доставки),
@@ -175,6 +183,20 @@ Reactifact для .NET — порт Python-фреймворка
 - Часть продвинутых Python-eval возможностей и E2B-адаптер песочницы (его нет
   и в Python-пакете) не реализованы; image/speech/transcription/video, A2A,
   учёт токенов/стоимости, квоты и метрики с LLM-судьёй доступны.
+- `chat_mcp` использует `MapMcp` как stateless JSON-RPC POST-эндпоинт (без
+  streamable-HTTP session manager/SSE на сервере); `McpServer` по-прежнему
+  поддерживает stdio и пользовательские HTTP-транспорты.
+- `MedicLab` использует детерминированные локальные фикстуры/гипотезы: live
+  web (`MEDIC_LAB_URLS`), LLM-генерация гипотез/уточняющих вопросов/итогового
+  отчёта и cross-claim связи противоречий пока не портированы. `Repair`
+  остаётся детерминированным для каталога/плана/вариантов дизайна (пока нет
+  LLM-дизайна/плана, image-preview и scenario-фикстур).
+- Паритет CLI/tooling частичный: `new`, `daemon`, `doctor`, `check`, `config`,
+  `eval`, `graph`, `replay`, `validate`, `branch`, `dev`, `demo` и
+  `traces prune` есть только в Python; в .NET — `run`, `contracts`, `traces`,
+  `scenario`, `skills`, `knowledge` и шаблоны `dotnet new` для agent/web (без
+  daemon/fastapi_chat). Skills `from-crewai`/`from-langchain` объединены в
+  `reactifact-migration`.
 - Нет побайтово совместимого с Python канонического JSON; сохранённые контексты
   нельзя напрямую переносить между языками.
 - HTTP-адаптеры делегируют auth/CORS/rate limiting/OpenAPI хосту; SSE

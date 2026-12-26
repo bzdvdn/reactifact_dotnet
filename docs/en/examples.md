@@ -37,6 +37,20 @@ dotnet run --project examples/Reactifact.Support -- web       # :5080
 Web routes: `/`, `POST /chat`, `/api/chat`, `/api/chat/stream`, `/api/runs/{sid}`,
 `/traces`, `/sessions`, `/hitl`, `/contracts`, `/health`.
 
+## Reactifact.ChatMcp
+
+One process with a typed chat flow and an MCP server: both use the same
+deterministic catalog and shared trace store, write separate `chat`/`mcp`
+scopes, and mount two dashboards (`/dashboards/chat/traces`,
+`/dashboards/mcp/traces`). `MapMcp` serves JSON-RPC over HTTP at `/mcp`;
+`McpTraceConfig` records standalone tool-call traces and classifies JSON
+`{"error": ...}` tool payloads as trace errors.
+
+```bash
+dotnet run --project examples/Reactifact.ChatMcp
+dotnet run --project examples/Reactifact.ChatMcp -- web            # :5084
+```
+
 ## Reactifact.DevOps
 
 Multi-agent DevOps assistant: router → Kubernetes/GitLab/Ansible specialists
@@ -90,6 +104,7 @@ a hybrid query and prints the job history.
 dotnet run --project examples/Reactifact.KnowledgeFormats
 dotnet run --project examples/Reactifact.KnowledgeFormats -- --json
 dotnet run --project examples/Reactifact.KnowledgeFormats -- --data /tmp/formats --reset
+dotnet run --project examples/Reactifact.KnowledgeFormats -- serve   # :5085, /knowledge/ + /api/query
 ```
 
 ## Reactifact.KnowledgeBase
@@ -158,6 +173,8 @@ dotnet run --project examples/Reactifact.ForkLab
 dotnet run --project examples/Reactifact.ForkLab -- --conflict
 dotnet run --project examples/Reactifact.ForkLab -- --question "Why?" --json
 dotnet run --project examples/Reactifact.ForkLab -- --llm
+dotnet run --project examples/Reactifact.ForkLab -- --mermaid
+dotnet run --project examples/Reactifact.ForkLab -- web            # :5086 SSE + Mermaid provenance
 ```
 
 ## Reactifact.Workspaces
@@ -174,7 +191,9 @@ dotnet run --project examples/Reactifact.Workspaces -- web --url=http://127.0.0.
 
 Routes: `/` (landing), `/research/`, `/ops/`, scoped `/research/traces`,
 `/ops/traces`, `/research/contracts`, `/ops/contracts`, `/research/api/chat`,
-`/ops/api/chat` and `/health`.
+`/ops/api/chat` and `/health`. Set `TRACE_USER`/`TRACE_PASSWORD` to enable the
+Basic-auth `/admin/traces` combined view; set `TRACES_DSN` (or
+`REACTIFACT_TRACES_POSTGRES`) to use `PostgresTraceStore`.
 
 ## Reactifact.Crew
 
@@ -206,11 +225,15 @@ dotnet run --project examples/Reactifact.Tour -- --json
 Evidence-based hypothesis laboratory: one question spawns four hypotheses,
 each investigated over `pages/*.md` fixtures with deterministic
 support/contradiction/coverage/confidence scoring, then ranked into an
-uncertainty report.
+uncertainty report. `chat` and `web` use the interactive flow: after all
+hypotheses are evaluated the human can deepen one by index (`0`–`3`/`H3`) or
+`stop` for the final report.
 
 ```bash
 dotnet run --project examples/Reactifact.MedicLab
 dotnet run --project examples/Reactifact.MedicLab -- --json
+dotnet run --project examples/Reactifact.MedicLab -- chat
+dotnet run --project examples/Reactifact.MedicLab -- web            # :5087
 ```
 
 ## Reactifact.Repair
@@ -223,7 +246,12 @@ overflow and replans from the plan stage instead of trimming the total.
 dotnet run --project examples/Reactifact.Repair
 dotnet run --project examples/Reactifact.Repair -- --budget 5000
 dotnet run --project examples/Reactifact.Repair -- --csv estimate.csv
+dotnet run --project examples/Reactifact.Repair -- chat
+dotnet run --project examples/Reactifact.Repair -- web            # :5088
 ```
+
+`chat` and `web` add interactive design choice and final approval HITL; the web
+host also serves `/api/runs/{sessionId}/estimate.csv`.
 
 ## Reactifact.FinTechAudit
 

@@ -3,7 +3,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v0.1.0--rc.1-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-601%20passing-15803d)](tests/Reactifact.Tests)
+[![Tests](https://img.shields.io/badge/tests-622%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -30,8 +30,9 @@ AI dependency.
 - **Human-in-the-loop built in.** `PendingQuestion` and chat resume handle
   approvals and clarification at flow or tool level.
 - **Batteries included.** ASP.NET Core adapter, trace dashboard, CLI, SQLite and
-  PostgreSQL stores, structured logging, prompt masking, MCP client/server,
-  guardrails, authorization, online evaluation and a knowledge/RAG pipeline.
+  PostgreSQL stores, structured logging, prompt masking, MCP client/server
+  (including `MapMcp` HTTP hosting), guardrails, authorization, online evaluation
+  and a knowledge/RAG pipeline.
 
 ## Packages
 
@@ -56,6 +57,7 @@ AI dependency.
 | `Reactifact.Knowledge.AspNetCore` | Reusable `MapKnowledge` ASP.NET Core status page and job endpoints for any app. |
 | `Reactifact.Knowledge.Cloud` | S3, Google Cloud Storage and Azure Blob Storage connectors. |
 | `Reactifact.Mcp` | MCP client (HTTP/SSE/stdio) and MCP server. |
+| `Reactifact.Mcp.AspNetCore` | ASP.NET Core JSON-RPC-over-HTTP mapping for `McpServer`: `MapMcp`, body limits, transport metadata and secure-by-default authorization convention. |
 | `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario`, `skills list/show/install` (core + SQLite + logging only). |
 | `Reactifact.Knowledge.Cli` | `reactifact-knowledge` .NET tool: `sync`, `jobs` with SQLite/PostgreSQL job ledgers. |
 | `Reactifact.Generators` | Roslyn source generator binding `[Node]` methods without reflection. |
@@ -70,7 +72,7 @@ version number (all packages still share one version):
 | Maturity | Packages | Contract |
 | --- | --- | --- |
 | **Core / stable candidate** | `Reactifact`, `Reactifact.Generators` | Public API approval-tested; breaking changes only in 0.x minor releases and documented in `CHANGELOG.md`. |
-| **Supported integrations (beta)** | `Reactifact.AspNetCore`, `Reactifact.AspNetCore.Dashboard`, `Reactifact.Hosting`, `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.AI`, `Reactifact.AI.Microsoft`, `Reactifact.Logging`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite`, `Reactifact.Mcp`, `Reactifact.Sandbox`, `Reactifact.A2A`, `Reactifact.A2A.AspNetCore` | API may still change based on host/ecosystem feedback; covered by unit/integration tests and public API snapshots. |
+| **Supported integrations (beta)** | `Reactifact.AspNetCore`, `Reactifact.AspNetCore.Dashboard`, `Reactifact.Hosting`, `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.AI`, `Reactifact.AI.Microsoft`, `Reactifact.Logging`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite`, `Reactifact.Mcp`, `Reactifact.Mcp.AspNetCore`, `Reactifact.Sandbox`, `Reactifact.A2A`, `Reactifact.A2A.AspNetCore` | API may still change based on host/ecosystem feedback; covered by unit/integration tests and public API snapshots. |
 | **Knowledge & tooling (beta)** | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Postgres`, `Reactifact.Knowledge.AspNetCore`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.Cli`, `Reactifact.Cli`, `Reactifact.Templates` | Larger surface with external connectors/providers; treat connector coverage as contract-tested and pin versions in production. |
 
 See [`docs/adr/0002-transactional-context-mutations.md`](docs/adr/0002-transactional-context-mutations.md)
@@ -178,19 +180,20 @@ for the skill list and troubleshooting.
 | --- | --- | --- | --- |
 | `Reactifact.Demo` | — | `dotnet run --project examples/Reactifact.Demo` | Reproducible cited finance answer |
 | `Reactifact.Support` | 5080 | `dotnet run --project examples/Reactifact.Support -- web` | Refund agent, approval HITL, trace UI |
+| `Reactifact.ChatMcp` | 5084 | `dotnet run --project examples/Reactifact.ChatMcp -- web` | Chat + MCP server in one process, two scoped trace dashboards |
 | `Reactifact.DevOps` | 5081 | `dotnet run --project examples/Reactifact.DevOps -- web` | Multi-agent tools, guardrails/authz, memory, online eval, branches |
 | `Reactifact.Knowledge` | 5082 | `dotnet run --project examples/Reactifact.Knowledge -- web` | Research/evidence/claims, calculation, `/knowledge/` UI, SSE chat |
-| `Reactifact.KnowledgeFormats` | — | `dotnet run --project examples/Reactifact.KnowledgeFormats` | 8 formats through `SqliteJobLedger` + hybrid RRF |
+| `Reactifact.KnowledgeFormats` | 5085 | `dotnet run --project examples/Reactifact.KnowledgeFormats -- serve` | 8 formats through `SqliteJobLedger` + hybrid RRF + `/knowledge/` status page |
 | `Reactifact.KnowledgeBase` | — | `dotnet run --project examples/Reactifact.KnowledgeBase -- --help` | Minimal KB ingest/query CLI |
 | `Reactifact.Outbox` | — | `dotnet run --project examples/Reactifact.Outbox` | Seven outbox cases: exactly-once send across retries, merges and replay |
 | `Reactifact.Masking` | — | `dotnet run --project examples/Reactifact.Masking` | Prompt masking: placeholders on the wire, restored free-text/typed report |
 | `Reactifact.Workspaces` | 5083 | `dotnet run --project examples/Reactifact.Workspaces -- web` | Two apps, one process, shared trace store, scoped dashboards/chats |
 | `Reactifact.CodeReview` | — | `dotnet run --project examples/Reactifact.CodeReview -- --demo` | Unified-diff review: parse, deterministic rules + optional LLM findings, linked report |
-| `Reactifact.ForkLab` | — | `dotnet run --project examples/Reactifact.ForkLab` | Branching research: depth/breadth strategies, three-way merge/conflict policy, synthesis |
+| `Reactifact.ForkLab` | 5086 | `dotnet run --project examples/Reactifact.ForkLab -- web` | Branching research: depth/breadth strategies, three-way merge/conflict policy, SSE web + Mermaid provenance |
 | `Reactifact.Crew` | — | `dotnet run --project examples/Reactifact.Crew` | CrewAI-style sequential policy → decision → reply crew |
 | `Reactifact.Tour` | — | `dotnet run --project examples/Reactifact.Tour` | Nineteen compact scenes covering core, HITL, knowledge, time travel, recipes and tools |
-| `Reactifact.MedicLab` | — | `dotnet run --project examples/Reactifact.MedicLab` | Competing hypotheses, evidence/claims, deterministic scoring and uncertainty ranking |
-| `Reactifact.Repair` | — | `dotnet run --project examples/Reactifact.Repair` | Budget-aware Russian repair planner with catalog pricing and replanning |
+| `Reactifact.MedicLab` | 5087 | `dotnet run --project examples/Reactifact.MedicLab -- web` | Competing hypotheses, evidence/claims, scoring, HITL deepening and uncertainty ranking |
+| `Reactifact.Repair` | 5088 | `dotnet run --project examples/Reactifact.Repair -- web` | Budget-aware Russian repair planner: catalog pricing, replanning, HITL design/approval and CSV estimate |
 | `Reactifact.FinTechAudit` | — | `dotnet run --project examples/Reactifact.FinTechAudit` | Deterministic finance answer with `Audit.BuildReport` receipt and reproducibility check |
 | `Reactifact.SandboxExample` | — | `dotnet run --project examples/Reactifact.SandboxExample` | Isolated Python execution via fake or Docker/Podman sandbox backend |
 | `Reactifact.StarterApp` | 5000 | `dotnet run --project examples/Reactifact.StarterApp` | One ASP.NET Core app: structured agent, offline RAG, tools, chat and traces |
@@ -279,7 +282,7 @@ python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60 \
 dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500 --check
 ```
 
-The test suite covers 601 tests including public API approval for all published
+The test suite covers 622 tests including public API approval for all published
 runtime packages, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit/capture/replay receipts,
@@ -311,7 +314,10 @@ Reactifact for .NET **0.1.0-rc.1** is the first public release candidate of the
 .NET adaptation. It tracks the Python v0.46 feature set with v0.47 AI
 production hardening, v0.48 recipe/example parity, v0.49 remaining examples,
 v0.50 A2A/media providers, v0.51 video/small examples, v0.52 capture/audit/
-calibration hardening and v0.53 join ambiguity/replay guards: typed runtime,
+calibration hardening and v0.53 join ambiguity/replay guards; post-RC parity
+work adds `MapMcp`/`Reactifact.ChatMcp`, interactive `MedicLab`/`Repair` web+chat
+HITL, `ForkLab` SSE web + Mermaid, `KnowledgeFormats` serve and `Workspaces`
+admin/PostgreSQL traces: typed runtime,
 provenance/replay, AI tool loop/HITL, token/cost/quota accounting, LLM judge,
 parallel eval with JSON/JSONL datasets, `PlanExecute`/`MapReduce`/
 `ReflectionLoop`/`Swarm` recipes, sandboxed tools, ASP.NET Core web/SSE/traces,

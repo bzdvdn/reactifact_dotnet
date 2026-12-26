@@ -15,7 +15,7 @@ public static class RepairExample
     public const string DemoText = "Сделай ремонт ванной 5 м², потолок 2.7 м, стиль минимализм, бюджет 30 тысяч";
 
     /// <summary>Builds the staged repair flow driven by <see cref="Project.Stage"/>.</summary>
-    public static Flow BuildFlow(string? catalogPath = null, double? budgetOverride = null)
+    public static Flow BuildFlow(string? catalogPath = null, double? budgetOverride = null, bool interactive = false)
     {
         var catalog = RepairServices.LoadCatalog(catalogPath ?? FindDataFile("price.csv"));
         var steps = new RepairSteps(catalog, budgetOverride);
@@ -27,11 +27,27 @@ public static class RepairExample
             steps.Collect,
             Inputs.Of(("message", message)),
             provenance: null);
-        flow.Node<Project>(
-            "choose_design",
-            steps.ChooseDesign,
-            Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "design_choice"))),
-            provenance: null);
+        if (interactive)
+        {
+            flow.Node<Project>(
+                "ask_design",
+                steps.AskDesign,
+                Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "design_choice"))),
+                provenance: null);
+            flow.Node<Project>(
+                "apply_design",
+                steps.ApplyDesign,
+                Inputs.Of(("answer", flow.Watch<DesignChoice>("design"))),
+                provenance: null);
+        }
+        else
+        {
+            flow.Node<Project>(
+                "choose_design",
+                steps.ChooseDesign,
+                Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "design_choice"))),
+                provenance: null);
+        }
         flow.Node<Project>(
             "plan",
             steps.Plan,
@@ -42,15 +58,44 @@ public static class RepairExample
             steps.Estimate,
             Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "estimate"))),
             provenance: null);
-        var approval = flow.Node<Project>(
-            "approval",
-            steps.Approval,
-            Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "final_approval"))),
-            provenance: null);
-
-        flow.Output(approval.Created);
+        if (interactive)
+        {
+            flow.Node<Project>(
+                "ask_approval",
+                steps.AskApproval,
+                Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "final_approval"))),
+                provenance: null);
+            var applyApproval = flow.Node<Project>(
+                "apply_approval",
+                steps.ApplyApproval,
+                Inputs.Of(("answer", flow.Watch<ApprovalDecision>("approval"))),
+                provenance: null);
+            flow.Output(applyApproval.Created);
+        }
+        else
+        {
+            var approval = flow.Node<Project>(
+                "approval",
+                steps.Approval,
+                Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "final_approval"))),
+                provenance: null);
+            flow.Output(approval.Created);
+        }
         return flow;
     }
+
+    /// <summary>Builds the repair application (deterministic or interactive).</summary>
+    public static Application BuildApplication(
+        bool interactive = false,
+        ITraceStore? traceStore = null,
+        string? catalogPath = null,
+        double? budgetOverride = null) =>
+        BuildFlow(catalogPath, budgetOverride, interactive).BuildApplication(new RunConfig
+        {
+            Traces = true,
+            TraceStore = traceStore,
+            Budget = new Budget { MaxRuns = 200 },
+        });
 
     /// <summary>Runs the repair assistant CLI.</summary>
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
@@ -66,7 +111,55 @@ public static class RepairExample
                 Usage:
                   dotnet run --project examples/Reactifact.Repair -- [--text <request>] [--budget <rubles>]
                       [--csv <file>] [--json]
+                  dotnet run --project examples/Reactifact.Repair -- chat
+                  dotnet run --project examples/Reactifact.Repair -- web [--url=<url>] [--data=<dir>]
+
+                chat runs the interactive design/approval HITL loop.
+                web starts the ASP.NET Core host on :5088.
                 """).ConfigureAwait(false);
+            return 0;
+        }
+        if (args.Contains("web", StringComparer.OrdinalIgnoreCase) || args.Contains("--web", StringComparer.OrdinalIgnoreCase))
+        {
+            var webUrl = args.FirstOrDefault(argument => argument.StartsWith("--url=", StringComparison.Ordinal))?[6..]
+                         ?? "http://127.0.0.1:5088";
+            var dataDir = args.FirstOrDefault(argument => argument.StartsWith("--data=", StringComparison.Ordinal))?[7..];
+            await using var web = RepairServer.BuildWebApplication(webUrl, dataDir);
+            await output.WriteLineAsync($"Reactifact repair web: {webUrl}").ConfigureAwait(false);
+            await output.WriteLineAsync($"Chat: {webUrl}/api/chat  Traces: {webUrl}/traces").ConfigureAwait(false);
+            await web.RunAsync().ConfigureAwait(false);
+            return 0;
+        }
+        if (args.Contains("chat", StringComparer.OrdinalIgnoreCase))
+        {
+            var chat = RepairChat.BuildChat();
+            await output.WriteLineAsync("Ремонтный ассистент. Опишите комнату (тип, площадь, бюджет).").ConfigureAwait(false);
+            while (true)
+            {
+                await output.WriteAsync("Вы: ").ConfigureAwait(false);
+                var input = Console.ReadLine();
+                if (input is null)
+                {
+                    break;
+                }
+                input = input.Trim();
+                if (input.Length == 0)
+                {
+                    continue;
+                }
+                if (input is "exit" or "quit")
+                {
+                    break;
+                }
+                if (input == "new")
+                {
+                    await chat.DeleteSessionAsync(RepairChat.SessionId).ConfigureAwait(false);
+                    await output.WriteLineAsync("Новая сессия.").ConfigureAwait(false);
+                    continue;
+                }
+                var turn = await chat.InvokeAsync(input, RepairChat.SessionId).ConfigureAwait(false);
+                await output.WriteLineAsync(turn.Waiting ? turn.PendingQuestion ?? turn.Reply : turn.Reply).ConfigureAwait(false);
+            }
             return 0;
         }
         var text = ValueOf(args, "--text") ?? DemoText;
@@ -83,7 +176,7 @@ public static class RepairExample
         }
         var csvPath = ValueOf(args, "--csv");
         var json = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
-        var result = await BuildFlow(budgetOverride: budget).BuildApplication().RunAsync(new UserMsg(text)).ConfigureAwait(false);
+        var result = await BuildApplication(budgetOverride: budget).RunAsync(new UserMsg(text)).ConfigureAwait(false);
         var project = result.Context.Latest<Project>()?.Data;
         if (project is null)
         {

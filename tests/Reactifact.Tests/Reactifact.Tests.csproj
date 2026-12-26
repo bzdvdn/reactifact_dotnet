@@ -40,6 +40,8 @@
     <ProjectReference Include="..\..\src\Reactifact.Cli\Reactifact.Cli.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Knowledge.Cli\Reactifact.Knowledge.Cli.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Mcp\Reactifact.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Mcp.AspNetCore\Reactifact.Mcp.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\examples\Reactifact.ChatMcp\Reactifact.ChatMcp.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Masking\Reactifact.Masking.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Masking.Sqlite\Reactifact.Masking.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.Postgres\Reactifact.Postgres.csproj" />
