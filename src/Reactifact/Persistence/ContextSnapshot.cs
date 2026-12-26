@@ -6,8 +6,11 @@ namespace Reactifact;
 /// </summary>
 public sealed record ContextSnapshot
 {
-    /// <summary>Context state version (number of commits).</summary>
+    /// <summary>Context state version (total number of commits ever applied).</summary>
     public int Version { get; init; }
+
+    /// <summary>Oldest commit version retained in <see cref="Commits"/> after history compaction (0 when full history is present).</summary>
+    public int BaseVersion { get; init; }
 
     /// <summary>Active artifacts in insertion order.</summary>
     public IReadOnlyList<ArtifactSnapshot> Artifacts { get; init; } = [];

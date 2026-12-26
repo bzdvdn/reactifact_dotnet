@@ -11,7 +11,9 @@ public sealed class OpenAICompatibleImageProvider : IImageProvider
     private readonly string? _apiKey;
     private readonly string _authHeader;
     private readonly string? _authScheme;
+    private const int MaxMediaBytes = 64 * 1024 * 1024;
     private readonly HttpClient _http;
+    private readonly HttpClient _downloadHttp;
 
     /// <summary>Creates an image provider.</summary>
     public OpenAICompatibleImageProvider(
@@ -48,11 +50,13 @@ public sealed class OpenAICompatibleImageProvider : IImageProvider
         RetryAttempts = retryAttempts;
         if (httpClient is null)
         {
-            _http = new HttpClient { Timeout = TimeSpan.FromSeconds(timeout) };
+            _http = ProviderSupport.CreateClient(TimeSpan.FromSeconds(timeout));
+            _downloadHttp = ProviderSupport.CreateGuardedClient(TimeSpan.FromSeconds(timeout));
         }
         else
         {
             _http = httpClient;
+            _downloadHttp = httpClient;
         }
     }
 
@@ -97,6 +101,7 @@ public sealed class OpenAICompatibleImageProvider : IImageProvider
         if (resolution is not null) payload["resolution"] = resolution;
         if (outputFormat is not null) payload["output_format"] = outputFormat;
         using var response = await SendWithRetryAsync(
+            _http,
             () => CreateRequest(HttpMethod.Post, $"{_baseUrl}/images", JsonSerializer.Serialize(payload, JsonDefaults.Options), "application/json"),
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -110,17 +115,31 @@ public sealed class OpenAICompatibleImageProvider : IImageProvider
             if (first.TryGetProperty("b64_json", out var b64) && b64.ValueKind == JsonValueKind.String &&
                 b64.GetString() is { Length: > 0 } encoded)
             {
+                if ((long)encoded.Length > (long)MaxMediaBytes * 4 / 3 + 4)
+                {
+                    throw new HttpRequestException($"image payload exceeds the {MaxMediaBytes} byte limit");
+                }
                 return Convert.FromBase64String(encoded);
             }
             if (first.TryGetProperty("url", out var urlElement) && urlElement.ValueKind == JsonValueKind.String &&
                 urlElement.GetString() is { Length: > 0 } url)
             {
+                OutboundHttpGuard.ValidateUri(url, paramName: "url");
                 using var fetched = await SendWithRetryAsync(
-                    () => CreateRequest(HttpMethod.Get, url, null, null), cancellationToken).ConfigureAwait(false);
-                return await fetched.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                    _downloadHttp,
+                    () => CreateDownloadRequest(url),
+                    cancellationToken).ConfigureAwait(false);
+                return await ProviderSupport.ReadBytesLimitedAsync(
+                    fetched.Content, MaxMediaBytes, cancellationToken).ConfigureAwait(false);
             }
         }
         return null;
+    }
+
+    private static HttpRequestMessage CreateDownloadRequest(string url)
+    {
+        // Never attach the provider API key to a content URL returned in a response.
+        return new HttpRequestMessage(HttpMethod.Get, url);
     }
 
     private HttpRequestMessage CreateRequest(HttpMethod method, string url, string? body, string? contentType)
@@ -138,14 +157,18 @@ public sealed class OpenAICompatibleImageProvider : IImageProvider
         return request;
     }
 
-    private async Task<HttpResponseMessage> SendWithRetryAsync(Func<HttpRequestMessage> factory, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendWithRetryAsync(
+        HttpClient client,
+        Func<HttpRequestMessage> factory,
+        CancellationToken cancellationToken)
     {
         Exception? lastError = null;
         for (var attempt = 1; attempt <= RetryAttempts; attempt++)
         {
             try
             {
-                var response = await _http.SendAsync(factory(), cancellationToken).ConfigureAwait(false);
+                using var request = factory();
+                var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
                     return response;

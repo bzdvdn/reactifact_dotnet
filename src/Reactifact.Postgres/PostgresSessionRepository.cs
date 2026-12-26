@@ -288,11 +288,13 @@ internal sealed class PostgresSessionRepository
         var baseSnapshot = baseJson is null
             ? null
             : JsonSerializer.Deserialize<ContextSnapshot>(baseJson, JsonDefaults.Options);
+        var current = ContextSerializer.ToSnapshot(context);
         var entryCount = baseSnapshot is null
             ? 0
             : await CountLogAsync(connection, transaction, sessionId, cancellationToken).ConfigureAwait(false);
         var needsSnapshot = baseSnapshot is null ||
                             context.Version < baseSnapshot.Version ||
+                            current.BaseVersion != baseSnapshot.BaseVersion ||
                             (_compactEvery is { } every && entryCount + 1 >= every);
         var nextRevision = baseRevision + 1;
         if (needsSnapshot)
@@ -322,7 +324,6 @@ internal sealed class PostgresSessionRepository
         }
         else
         {
-            var current = ContextSerializer.ToSnapshot(context);
             var delta = SessionDelta.FromSnapshots(baseSnapshot!, current);
             using var append = connection.CreateCommand();
             append.Transaction = transaction;

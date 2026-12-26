@@ -37,7 +37,7 @@ public sealed class OpenAICompatibleTranscriber : ITranscriberProvider
         _authScheme = authScheme;
         _defaultMimeType = mimeType;
         _defaultFilename = filename;
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(timeout) };
+        _http = httpClient ?? ProviderSupport.CreateClient(TimeSpan.FromSeconds(timeout));
         Model = model;
         RetryAttempts = retryAttempts;
     }

@@ -1,4 +1,4 @@
-namespace Reactifact.Postgres;
+namespace Reactifact;
 
 /// <summary>Incremental session-log entry appended between snapshot compactions.</summary>
 internal sealed record SessionDelta

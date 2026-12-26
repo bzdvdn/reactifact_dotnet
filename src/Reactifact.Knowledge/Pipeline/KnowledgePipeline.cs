@@ -28,9 +28,9 @@ public sealed class KnowledgePipeline
     public KnowledgePipeline(
         IConnector connector,
         IKnowledgeEmbedder embedder,
+        IIndexer index,
         IExtractor? extractor = null,
         IChunker? chunker = null,
-        IIndexer? index = null,
         IDocumentArchive? archive = null,
         string? sourceId = null,
         IReadOnlyList<string>? acl = null,
@@ -50,10 +50,11 @@ public sealed class KnowledgePipeline
         {
             throw new ConfigException("documentConcurrency must be >= 1");
         }
+        ArgumentNullException.ThrowIfNull(index);
         SourceId = resolvedSource;
         _extractor = extractor ?? new AutoExtractor();
         _chunker = chunker ?? new AutoChunker();
-        _index = index ?? throw new ArgumentNullException(nameof(index));
+        _index = index;
         _archive = archive;
         _acl = acl is { Count: > 0 } ? acl.ToArray() : null;
         _documentConcurrency = documentConcurrency;
@@ -93,14 +94,27 @@ public sealed class KnowledgePipeline
         var payload = new Dictionary<string, object?>
         {
             ["source_id"] = SourceId,
-            ["extractor"] = _extractor.GetType().Name,
+            ["extractor"] = ComponentSignature(_extractor),
             ["chunker"] = _chunker.Signature,
             ["embedder"] = _embedder.Signature,
-            ["index"] = _index.GetType().Name,
+            ["index"] = IndexSignature(),
             ["acl"] = _acl,
         };
         var json = JsonSerializer.Serialize(payload, JsonDefaults.Options);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+    }
+
+    private string IndexSignature() => _index switch
+    {
+        QdrantIndex qdrant => qdrant.Signature,
+        ChromaIndex chroma => chroma.Signature,
+        _ => ComponentSignature(_index),
+    };
+
+    private static string ComponentSignature(object component)
+    {
+        var type = component.GetType();
+        return $"{type.FullName}@{type.Assembly.GetName().Version}";
     }
 
     /// <summary>Runs one ingestion pass, optionally incrementally with a doc store.</summary>

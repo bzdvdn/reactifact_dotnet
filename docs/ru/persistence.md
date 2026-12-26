@@ -17,6 +17,12 @@ knowledge-хранилища. Опциональные пакеты держат
 `SessionStoreExtensions` помогают форкать/сравнивать сессии
 (`Checkpoints`/`LoadAt`/`Fork` и async-версии `CheckpointsAsync`/`LoadAtAsync`/
 `ForkAsync`). `Context.Checkpoints()` и `Context.At(version)` смотрят историю.
+`Context.CompactHistory(keepCommits, keepVersionsPerArtifact)` ограничивает
+размер долгоживущих сессий, удаляя старые коммиты и версии артефактов; текущее
+состояние, `Version`, хеши и граница `BaseVersion` сохраняются. `ChatMemory`
+предоставляет `KeepCommits`/`KeepVersionsPerArtifact` для автоматического
+применения после chat-ходов; чекпоинты раньше `BaseVersion` больше не
+восстанавливаются.
 
 ## Хранилища сессий
 
@@ -26,7 +32,7 @@ knowledge-хранилища. Опциональные пакеты держат
 | --- | --- | --- |
 | `InMemorySessionStore` | Ядро | Тесты/локально. |
 | `FileSessionStore` | Ядро | Один файл на сессию в каталоге. |
-| `SqliteSessionStore` | Sqlite | Один SQLite-файл. |
+| `SqliteSessionStore` | Sqlite | SQLite-снимок + append-only `reactifact_session_log` с автоматической компакцией (`compactEvery`, по умолчанию 100). |
 | `PostgresSessionStore` | Postgres | JSONB-снимок + append-only `reactifact_session_log` с автоматической компакцией (`compactEvery`, по умолчанию 100), fork/delete/list. Schema по умолчанию `reactifact`; передайте `schema: "public"` или `schema: null` для таблиц без квалификации. |
 
 **Async-first:** `ISessionStore.Save/Load/Delete/List` — синхронные
@@ -86,7 +92,8 @@ sync-кода.
 
 ## PostgreSQL
 
-`Reactifact.Postgres` использует Npgsql 11. Все хранилища поддерживают:
+`Reactifact.Postgres` (core-персистентность) и `Reactifact.Knowledge.Postgres`
+(knowledge-хранилища) используют Npgsql 11. Все хранилища поддерживают:
 
 - schema по умолчанию `reactifact`, создаётся по требованию;
 - `schema: "public"` или `schema: null` для legacy/search_path таблиц;
@@ -97,8 +104,9 @@ sync-кода.
 
 Таблицы: `reactifact_sessions`, `reactifact_session_log`,
 `reactifact_traces`, `reactifact_tags`, `reactifact_run_tags`,
-`reactifact_checkpoints`, `reactifact_schema_migrations`, плюс knowledge
-`archived_documents`, `knowledge_jobs` и настраиваемая таблица чанков pgvector.
+`reactifact_checkpoints`, `reactifact_schema_migrations` живут в
+`Reactifact.Postgres`; knowledge-таблицы `archived_documents`, `knowledge_jobs`
+и настраиваемая таблица чанков pgvector — в `Reactifact.Knowledge.Postgres`.
 
 ## Миграции схемы
 
@@ -133,7 +141,7 @@ REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=p
   хранят извлечённые `Document` с секциями и metadata и согласуют удалённые URI.
 - `SqliteIndex` / `SqliteJobLedger` — в `Reactifact.Knowledge.Sqlite`;
   `PgVectorIndex`, `PostgresDocumentArchive`, `PostgresJobLedger` — в
-  `Reactifact.Postgres`.
+  `Reactifact.Knowledge.Postgres`.
 
 ## Ограничения
 

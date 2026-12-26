@@ -225,7 +225,7 @@ public sealed record EmbeddingSpec
             var baseUrl = BaseUrl ?? profile.DefaultBaseUrl
                 ?? throw new InvalidOperationException($"embedding provider '{profile.Name}' has no default base URL");
             var built = new OpenAICompatibleEmbedder(
-                http ?? new HttpClient(),
+                http ?? ProviderSupport.SharedHttpClient,
                 model,
                 baseUrl,
                 options: CreateHttpOptions(resolvedKey));

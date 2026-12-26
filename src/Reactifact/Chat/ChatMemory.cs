@@ -26,15 +26,29 @@ public sealed class ChatMemory
     /// <summary>Stable artifact id of the rolling digest (default <c>digest</c>).</summary>
     public string DigestId { get; init; } = "digest";
 
+    /// <summary>
+    /// Optional number of most recent commit records retained in the session
+    /// context; older history is compacted to bound long-lived session sizes.
+    /// </summary>
+    public int? KeepCommits { get; init; }
+
+    /// <summary>
+    /// Optional number of most recent artifact version snapshots retained per
+    /// artifact in the session context; older snapshots are compacted.
+    /// </summary>
+    public int? KeepVersionsPerArtifact { get; init; }
+
     internal void Validate()
     {
         if (Keep is < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(Keep), "Keep must be non-negative");
         }
-        if (Keep is null && Summarize is null)
+        if (Keep is null && Summarize is null &&
+            KeepCommits is null && KeepVersionsPerArtifact is null)
         {
-            throw new InvalidOperationException("ChatMemory needs Keep and/or Summarize");
+            throw new InvalidOperationException(
+                "ChatMemory needs Keep, Summarize, KeepCommits or KeepVersionsPerArtifact");
         }
         if (Keep is not null && MessageTypes.Count == 0)
         {
@@ -43,6 +57,15 @@ public sealed class ChatMemory
         if (Summarize is not null && MessageTypes.Count == 0)
         {
             throw new InvalidOperationException("ChatMemory.Summarize requires MessageTypes");
+        }
+        if (KeepCommits is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(KeepCommits), "KeepCommits must be >= 1");
+        }
+        if (KeepVersionsPerArtifact is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(KeepVersionsPerArtifact),
+                "KeepVersionsPerArtifact must be >= 1");
         }
         if (string.IsNullOrWhiteSpace(DigestId))
         {

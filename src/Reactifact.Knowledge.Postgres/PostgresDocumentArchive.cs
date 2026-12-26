@@ -1,8 +1,9 @@
+using Reactifact.Postgres;
 using System.Text.Json;
 using Npgsql;
 using Reactifact.Knowledge;
 
-namespace Reactifact.Postgres;
+namespace Reactifact.Knowledge.Postgres;
 
 /// <summary>Shared PostgreSQL full-text archive of extracted documents for a worker fleet.</summary>
 public sealed class PostgresDocumentArchive : IDocumentArchive

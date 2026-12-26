@@ -3,7 +3,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v0.1.0--rc.1-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-588%20passing-15803d)](tests/Reactifact.Tests)
+[![Tests](https://img.shields.io/badge/tests-601%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -45,7 +45,8 @@ AI dependency.
 | `Reactifact.AspNetCore` | Minimal API endpoints: `/run`, `/stream` (SSE), canonical chat engine, online-eval endpoints and security conventions. |
 | `Reactifact.AspNetCore.Dashboard` | Optional HTML dashboard and pages: `/traces`, `/sessions`, `/hitl`, `/contracts` with their UI JSON APIs, `MapReactifactDashboard`, `MapReactifactTracePages`, `MapReactifactContractsPage`. |
 | `Reactifact.Sqlite` | SQLite session and trace stores. |
-| `Reactifact.Postgres` | PostgreSQL session, checkpoint, trace and tag stores plus knowledge pgvector index, document archive and job ledger. |
+| `Reactifact.Postgres` | PostgreSQL session, checkpoint, trace and tag stores (core persistence, no AI/knowledge dependency). |
+| `Reactifact.Knowledge.Postgres` | PostgreSQL knowledge stores: pgvector index, document archive and job ledger. |
 | `Reactifact.Logging` | Human/JSON console logging, rolling file sink, `appsettings`/environment configuration and `LogContext`. |
 | `Reactifact.Masking` | Prompt masking with regex/dictionary detectors, placeholders, vault and streaming unmasking. |
 | `Reactifact.Masking.Sqlite` | SQLite-backed `SqliteDictionaryDetector` (word normalization/aliases) for applications that need persistent dictionaries. |
@@ -70,7 +71,7 @@ version number (all packages still share one version):
 | --- | --- | --- |
 | **Core / stable candidate** | `Reactifact`, `Reactifact.Generators` | Public API approval-tested; breaking changes only in 0.x minor releases and documented in `CHANGELOG.md`. |
 | **Supported integrations (beta)** | `Reactifact.AspNetCore`, `Reactifact.AspNetCore.Dashboard`, `Reactifact.Hosting`, `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.AI`, `Reactifact.AI.Microsoft`, `Reactifact.Logging`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite`, `Reactifact.Mcp`, `Reactifact.Sandbox`, `Reactifact.A2A`, `Reactifact.A2A.AspNetCore` | API may still change based on host/ecosystem feedback; covered by unit/integration tests and public API snapshots. |
-| **Knowledge & tooling (beta)** | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.AspNetCore`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.Cli`, `Reactifact.Cli`, `Reactifact.Templates` | Larger surface with external connectors/providers; treat connector coverage as contract-tested and pin versions in production. |
+| **Knowledge & tooling (beta)** | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Postgres`, `Reactifact.Knowledge.AspNetCore`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.Cli`, `Reactifact.Cli`, `Reactifact.Templates` | Larger surface with external connectors/providers; treat connector coverage as contract-tested and pin versions in production. |
 
 See [`docs/adr/0002-transactional-context-mutations.md`](docs/adr/0002-transactional-context-mutations.md)
 for the patch/storage model,
@@ -273,11 +274,12 @@ dotnet build Reactifact.slnx
 dotnet format Reactifact.slnx --verify-no-changes --no-restore
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj --collect:"XPlat Code Coverage" --results-directory TestResults
-python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60
+python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60 \
+  --min-package-line 50 --min-package-branch 35 --postgres-min-line 30 --postgres-min-branch 20
 dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500 --check
 ```
 
-The test suite covers 588 tests including public API approval for all published
+The test suite covers 601 tests including public API approval for all published
 runtime packages, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit/capture/replay receipts,

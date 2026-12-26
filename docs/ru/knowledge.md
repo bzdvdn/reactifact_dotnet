@@ -115,7 +115,7 @@ config-хешем экстрактора и флагом `RawArchived`; архи
 - `IDocStore`: `JsonDocStore` (`OpenAsync`, `IAsyncDocStore`), `SqliteDocStore`
   (`IAsyncDocStore`, отпечатки и история запусков).
 - `IDocumentArchive`: `InMemoryDocumentArchive`, `SqliteDocumentArchive`,
-  `PostgresDocumentArchive`.
+  `PostgresDocumentArchive` (`Reactifact.Knowledge.Postgres`).
 - История `RunRecord` и `IDocStore.Snapshot` питают статус-эндпоинты.
 
 ## Индексы
@@ -127,7 +127,7 @@ config-хешем экстрактора и флагом `RawArchived`; архи
 | --- | --- | --- | --- | --- |
 | `MemoryIndex` | Knowledge | ✔ | BM25 | В процессе, для тестов/малых корпусов. |
 | `SqliteIndex` | Knowledge.Sqlite | ✔ | BM25 | Brute-force cosine + JSON metadata/ACL фильтры. |
-| `PgVectorIndex` | Postgres | ✔ | PostgreSQL FTS | Колонка pgvector, проверка schema/table/dimension, SQL фильтры metadata/ACL; нужно расширение `vector`. |
+| `PgVectorIndex` | Knowledge.Postgres | ✔ | PostgreSQL FTS | Колонка pgvector, проверка schema/table/dimension, SQL фильтры metadata/ACL; нужно расширение `vector`. |
 | `QdrantIndex` | Knowledge | ✔ | BM25 через scroll | Qdrant REST, автосоздание коллекции, payload-фильтры/ACL, индексы, повторы для 408/429/5xx с `Retry-After`/jitter, TLS `verify`/`caCertificatePath`, async dispose. |
 | `ChromaIndex` | Knowledge | ✔ | — | Chroma HTTP v1 API, cosine-коллекция, metadata/ACL фильтры, детерминированные id, async dispose. |
 
@@ -141,7 +141,7 @@ config-хешем экстрактора и флагом `RawArchived`; архи
 историю для оператора:
 
 - `SqliteJobLedger` (SQLite WAL, partial unique index) и `PostgresJobLedger`
-  (общая schema для флота воркеров). `NullJobLedger` ничего не пишет.
+  (`Reactifact.Knowledge.Postgres`, общая schema для флота воркеров). `NullJobLedger` ничего не пишет.
 - `IngestSpec` содержит `SourceId`, `Incremental`, `StatePath`, `BatchSize`.
 - `IPipelineRegistry` / `DictionaryPipelineRegistry` строят пайплайн в воркере.
   `KnowledgeJobRunner.RunSpecsAsync` захватывает job, шлёт heartbeat, опрашивает

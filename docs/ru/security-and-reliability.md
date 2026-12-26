@@ -91,6 +91,20 @@ HTTP-ответах по умолчанию скрыты (`ExposeErrorDetails = 
 дополнительно берёт transaction-scoped advisory lock на сессию. Для
 multi-instance развёртываний всё же рекомендуется retry на уровне приложения.
 
+## Стриминг и медиа-загрузки
+
+`POST /stream` использует ограниченный `DropOldest`-канал прогресса
+(`ReactifactApiOptions.StreamBufferCapacity`, по умолчанию 256) и заголовок
+`X-Accel-Buffering: no`, поэтому медленный SSE-клиент не может неограниченно
+растить память; терминальный результат/ошибка доставляются отдельно.
+`ToolLoop.RunEventsAsync` применяет backpressure и ограниченное завершение
+producer при раннем закрытии потребителя. Image/video провайдеры валидируют
+URL контента из ответа через `OutboundHttpGuard`, скачивают без API-ключей и
+auth-заголовков, ограничивают размер ответа и по умолчанию используют общие
+или guarded HTTP-клиенты вместо создания нового `HttpClient` на провайдер.
+`Chat`/`/chat` возвращают `error_code: turn_failed` и HTTP 500 при ошибке
+не-stream хода вместо маскировки под HTTP 200 fallback-ответ.
+
 ## Внешние URL
 
 `WebSource` принимает только абсолютные `http`/`https` URL, блокирует

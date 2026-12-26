@@ -1,3 +1,4 @@
+using Reactifact.Postgres;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -5,7 +6,7 @@ using System.Text.RegularExpressions;
 using Npgsql;
 using Reactifact.Knowledge;
 
-namespace Reactifact.Postgres;
+namespace Reactifact.Knowledge.Postgres;
 
 /// <summary>PostgreSQL/pgvector vector and full-text index with server-side hybrid search.</summary>
 public sealed partial class PgVectorIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICountableIndex

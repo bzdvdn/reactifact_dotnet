@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Reactifact.Postgres;
+namespace Reactifact;
 
 /// <summary>
 /// Applies a sequence of <see cref="SessionDelta"/> entries to a base snapshot.
@@ -104,6 +104,7 @@ internal static class SessionDeltaMerger
         return new ContextSnapshot
         {
             Version = version,
+            BaseVersion = baseSnapshot.BaseVersion,
             Artifacts = artifacts,
             Deleted = deleted,
             Versions = versions,

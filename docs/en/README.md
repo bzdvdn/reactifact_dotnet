@@ -49,7 +49,7 @@ full English documentation. A complete Russian translation lives in
 | AI | `Reactifact.AI` — `ILLMProvider`, `ToolLoop`, `AddToolAgent`, `AccountedLLMProvider`, `LLMJudge`, `[Tool]`, `LLMSpec`, `FakeLLMProvider` |
 | Sandbox | `Reactifact.Sandbox` — `ISandboxBackend`, `SandboxPolicy`, `FakeSandboxBackend`, `DockerSandboxBackend`, `SandboxTool` |
 | Web | `Reactifact.AspNetCore` — `MapReactifact`, `MapReactifactChat`, `MapOnlineEval`; `Reactifact.AspNetCore.Dashboard` — `MapReactifactDashboard`, `MapReactifactTracePages`, `MapReactifactContractsPage`, trace UI templates |
-| Persistence | `Reactifact.Sqlite`, `Reactifact.Postgres` |
+| Persistence | `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.Knowledge.Postgres` |
 | Knowledge | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.AspNetCore` |
 | A2A / media | `Reactifact.A2A` (client/remote agent), `Reactifact.A2A.AspNetCore` (server router), `Reactifact.AI` (`IImageProvider`, `ISpeechProvider`, `ITranscriberProvider`, environment factories) |
 | Ops | `Reactifact.Logging`, `Reactifact.Cli`, `Reactifact.Knowledge.Cli`, `Reactifact.Mcp`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite` |

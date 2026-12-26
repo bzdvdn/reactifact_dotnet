@@ -4,6 +4,7 @@ using Reactifact.FinTechAuditExample;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class V052AuditTests
 {
     private sealed record Doc(string Path = "", string Content = "");

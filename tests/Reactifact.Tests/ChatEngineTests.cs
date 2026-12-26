@@ -171,6 +171,42 @@ public class ChatEngineTests
     }
 
     [Fact]
+    public async Task Chat_Memory_KeepCommits_Compacts_Persisted_Session_History()
+    {
+        var flow = new Flow("chat-retention");
+        var prompt = flow.Input<Prompt>();
+        var answer = flow.Node<Answer>(
+            "answer",
+            ctx => new Answer(ctx.Value<Prompt>(prompt).Text),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var store = new InMemorySessionStore();
+        var chat = new Chat(flow.BuildApplication(), new ChatConfig
+        {
+            Store = store,
+            SeedFactory = (message, _) => new Prompt(message),
+            ReplyFactory = result => result.Latest<Answer>()?.Data.Text ?? "",
+            Memory = new ChatMemory
+            {
+                KeepCommits = 2,
+                KeepVersionsPerArtifact = 1,
+            },
+        });
+
+        for (var i = 0; i < 5; i++)
+        {
+            await chat.InvokeAsync($"message {i}", "retention-session");
+        }
+
+        var persisted = store.Load("retention-session");
+        Assert.NotNull(persisted);
+        Assert.True(persisted!.BaseVersion > 0);
+        Assert.Equal(2, persisted.Commits.Count);
+        Assert.Equal(persisted.Version - persisted.BaseVersion, persisted.Commits.Count);
+        Assert.Equal("message 4", persisted.Latest<Answer>()!.Data.Text);
+    }
+
+    [Fact]
     public async Task Chat_Stream_Bounds_Progress_Buffer_And_Still_Delivers_Terminal()
     {
         var flow = new Flow("chat-bounded");

@@ -464,9 +464,9 @@ type Reactifact.Knowledge.KnowledgeException : System.Exception | System.Runtime
   ctor (System.String)
   ctor (System.String, System.Exception)
 type Reactifact.Knowledge.KnowledgeJobRunner : System.Object
-  method static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestReport>> RunSpecsAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestSpec>, Reactifact.Knowledge.IPipelineRegistry, Reactifact.Knowledge.IJobLedger, System.String, System.Nullable<System.TimeSpan>, System.Nullable<System.TimeSpan>, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestReport>> RunSpecsAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestSpec>, Reactifact.Knowledge.IPipelineRegistry, Reactifact.Knowledge.IJobLedger, System.String, System.Nullable<System.TimeSpan>, System.Nullable<System.TimeSpan>, System.Threading.CancellationToken, System.Int32, System.Nullable<System.TimeSpan>)
 type Reactifact.Knowledge.KnowledgePipeline : System.Object
-  ctor (Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IExtractor, Reactifact.Knowledge.IChunker, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IDocumentArchive, System.String, System.Collections.Generic.IReadOnlyList<System.String>, System.Int32, Reactifact.Knowledge.OffloadPolicy, System.Boolean, Reactifact.ICaptureStore)
+  ctor (Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IExtractor, Reactifact.Knowledge.IChunker, Reactifact.Knowledge.IDocumentArchive, System.String, System.Collections.Generic.IReadOnlyList<System.String>, System.Int32, Reactifact.Knowledge.OffloadPolicy, System.Boolean, Reactifact.ICaptureStore)
   prop System.Boolean CaptureEnabled { get; }
   prop Reactifact.ICaptureStore CaptureStore { get; }
   prop Reactifact.Knowledge.IConnector Connector { get; }

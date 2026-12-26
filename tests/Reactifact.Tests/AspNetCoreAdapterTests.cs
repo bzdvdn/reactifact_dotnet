@@ -104,6 +104,74 @@ public class AspNetCoreAdapterTests
     }
 
     [Fact]
+    public async Task Stream_Endpoint_Bounds_Progress_Buffer_And_Always_Delivers_Result()
+    {
+        var flow = new Flow("http-stream-bounded");
+        var prompt = flow.Input<HttpPrompt>();
+        var answer = flow.Node<HttpAnswer>(
+            "answer",
+            ctx =>
+            {
+                for (var i = 0; i < 200; i++)
+                {
+                    ctx.Progress($"step {i}");
+                }
+                return new HttpAnswer(ctx.Value<HttpPrompt>(prompt).Text);
+            },
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapReactifact(flow.BuildApplication(), options =>
+        {
+            options.StreamBufferCapacity = 2;
+            options.CollectTraces = false;
+        });
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var response = await client.PostAsync("/stream", Json("{\"text\":\"hi\"}"));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no", response.Headers.GetValues("X-Accel-Buffering").Single());
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("event: result", body);
+        Assert.Contains("http-stream-bounded", body);
+    }
+
+    [Fact]
+    public async Task Chat_Returns_500_With_Error_Code_When_Turn_Fails()
+    {
+        var flow = new Flow("http-chat-failure");
+        var prompt = flow.Input<ChatQuestion>();
+        var answer = flow.Node<ChatAnswer>(
+            "boom",
+            (Func<NodeContext<ChatAnswer>, NodeOutput<ChatAnswer>>)(_ => throw new InvalidOperationException("boom")),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var web = builder.Build();
+        web.MapReactifactChat(flow.BuildApplication(), new ReactifactChatOptions
+        {
+            SeedFactory = message => new ChatQuestion(message),
+            ReplyFactory = result => result.Require<ChatAnswer>().Data.Text,
+            ExposeErrorDetails = false,
+        });
+        await web.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+
+        var response = await client.PostAsync("/chat", Json("{\"sessionId\":\"s-error\",\"message\":\"hi\"}"));
+
+        Assert.Equal(System.Net.HttpStatusCode.InternalServerError, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("turn_failed", document.RootElement.GetProperty("error_code").GetString());
+    }
+
+    [Fact]
     public async Task Contracts_Endpoints_Expose_Wiring_Describe_And_Mermaid()
     {
         await using var server = await StartServerAsync();

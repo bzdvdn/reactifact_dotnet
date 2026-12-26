@@ -5,7 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>Reactifact.Postgres</PackageId>
-    <Description>PostgreSQL session, run-trace and knowledge stores for Reactifact: sessions, traces, pgvector index, document archive and job ledger.</Description>
+    <Description>PostgreSQL persistence stores for Reactifact: sessions, checkpoints, run traces and tags (no AI or knowledge dependency).</Description>
     <PackageTags>agents;flow;postgres;persistence;tracing</PackageTags>
   </PropertyGroup>
 
@@ -15,12 +15,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
-    <ProjectReference Include="..\Reactifact.Knowledge\Reactifact.Knowledge.csproj" />
+    <Compile Include="..\Shared\SessionDelta.cs" Link="Persistence\SessionDelta.cs" />
+    <Compile Include="..\Shared\SessionDeltaMerger.cs" Link="Persistence\SessionDeltaMerger.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Npgsql" />
     <InternalsVisibleTo Include="Reactifact.Tests" />
+    <InternalsVisibleTo Include="Reactifact.Knowledge.Postgres" />
   </ItemGroup>
 
 </Project>

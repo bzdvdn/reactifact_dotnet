@@ -9,7 +9,9 @@ namespace Reactifact.AI;
 /// </summary>
 public abstract class VideoProvider
 {
+    private const int MaxMediaBytes = 256 * 1024 * 1024;
     private readonly HttpClient _http;
+    private readonly HttpClient _downloadHttp;
     private readonly string? _apiKey;
     private readonly string _authHeader;
     private readonly string? _authScheme;
@@ -39,7 +41,16 @@ public abstract class VideoProvider
         _timeout = timeout;
         RetryAttempts = retryAttempts;
         Model = model;
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(timeout) };
+        if (httpClient is null)
+        {
+            _http = ProviderSupport.CreateClient(TimeSpan.FromSeconds(timeout));
+            _downloadHttp = ProviderSupport.CreateGuardedClient(TimeSpan.FromSeconds(timeout));
+        }
+        else
+        {
+            _http = httpClient;
+            _downloadHttp = httpClient;
+        }
     }
 
     /// <summary>Base API URL.</summary>
@@ -121,7 +132,10 @@ public abstract class VideoProvider
         ArgumentNullException.ThrowIfNull(result);
         if (result.Data is not null) return result.Data;
         if (string.IsNullOrWhiteSpace(result.Url)) return null;
-        return await SendBytesWithRetryAsync(() => CreateRequest(HttpMethod.Get, result.Url!), cancellationToken).ConfigureAwait(false);
+        OutboundHttpGuard.ValidateUri(result.Url, paramName: "url");
+        return await SendBytesWithRetryAsync(
+            () => new HttpRequestMessage(HttpMethod.Get, result.Url!),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Maps provider-specific status strings to pending/processing/completed/failed.</summary>
@@ -193,10 +207,12 @@ public abstract class VideoProvider
         {
             try
             {
-                using var response = await _http.SendAsync(factory(), cancellationToken).ConfigureAwait(false);
+                using var request = factory();
+                using var response = await _downloadHttp.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
-                    return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                    return await ProviderSupport.ReadBytesLimitedAsync(
+                        response.Content, MaxMediaBytes, cancellationToken).ConfigureAwait(false);
                 }
                 if ((int)response.StatusCode is not (429 or >= 500))
                 {

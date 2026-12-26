@@ -6,23 +6,66 @@ namespace Reactifact.AI;
 
 internal static class ProviderSupport
 {
+    private static readonly SocketsHttpHandler SharedHandler = CreateSharedHandler();
+
     /// <summary>
     /// Shared fallback client for providers built without an injected
     /// <see cref="HttpClient"/>. Reusing one handler avoids socket exhaustion
     /// and lets pooled connections rotate via <see cref="SocketsHttpHandler.PooledConnectionLifetime"/>.
     /// </summary>
-    public static HttpClient SharedHttpClient { get; } = CreateSharedHttpClient();
-
-    private static HttpClient CreateSharedHttpClient()
+    public static HttpClient SharedHttpClient { get; } = new(SharedHandler, disposeHandler: false)
     {
-        var handler = new SocketsHttpHandler
+        Timeout = TimeSpan.FromSeconds(100),
+    };
+
+    private static SocketsHttpHandler CreateSharedHandler() => new()
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    };
+
+    /// <summary>Creates a client with a per-provider timeout over the shared connection pool.</summary>
+    public static HttpClient CreateClient(TimeSpan timeout) =>
+        new(SharedHandler, disposeHandler: false) { Timeout = timeout };
+
+    /// <summary>
+    /// Creates a strict outbound client for provider-returned content URLs:
+    /// no automatic redirects and DNS answers are validated against private/metadata ranges.
+    /// </summary>
+    public static HttpClient CreateGuardedClient(TimeSpan timeout) =>
+        OutboundHttpGuard.CreateClient(timeout);
+
+    /// <summary>Reads a response body while enforcing a hard byte limit.</summary>
+    public static async ValueTask<byte[]> ReadBytesLimitedAsync(
+        HttpContent content,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (maxBytes < 1)
         {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        };
-        return new HttpClient(handler)
+            throw new ArgumentOutOfRangeException(nameof(maxBytes), "maxBytes must be positive");
+        }
+        var declared = content.Headers.ContentLength;
+        if (declared is { } length && length > maxBytes)
         {
-            Timeout = TimeSpan.FromSeconds(100),
-        };
+            throw new HttpRequestException($"response body exceeds the {maxBytes} byte limit");
+        }
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var buffer = new MemoryStream(declared is > 0 and <= int.MaxValue ? (int)declared : 0);
+        var chunk = new byte[16 * 1024];
+        while (true)
+        {
+            var read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return buffer.ToArray();
+            }
+            if (buffer.Length + read > maxBytes)
+            {
+                throw new HttpRequestException($"response body exceeds the {maxBytes} byte limit");
+            }
+            buffer.Write(chunk, 0, read);
+        }
     }
 
     public static StringContent JsonContent(object payload) =>

@@ -501,6 +501,8 @@ type Reactifact.ChatMemory : System.Object
   prop System.Func<System.String, System.Object> BuildSummary { get; set; }
   prop System.String DigestId { get; set; }
   prop System.Nullable<System.Int32> Keep { get; set; }
+  prop System.Nullable<System.Int32> KeepCommits { get; set; }
+  prop System.Nullable<System.Int32> KeepVersionsPerArtifact { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.Type> MessageTypes { get; set; }
   prop System.Func<Reactifact.RuntimeResources, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.IArtifact>, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.String>> Summarize { get; set; }
 type Reactifact.ChatTranscript : System.Object | System.IEquatable<Reactifact.ChatTranscript>
@@ -616,6 +618,7 @@ type Reactifact.Context : System.Object | Reactifact.IReadOnlyContext
   ctor (Reactifact.RuntimeResources)
   ctor (System.TimeProvider)
   ctor (System.TimeProvider, Reactifact.RuntimeResources)
+  prop System.Int32 BaseVersion { get; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.Commit> Commits { get; }
   prop System.String HeadId { get; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.ArtifactEvent> PendingEvents { get; }
@@ -631,6 +634,7 @@ type Reactifact.Context : System.Object | Reactifact.IReadOnlyContext
   method Reactifact.ContextCheckpoint Checkpoint(System.String)
   method System.Collections.Generic.IReadOnlyList<Reactifact.ContextCheckpoint> Checkpoints()
   method Reactifact.Context Clone()
+  method System.Void CompactHistory(System.Int32, System.Int32)
   method Reactifact.IArtifact Create(System.Object, System.String)
   method Reactifact.Artifact<T> Create<T>(T, System.String)
   method System.Collections.Generic.IReadOnlyList<Reactifact.Relation> DanglingRelations()
@@ -704,6 +708,7 @@ type Reactifact.ContextSerializer : System.Object
 type Reactifact.ContextSnapshot : System.Object | System.IEquatable<Reactifact.ContextSnapshot>
   ctor ()
   prop System.Collections.Generic.IReadOnlyList<Reactifact.ArtifactSnapshot> Artifacts { get; set; }
+  prop System.Int32 BaseVersion { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.Commit> Commits { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.ArtifactSnapshot> Deleted { get; set; }
   prop System.Collections.Generic.IReadOnlyList<Reactifact.EventSnapshot> Events { get; set; }
@@ -2617,7 +2622,7 @@ type Reactifact.RetrievalReport : System.Object
   method System.Collections.Generic.IReadOnlyDictionary<System.String, System.Double> Aggregate()
   method System.Void AssertPassed(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Double>)
   method System.String Render()
-type Reactifact.RunConfig : System.Object
+type Reactifact.RunConfig : System.Object | System.IEquatable<Reactifact.RunConfig>
   ctor ()
   prop Reactifact.Budget Budget { get; set; }
   prop Reactifact.IOutboxDispatcher Dispatcher { get; set; }
@@ -2633,7 +2638,14 @@ type Reactifact.RunConfig : System.Object
   prop System.TimeSpan TraceSaveTimeout { get; set; }
   prop Reactifact.ITraceStore TraceStore { get; set; }
   prop System.Boolean Traces { get; set; }
+  method Reactifact.RunConfig <Clone>$()
+  method System.Boolean Equals(Reactifact.RunConfig)
+  method virtual System.Boolean Equals(System.Object)
+  method virtual System.Int32 GetHashCode()
+  method virtual System.String ToString()
   method System.Void Validate()
+  method static System.Boolean op_Equality(Reactifact.RunConfig, Reactifact.RunConfig)
+  method static System.Boolean op_Inequality(Reactifact.RunConfig, Reactifact.RunConfig)
 type Reactifact.RunOutcome : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   enum-value Completed
   enum-value IterationsExhausted

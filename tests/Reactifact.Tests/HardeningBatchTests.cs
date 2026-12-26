@@ -13,6 +13,7 @@ using Reactifact.Sqlite;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class HardeningBatchTests
 {
     private sealed record Seed(string Text);

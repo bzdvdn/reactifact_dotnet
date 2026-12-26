@@ -22,6 +22,7 @@
     <Project Path="src/Reactifact.Masking/Reactifact.Masking.csproj" />
     <Project Path="src/Reactifact.Mcp/Reactifact.Mcp.csproj" />
     <Project Path="src/Reactifact.Postgres/Reactifact.Postgres.csproj" />
+    <Project Path="src/Reactifact.Knowledge.Postgres/Reactifact.Knowledge.Postgres.csproj" />
     <Project Path="src/Reactifact.Sqlite/Reactifact.Sqlite.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">

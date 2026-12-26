@@ -6,6 +6,7 @@ using Reactifact.AI;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class AiTests
 {
     private sealed record Prompt(string Text);

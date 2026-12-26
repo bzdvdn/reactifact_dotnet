@@ -10,7 +10,7 @@ database-free; the knowledge pipeline is code-first and package-split:
 
 - `Reactifact.Knowledge` — pipeline, connectors, extractors, chunkers, embedders, indexes, retrieval eval, `IndexSource`, `SkillLibrary`, job runner.
 - `Reactifact.Knowledge.Sqlite` — SQLite vector/keyword index, docstore, archive, job ledger.
-- `Reactifact.Postgres` — PostgreSQL/pgvector index, document archive, job ledger.
+- `Reactifact.Knowledge.Postgres` — PostgreSQL/pgvector index, document archive, job ledger (core session/trace stores live in `Reactifact.Postgres`).
 - `Reactifact.Knowledge.Cloud` — S3, Google Cloud Storage, Azure Blob connectors.
 - `Reactifact.Knowledge.AspNetCore` — `MapKnowledge(...)` status/job endpoints.
 - `Reactifact.Knowledge.Cli` — `reactifact-knowledge sync|jobs` tool.

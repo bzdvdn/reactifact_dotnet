@@ -1,6 +1,6 @@
 using Npgsql;
 using Reactifact.Knowledge;
-using Reactifact.Postgres;
+using Reactifact.Knowledge.Postgres;
 
 namespace Reactifact.Tests;
 

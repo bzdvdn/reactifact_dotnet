@@ -4,8 +4,9 @@
 
 - [.NET SDK 10.0](https://dotnet.microsoft.com/download) — в `global.json`
   закреплена версия `10.0.116` с `rollForward: latestFeature`.
-- Опционально: PostgreSQL 14+ для `Reactifact.Postgres` (и расширение
-  `pgvector` для `PgVectorIndex`), а также ключи провайдеров для живых
+- Опционально: PostgreSQL 14+ для `Reactifact.Postgres` (и
+  `Reactifact.Knowledge.Postgres` с расширением `pgvector` для
+  `PgVectorIndex`), а также ключи провайдеров для живых
   LLM-вызовов.
 
 ## Сборка и тесты

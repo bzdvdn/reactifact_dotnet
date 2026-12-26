@@ -1,7 +1,7 @@
 namespace Reactifact;
 
 /// <summary>Execution settings owned by an <see cref="Application"/>.</summary>
-public sealed class RunConfig
+public sealed record RunConfig
 {
     /// <summary>Default budget for runs that do not pass an explicit budget.</summary>
     public Budget Budget { get; init; } = new();

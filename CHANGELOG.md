@@ -4,6 +4,57 @@ All notable changes to Reactifact for .NET are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Package boundaries:** split knowledge PostgreSQL stores out of
+  `Reactifact.Postgres` into `Reactifact.Knowledge.Postgres`
+  (`PgVectorIndex`, `PostgresDocumentArchive`, `PostgresJobLedger`).
+  `Reactifact.Postgres` now contains only core session/checkpoint/trace/tag
+  persistence and has no Knowledge or AI dependency; `Reactifact.Knowledge.Cli`
+  references the new package. Added package-boundary tests for Core,
+  Postgres, Sqlite, AspNetCore, Dashboard and Knowledge.Postgres.
+- **Bounded streaming:** `/stream` SSE uses a bounded `DropOldest` progress
+  channel (`ReactifactApiOptions.StreamBufferCapacity`, default 256) with
+  `X-Accel-Buffering: no`; `ToolLoop.RunEventsAsync` uses bounded backpressure,
+  linked cancellation and bounded producer shutdown/observation instead of an
+  unbounded channel.
+- **Media provider hardening:** image and video content downloads no longer
+  attach API keys/auth headers, validate URLs through `OutboundHttpGuard`,
+  enforce response byte limits, and default to pooled or guarded `HttpClient`
+  instances (also for speech/transcriber/embedding providers) instead of creating
+  a new client per provider.
+- **Knowledge job runner:** per-ledger-call timeouts, bounded background
+  heartbeat/cancellation loop shutdown, and optional `maxConcurrency` for
+  parallel specs (`ledgerCallTimeout` default 30s).
+- **SQLite session storage:** append-only `reactifact_session_log` delta log
+  with automatic snapshot compaction (`compactEvery`, default 100), matching
+  PostgreSQL; schema migration `sessions` v2.
+- **Context history retention:** `Context.CompactHistory(keepCommits,
+  keepVersionsPerArtifact)` prunes old commits and artifact version snapshots
+  while preserving active state, version numbers and context hashes;
+  `ContextSnapshot.BaseVersion` persists the compaction boundary and
+  `ChatMemory.KeepCommits`/`KeepVersionsPerArtifact` apply it to long-lived
+  chat sessions. Delta stores force a snapshot rewrite when the boundary changes.
+- **Chat/non-stream HTTP:** failed turns carry `error_code`; `/chat` and
+  `/api/chat` return HTTP 500 with `error_code: turn_failed` instead of a 200
+  fallback when a turn fails.
+- **Configuration/tooling:** `RunConfig` is a record and `Application.With*`
+  copies it with `with`; `KnowledgePipeline.Signature()` includes extractor
+  assembly identity and index signatures; runtime timestamps honor
+  `Context.TimeProvider`; `McpStdioTransport` enforces bounded lines, request
+  timeouts, JSON-RPC server-request errors, large-response limits and disposal
+  guards; aligned `Microsoft.Extensions.*` packages on 11.0.1 and pinned CI SDK
+  `10.0.116`.
+- **Tests/CI:** global-state test classes are isolated in a non-parallel
+  collection instead of disabling parallelization suite-wide; per-package
+  coverage thresholds (with PostgreSQL thresholds when
+  `REACTIFACT_TEST_POSTGRES` is set) run in CI; added regression tests for media
+  download auth stripping/SSRF/limits, bounded SSE, ToolLoop early-stop
+  cancellation, SQLite delta compaction, hung ledger timeouts, package
+  boundaries and chat failure status codes.
+
 ## [0.1.0-rc.1] — 2026-12-25
 
 First public release candidate of the .NET adaptation. Package version is

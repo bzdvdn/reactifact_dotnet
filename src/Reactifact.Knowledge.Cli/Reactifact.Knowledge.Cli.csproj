@@ -24,7 +24,7 @@
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
     <ProjectReference Include="..\Reactifact.Knowledge\Reactifact.Knowledge.csproj" />
     <ProjectReference Include="..\Reactifact.Knowledge.Sqlite\Reactifact.Knowledge.Sqlite.csproj" />
-    <ProjectReference Include="..\Reactifact.Postgres\Reactifact.Postgres.csproj" />
+    <ProjectReference Include="..\Reactifact.Knowledge.Postgres\Reactifact.Knowledge.Postgres.csproj" />
     <ProjectReference Include="..\Reactifact.Logging\Reactifact.Logging.csproj" />
   </ItemGroup>
 

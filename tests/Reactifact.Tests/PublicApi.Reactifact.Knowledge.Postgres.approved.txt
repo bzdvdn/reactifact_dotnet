@@ -1,0 +1,32 @@
+type Reactifact.Knowledge.Postgres.PgVectorIndex : System.Object | Reactifact.Knowledge.IBatchIndexer, Reactifact.Knowledge.ICountableIndex, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IKeywordIndexer
+  ctor (System.String, System.String, System.Nullable<System.Int32>, System.String, System.String)
+  prop System.Nullable<System.Int32> Dimensions { get; }
+  prop System.String Schema { get; }
+  prop System.String Signature { get; }
+  prop System.String Table { get; }
+  method System.Threading.Tasks.ValueTask<System.Int32> CountAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> KeywordSearchAsync(System.String, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> SearchAsync(System.Collections.Generic.IReadOnlyList<System.Single>, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertAsync(Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask UpsertBatchAsync(System.Collections.Generic.IReadOnlyList<System.ValueTuple<Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String>>, System.String, System.Threading.CancellationToken)
+type Reactifact.Knowledge.Postgres.PostgresDocumentArchive : System.Object | Reactifact.Knowledge.IDocumentArchive
+  ctor (System.String, System.String)
+  prop System.String Schema { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> GetAsync(System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Document>> ListDocumentsAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask PutAsync(System.String, Reactifact.Knowledge.Document, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
+type Reactifact.Knowledge.Postgres.PostgresJobLedger : System.Object | Reactifact.Knowledge.IJobLedger
+  ctor (System.String, System.String)
+  prop System.String Schema { get; }
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> ActiveAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask CancelAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask CancelledAsync(System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> ClaimAsync(System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> EnqueueAsync(Reactifact.Knowledge.IngestSpec, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask FailAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask FinishAsync(System.String, Reactifact.Knowledge.IngestReport, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JobRecord> GetAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask HeartbeatAsync(System.String, System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.JobRecord>> ListAsync(System.String, System.String, System.Int32, System.Threading.CancellationToken)

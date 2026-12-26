@@ -116,7 +116,7 @@ All connectors implement `IConnector`; listing connectors also implement
 - `IDocStore`: `JsonDocStore` (`OpenAsync`, `IAsyncDocStore`), `SqliteDocStore`
   (`IAsyncDocStore`, fingerprints + run history).
 - `IDocumentArchive`: `InMemoryDocumentArchive`, `SqliteDocumentArchive`,
-  `PostgresDocumentArchive`.
+  `PostgresDocumentArchive` (`Reactifact.Knowledge.Postgres`).
 - `RunRecord` history and `IDocStore.Snapshot` power status endpoints.
 
 ## Indexes
@@ -129,7 +129,7 @@ point counts.
 | --- | --- | --- | --- | --- |
 | `MemoryIndex` | Knowledge | ✔ | BM25 | In-process, ideal for tests/small corpora. |
 | `SqliteIndex` | Knowledge.Sqlite | ✔ | BM25 | Brute-force cosine + JSON metadata/ACL filters. |
-| `PgVectorIndex` | Postgres | ✔ | PostgreSQL FTS | pgvector column, schema/table/dimension validation, SQL metadata/ACL filters, server-side ranking; requires `vector` extension. |
+| `PgVectorIndex` | Knowledge.Postgres | ✔ | PostgreSQL FTS | pgvector column, schema/table/dimension validation, SQL metadata/ACL filters, server-side ranking; requires `vector` extension. |
 | `QdrantIndex` | Knowledge | ✔ | BM25 via scroll | Qdrant REST, collection auto-create, filters/ACL payloads, payload indexes, retries for 408/429/5xx with `Retry-After`/jitter, `verify`/`caCertificatePath` TLS options, async dispose. |
 | `ChromaIndex` | Knowledge | ✔ | — | Chroma HTTP v1 API, cosine collection, metadata/ACL filtering, deterministic ids, async dispose. |
 
@@ -143,8 +143,8 @@ For production ingestion, `IJobLedger` prevents two active runs of one source
 and keeps an operator view of jobs:
 
 - `SqliteJobLedger` (SQLite file, WAL, partial unique index) and
-  `PostgresJobLedger` (shared worker fleet schema). `NullJobLedger` records
-  nothing.
+  `PostgresJobLedger` (`Reactifact.Knowledge.Postgres`, shared worker fleet
+  schema). `NullJobLedger` records nothing.
 - `IngestSpec` carries `SourceId`, `Incremental`, `StatePath`, `BatchSize`.
 - `IPipelineRegistry` / `DictionaryPipelineRegistry` build pipelines inside a
   worker. `KnowledgeJobRunner.RunSpecsAsync` claims jobs, heartbeats, polls

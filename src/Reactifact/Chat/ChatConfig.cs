@@ -14,7 +14,10 @@ public sealed class ChatConfig
 
     /// <summary>
     /// Optional cross-instance session lock provider. Defaults to the store
-    /// when it implements <see cref="ISessionLockProvider"/>.
+    /// when it implements <see cref="ISessionLockProvider"/>. Multi-instance
+    /// deployments with <see cref="OwnerStore"/> should configure this (or use a
+    /// store that implements <see cref="ISessionLockProvider"/>) so ownership
+    /// checks and saves are serialized across processes.
     /// </summary>
     public ISessionLockProvider? LockProvider { get; init; }
 

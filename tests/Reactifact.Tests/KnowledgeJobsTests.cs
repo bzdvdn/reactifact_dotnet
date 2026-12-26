@@ -254,6 +254,86 @@ public class KnowledgeJobsTests
     }
 
     [Fact]
+    public async Task JobRunner_Bounds_Hanging_Ledger_Calls_And_Stops_Background_Loops()
+    {
+        var registry = new DictionaryPipelineRegistry(new Dictionary<string, Func<KnowledgePipeline>>
+        {
+            ["docs"] = () => new KnowledgePipeline(
+                InMemoryConnector.FromText(new Dictionary<string, string> { ["a.md"] = "# A\n\nalpha" }, "docs"),
+                new HashEmbedder(8),
+                index: new MemoryIndex()),
+        });
+        var ledger = new HangingLedger();
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var reports = await KnowledgeJobRunner.RunSpecsAsync(
+            [new IngestSpec { SourceId = "docs" }],
+            registry,
+            ledger,
+            "worker",
+            heartbeatEvery: TimeSpan.FromMilliseconds(10),
+            cancelPoll: TimeSpan.FromMilliseconds(10),
+            ledgerCallTimeout: TimeSpan.FromMilliseconds(50));
+
+        stopwatch.Stop();
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"runner took {stopwatch.Elapsed}");
+        Assert.Equal(IngestStatus.Failed, Assert.Single(reports).Status);
+        Assert.True(ledger.FinishAttempted);
+        Assert.True(ledger.FailAttempted);
+    }
+
+    private sealed class HangingLedger : IJobLedger
+    {
+        private JobRecord? _record;
+        public bool FinishAttempted;
+        public bool FailAttempted;
+
+        public ValueTask<JobRecord?> EnqueueAsync(IngestSpec spec, CancellationToken cancellationToken = default)
+        {
+            _record = new JobRecord
+            {
+                Id = "job-1",
+                SourceId = spec.SourceId,
+                Status = JobStatus.Queued,
+            };
+            return ValueTask.FromResult<JobRecord?>(_record);
+        }
+
+        public ValueTask<JobRecord?> ClaimAsync(string jobId, string worker, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(_record);
+
+        public async ValueTask HeartbeatAsync(string jobId, CancellationToken cancellationToken = default) =>
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+
+        public async ValueTask FinishAsync(string jobId, IngestReport report, CancellationToken cancellationToken = default)
+        {
+            FinishAttempted = true;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        public async ValueTask FailAsync(string jobId, string error, string kind, CancellationToken cancellationToken = default)
+        {
+            FailAttempted = true;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        public ValueTask CancelAsync(string jobId, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask CancelledAsync(string jobId, string reason = "cancelled", CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+
+        public ValueTask<JobRecord?> GetAsync(string jobId, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(_record);
+
+        public ValueTask<JobRecord?> ActiveAsync(string sourceId, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(_record);
+
+        public ValueTask<IReadOnlyList<JobRecord>> ListAsync(
+            string? sourceId = null, string? status = null, int limit = 50, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<JobRecord>>([]);
+    }
+
+    [Fact]
     public async Task KnowledgeRefresher_Runs_On_Start_And_Serializes_Calls()
     {
         var calls = 0;

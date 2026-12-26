@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "10.0.116"
       - name: Restore
         run: dotnet restore Reactifact.slnx
       - name: Build (warnings as errors)
@@ -33,7 +33,11 @@ jobs:
       - name: Test (with PostgreSQL/pgvector service and coverage)
         run: dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj -c Release --no-build --nologo --collect:"XPlat Code Coverage" --results-directory TestResults
       - name: Check coverage thresholds
-        run: python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60
+        run: >-
+          python3 scripts/check_coverage.py TestResults
+          --min-line 75 --min-branch 60
+          --min-package-line 50 --min-package-branch 35
+          --postgres-min-line 30 --postgres-min-branch 20
       - name: Stress tests
         run: dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj -c Release --no-build --nologo --filter Category=Stress
       - name: Benchmark smoke
@@ -57,7 +61,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "10.0.116"
       - name: Install native AOT toolchain
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
       - name: Publish and run AOT smoke example

@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\SqliteSchema.cs" Link="Persistence\SqliteSchema.cs" />
+    <Compile Include="..\Shared\SessionDelta.cs" Link="Persistence\SessionDelta.cs" />
+    <Compile Include="..\Shared\SessionDeltaMerger.cs" Link="Persistence\SessionDeltaMerger.cs" />
   </ItemGroup>
 
   <ItemGroup>

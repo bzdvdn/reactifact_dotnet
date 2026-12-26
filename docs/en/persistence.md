@@ -16,6 +16,11 @@ verifies recorded traces/commits against a saved context and produces a
 `SessionStoreExtensions` fork and compare sessions (`Checkpoints`/`LoadAt`/
 `Fork` and async `CheckpointsAsync`/`LoadAtAsync`/`ForkAsync`).
 `Context.Checkpoints()` and `Context.At(version)` inspect history.
+`Context.CompactHistory(keepCommits, keepVersionsPerArtifact)` bounds long-lived
+sessions by pruning old commits and per-artifact versions; the current state,
+`Version`, hashes and `BaseVersion` boundary are preserved. `ChatMemory` exposes
+`KeepCommits`/`KeepVersionsPerArtifact` to apply this automatically after chat
+turns; checkpoints before `BaseVersion` are no longer reconstructible.
 
 ## Session stores
 
@@ -25,7 +30,7 @@ verifies recorded traces/commits against a saved context and produces a
 | --- | --- | --- |
 | `InMemorySessionStore` | Core | Tests/local. |
 | `FileSessionStore` | Core | One file per session directory. |
-| `SqliteSessionStore` | Sqlite | Single SQLite file. |
+| `SqliteSessionStore` | Sqlite | SQLite snapshot + append-only `reactifact_session_log` delta log with automatic compaction (`compactEvery`, default 100). |
 | `PostgresSessionStore` | Postgres | JSONB snapshot + append-only `reactifact_session_log` delta log with automatic compaction (`compactEvery`, default 100), snapshots, fork/delete/list. Schema defaults to `reactifact`; pass `schema: "public"` or `schema: null` for unqualified tables. |
 
 **Async-first:** `ISessionStore.Save/Load/Delete/List` are synchronous
@@ -84,7 +89,8 @@ available and offloads legacy sync-only backends through `Task.Run`.
 
 ## PostgreSQL
 
-`Reactifact.Postgres` uses Npgsql 11. All stores support:
+`Reactifact.Postgres` (core persistence) and `Reactifact.Knowledge.Postgres`
+(knowledge stores) use Npgsql 11. All stores support:
 
 - default schema `reactifact` created on demand;
 - `schema: "public"` or `schema: null` for legacy/search-path tables;
@@ -95,9 +101,9 @@ available and offloads legacy sync-only backends through `Task.Run`.
 
 Tables: `reactifact_sessions`, `reactifact_session_log`,
 `reactifact_traces`, `reactifact_tags`, `reactifact_run_tags`,
-`reactifact_checkpoints`, `reactifact_schema_migrations`, plus knowledge
-`archived_documents`, `knowledge_jobs`, and the configurable pgvector chunks
-table.
+`reactifact_checkpoints`, `reactifact_schema_migrations` live in
+`Reactifact.Postgres`; knowledge tables `archived_documents`, `knowledge_jobs`,
+and the configurable pgvector chunks table live in `Reactifact.Knowledge.Postgres`.
 
 ## Schema migrations
 
@@ -133,7 +139,7 @@ REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=p
   URIs.
 - `SqliteIndex` / `SqliteJobLedger` live in `Reactifact.Knowledge.Sqlite`;
   `PgVectorIndex`, `PostgresDocumentArchive`, `PostgresJobLedger` live in
-  `Reactifact.Postgres`.
+  `Reactifact.Knowledge.Postgres`.
 
 ## Notes and limitations
 

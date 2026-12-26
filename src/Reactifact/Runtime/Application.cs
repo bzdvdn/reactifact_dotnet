@@ -83,22 +83,11 @@ public sealed class Application
         RunConfig source,
         IOutboxDispatcher? dispatcher = null,
         bool? traces = null,
-        ITraceStore? traceStore = null) => new()
+        ITraceStore? traceStore = null) => source with
         {
-            Budget = source.Budget,
-            MaxIterations = source.MaxIterations,
-            IsolateErrors = source.IsolateErrors,
-            MaxConcurrency = source.MaxConcurrency,
             Traces = traces ?? source.Traces,
             TraceStore = traceStore ?? source.TraceStore,
-            Progress = source.Progress,
-            Services = source.Services,
-            Resources = source.Resources,
-            ResourcesFactory = source.ResourcesFactory,
             Dispatcher = dispatcher ?? source.Dispatcher,
-            OutboxRetry = source.OutboxRetry,
-            OnDispatchError = source.OnDispatchError,
-            TraceSaveTimeout = source.TraceSaveTimeout,
         };
 
     /// <summary>

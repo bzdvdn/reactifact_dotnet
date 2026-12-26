@@ -47,6 +47,14 @@ public class ReactifactApiOptions
     /// <summary>Maximum number of traces kept by the default in-memory store (default 1000).</summary>
     public int MaxInMemoryTraces { get; set; } = 1000;
 
+    /// <summary>
+    /// Maximum number of buffered progress events for the <c>/stream</c> SSE endpoint
+    /// (default 256). When a slow client cannot keep up, the oldest buffered progress
+    /// event is dropped instead of growing memory without bound; the terminal result
+    /// (or error) is always delivered separately.
+    /// </summary>
+    public int StreamBufferCapacity { get; set; } = 256;
+
     /// <summary>Maximum accepted HTTP request body size in bytes; 0 disables the check (default 1 MiB).</summary>
     public long MaxRequestBodyBytes { get; set; } = 1024 * 1024;
 

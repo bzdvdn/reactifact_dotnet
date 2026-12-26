@@ -70,7 +70,8 @@ public sealed partial class Context
         IReadOnlyList<Relation> relations,
         IReadOnlyList<ArtifactEvent> events,
         IReadOnlyList<Commit> commits,
-        RuntimeResources? resources = null)
+        RuntimeResources? resources = null,
+        int baseVersion = 0)
     {
         var context = new Context(timeProvider, resources)
         {
@@ -83,6 +84,7 @@ public sealed partial class Context
             _events = [.. events],
             _commits = [.. commits],
             _version = version,
+            _baseVersion = baseVersion,
         };
         context._artifacts = new Dictionary<string, IArtifact>(StringComparer.Ordinal);
         foreach (var artifact in artifacts)
@@ -108,16 +110,22 @@ public sealed partial class Context
     /// </summary>
     public Context At(int version)
     {
-        if (version < 0 || version > _version)
+        if (version < _baseVersion || version > _version)
         {
             throw new ArgumentOutOfRangeException(nameof(version), version,
-                $"version must be between 0 and {_version}");
+                $"version must be between {_baseVersion} and {_version}");
         }
         if (version == _version)
         {
             var copy = Clone();
             copy._events.Clear();
             return copy;
+        }
+        if (_baseVersion > 0)
+        {
+            throw new InvalidOperationException(
+                $"history before compaction boundary {_baseVersion} is no longer available; " +
+                $"only the current version {_version} can be reconstructed");
         }
 
         var commitVersion = _commits.ToDictionary(c => c.Id, c => c.Version, StringComparer.Ordinal);
@@ -328,6 +336,7 @@ public sealed partial class Context
             _events = [.. _events],
             _commits = [.. _commits],
             _version = _version,
+            _baseVersion = _baseVersion,
             _typeIndex = _typeIndex,
         };
         foreach (var id in _order)
@@ -335,5 +344,59 @@ public sealed partial class Context
             copy.AppendOrder(id);
         }
         return copy;
+    }
+
+    /// <summary>
+    /// Prunes old commit records and per-artifact version snapshots to bound
+    /// long-lived session state. Active/deleted artifact payloads, relations,
+    /// pending events, current version and context hashes are preserved; old
+    /// checkpoints before <see cref="BaseVersion"/> are discarded and cannot be
+    /// reconstructed with <see cref="At(int)"/>.
+    /// </summary>
+    /// <param name="keepCommits">Number of most recent commits to retain (must be &gt;= 1).</param>
+    /// <param name="keepVersionsPerArtifact">Number of most recent versions to retain per artifact (must be &gt;= 1).</param>
+    public void CompactHistory(int keepCommits = 100, int keepVersionsPerArtifact = 1)
+    {
+        if (keepCommits < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(keepCommits), "keepCommits must be >= 1");
+        }
+        if (keepVersionsPerArtifact < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(keepVersionsPerArtifact),
+                "keepVersionsPerArtifact must be >= 1");
+        }
+        EnsureMutable();
+        if (_commits.Count > keepCommits)
+        {
+            var removed = _commits.Count - keepCommits;
+            _commits.RemoveRange(0, removed);
+            _baseVersion += removed;
+            _staleDependents = new StaleIndex();
+            foreach (var commit in _commits)
+            {
+                _staleDependents.Add(commit);
+            }
+        }
+        foreach (var pair in _versions)
+        {
+            var list = pair.Value;
+            if (list.Count <= keepVersionsPerArtifact)
+            {
+                continue;
+            }
+            var keepVersions = new HashSet<int>(
+                list.Skip(list.Count - keepVersionsPerArtifact).Select(record => record.Version));
+            if (_artifacts.TryGetValue(pair.Key, out var active))
+            {
+                keepVersions.Add(active.Version);
+            }
+            if (_deletedSnapshots.TryGetValue(pair.Key, out var deleted))
+            {
+                keepVersions.Add(deleted.Version);
+            }
+            list.RemoveAll(record => !keepVersions.Contains(record.Version));
+        }
+        InvalidateTypeIndex();
     }
 }

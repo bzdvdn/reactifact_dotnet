@@ -231,9 +231,10 @@ public sealed class McpClient : IAsyncDisposable
         IEnumerable<string>? args = null,
         IReadOnlyDictionary<string, string?>? environment = null,
         string prefix = "",
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? requestTimeout = null)
     {
-        var transport = McpStdioTransport.Start(command, args, environment);
+        var transport = McpStdioTransport.Start(command, args, environment, requestTimeout);
         var client = new McpClient(transport, prefix);
         try
         {

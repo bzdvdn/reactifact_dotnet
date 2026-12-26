@@ -10,6 +10,7 @@ using SupportQuestion = Reactifact.Support.Question;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class AuditAndHardeningTests
 {
     private sealed class StubModelProvider(string model)

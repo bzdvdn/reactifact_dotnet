@@ -74,6 +74,10 @@ public static class ReactifactEndpointRouteBuilderExtensions
         {
             effective = effective.WithResources(effective.Resources.WithRedactor(new RegexRedactor()));
         }
+        if (options.StreamBufferCapacity < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "StreamBufferCapacity must be positive");
+        }
         var prefix = NormalizePrefix(options.PathPrefix);
         var group = endpoints.MapGroup(prefix);
         group.MapPost("/run", (Delegate)((HttpContext context) => HandleRunAsync(context, effective, seedType, options)));
@@ -141,13 +145,15 @@ public static class ReactifactEndpointRouteBuilderExtensions
         runContext.Create(seed!);
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "text/event-stream";
-        context.Response.Headers.CacheControl = "no-cache";
+        context.Response.Headers.CacheControl = "no-cache, no-transform";
+        context.Response.Headers["X-Accel-Buffering"] = "no";
         await context.Response.StartAsync(context.RequestAborted).ConfigureAwait(false);
 
-        var channel = Channel.CreateUnbounded<ProgressEvent>(new UnboundedChannelOptions
+        var channel = Channel.CreateBounded<ProgressEvent>(new BoundedChannelOptions(options.StreamBufferCapacity)
         {
             SingleReader = true,
             SingleWriter = false,
+            FullMode = BoundedChannelFullMode.DropOldest,
             AllowSynchronousContinuations = false,
         });
         var writer = new ChannelProgress(channel.Writer);
@@ -284,6 +290,7 @@ public static class ReactifactEndpointRouteBuilderExtensions
 
     private sealed class ChannelProgress(ChannelWriter<ProgressEvent> writer) : IProgress<ProgressEvent>
     {
+        // A bounded DropOldest channel keeps TryWrite non-blocking and memory bounded.
         public void Report(ProgressEvent value) => writer.TryWrite(value);
     }
 }

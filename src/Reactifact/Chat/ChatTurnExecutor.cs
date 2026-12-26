@@ -87,11 +87,8 @@ internal sealed class ChatTurnExecutor(Application application, ChatConfig optio
             var errorData = new Dictionary<string, object?>
             {
                 ["error"] = _options.ExposeErrorDetails ? ex.Message : "turn_failed",
+                ["error_code"] = ex is SessionConcurrencyException ? "session_conflict" : "turn_failed",
             };
-            if (ex is SessionConcurrencyException)
-            {
-                errorData["error_code"] = "session_conflict";
-            }
             return new ChatTurnResult(
                 sessionId,
                 _options.FallbackReply,
@@ -141,39 +138,45 @@ internal sealed class ChatTurnExecutor(Application application, ChatConfig optio
 
     private async Task ApplyMemoryAsync(Context context, ChatMemory memory, CancellationToken cancellationToken)
     {
-        if (memory.MessageTypes.Count == 0)
+        if (memory.MessageTypes.Count > 0 && memory.Keep is { } keep)
         {
-            return;
+            var messageArtifacts = context.ListAll()
+                .Where(artifact => memory.MessageTypes.Any(type => type.IsAssignableFrom(artifact.DataType)))
+                .ToList();
+            if (messageArtifacts.Count > keep)
+            {
+                var stale = messageArtifacts.Take(messageArtifacts.Count - keep).ToArray();
+                string? digestText = null;
+                if (memory.Summarize is not null)
+                {
+                    var previous = context.Get(memory.DigestId);
+                    var previousText = previous is not null && ChatTranscript.TryGetText(previous.Data, out var text)
+                        ? text
+                        : "";
+                    digestText = await memory.Summarize(
+                        _application.Resources, previousText, stale, cancellationToken).ConfigureAwait(false);
+                }
+                var patch = new Patch { Author = "chat-memory" };
+                if (memory.Summarize is not null)
+                {
+                    var summary = digestText ?? "";
+                    patch.Operations.Add(new CreateOperation(
+                        memory.DigestId,
+                        memory.BuildSummary?.Invoke(summary) ?? new ChatDigest(summary)));
+                }
+                foreach (var artifact in stale)
+                {
+                    patch.Operations.Add(new DeleteOperation(artifact.Id));
+                }
+                context.ApplyPatch(patch);
+            }
         }
-        var messageArtifacts = context.ListAll()
-            .Where(artifact => memory.MessageTypes.Any(type => type.IsAssignableFrom(artifact.DataType)))
-            .ToList();
-        if (memory.Keep is not { } keep || messageArtifacts.Count <= keep)
+        if (memory.KeepCommits is not null || memory.KeepVersionsPerArtifact is not null)
         {
-            return;
+            context.CompactHistory(
+                memory.KeepCommits ?? int.MaxValue,
+                memory.KeepVersionsPerArtifact ?? int.MaxValue);
         }
-        var stale = messageArtifacts.Take(messageArtifacts.Count - keep).ToArray();
-        string? digestText = null;
-        if (memory.Summarize is not null)
-        {
-            var previous = context.Get(memory.DigestId);
-            var previousText = previous is not null && ChatTranscript.TryGetText(previous.Data, out var text) ? text : "";
-            digestText = await memory.Summarize(
-                _application.Resources, previousText, stale, cancellationToken).ConfigureAwait(false);
-        }
-        var patch = new Patch { Author = "chat-memory" };
-        if (memory.Summarize is not null)
-        {
-            var summary = digestText ?? "";
-            patch.Operations.Add(new CreateOperation(
-                memory.DigestId,
-                memory.BuildSummary?.Invoke(summary) ?? new ChatDigest(summary)));
-        }
-        foreach (var artifact in stale)
-        {
-            patch.Operations.Add(new DeleteOperation(artifact.Id));
-        }
-        context.ApplyPatch(patch);
     }
 
     private static string KindName(ProgressKind kind) => kind switch

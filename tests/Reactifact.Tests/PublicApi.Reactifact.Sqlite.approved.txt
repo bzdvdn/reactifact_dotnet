@@ -1,5 +1,6 @@
 type Reactifact.Sqlite.SqliteSessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionLockProvider, Reactifact.ISessionOwnerStore, Reactifact.ISessionStore
-  ctor (System.String)
+  ctor (System.String, System.Nullable<System.Int32>)
+  prop System.Nullable<System.Int32> CompactEvery { get; }
   method System.Threading.Tasks.ValueTask<System.IAsyncDisposable> AcquireLockAsync(System.String, System.Threading.CancellationToken)
   method System.Boolean Delete(System.String)
   method System.Threading.Tasks.ValueTask<System.Boolean> DeleteAsync(System.String, System.Threading.CancellationToken)

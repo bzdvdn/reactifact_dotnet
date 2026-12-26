@@ -14,15 +14,19 @@ using PolicyDemo = Reactifact.ToolLoopPolicyExample.ToolLoopPolicyExample;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class V051VideoAndSmallExamplesTests
 {
     private sealed class Handler(Func<HttpRequestMessage, byte[], HttpResponseMessage> respond) : HttpMessageHandler
     {
         public List<(string Method, string Url, string Body)> Requests { get; } = [];
+        public List<Dictionary<string, string>> Headers { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var bytes = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(cancellationToken);
             Requests.Add((request.Method.Method, request.RequestUri!.ToString(), Encoding.UTF8.GetString(bytes)));
+            Headers.Add(request.Headers.ToDictionary(
+                pair => pair.Key, pair => string.Join(",", pair.Value), StringComparer.OrdinalIgnoreCase));
             return respond(request, bytes);
         }
     }
@@ -35,7 +39,7 @@ public class V051VideoAndSmallExamplesTests
     [Fact]
     public async Task Video_Providers_Submit_Poll_Fetch_And_Download()
     {
-        var sora = new SoraVideoProvider("sk", httpClient: new HttpClient(new Handler((request, body) =>
+        var soraHandler = new Handler((request, body) =>
         {
             if (request.Method == HttpMethod.Post)
             {
@@ -49,13 +53,22 @@ public class V051VideoAndSmallExamplesTests
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0, 1, 2, 3]) };
             }
             return Json("""{"id":"video_1","status":"completed","output":{"url":"https://cdn.example/v.mp4"}}""");
-        })));
+        });
+        var sora = new SoraVideoProvider("sk", httpClient: new HttpClient(soraHandler));
         var taskId = await sora.GenerateAsync("a cat in space", size: "1920x1080");
         Assert.Equal("video_1", taskId);
         var result = await sora.PollAsync(taskId, TimeSpan.FromSeconds(5), TimeSpan.Zero);
         Assert.Equal("completed", result.Status);
         Assert.Equal("https://cdn.example/v.mp4", result.Url);
         Assert.Equal(new byte[] { 0, 1, 2, 3 }, await sora.DownloadAsync(result));
+        Assert.DoesNotContain("authorization", soraHandler.Headers[^1].Keys);
+        Assert.DoesNotContain(soraHandler.Headers[^1].Values, value => value.Contains("sk", StringComparison.Ordinal));
+
+        var blockedHandler = new Handler((_, _) =>
+            Json("""{"id":"video_2","status":"completed","output":{"url":"http://169.254.169.254/latest.mp4"}}"""));
+        var blocked = new SoraVideoProvider("sk", httpClient: new HttpClient(blockedHandler));
+        var blockedResult = await blocked.FetchAsync("video_2");
+        await Assert.ThrowsAsync<ArgumentException>(async () => await blocked.DownloadAsync(blockedResult));
 
         var embedded = await sora.DownloadAsync(new VideoResult { Id = "x", Status = "completed", Data = [9, 8] });
         Assert.Equal(new byte[] { 9, 8 }, embedded);

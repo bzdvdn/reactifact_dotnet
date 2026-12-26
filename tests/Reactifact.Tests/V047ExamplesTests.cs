@@ -13,6 +13,7 @@ using Workspaces = Reactifact.WorkspacesExample.WorkspacesExample;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class V047ExamplesTests
 {
     [Fact]

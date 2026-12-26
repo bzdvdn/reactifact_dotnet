@@ -4,7 +4,7 @@ using System.Runtime.Loader;
 using System.Text.Json;
 using Reactifact.Cli;
 using Reactifact.Knowledge;
-using Reactifact.Postgres;
+using Reactifact.Knowledge.Postgres;
 
 namespace Reactifact.Knowledge.Cli;
 

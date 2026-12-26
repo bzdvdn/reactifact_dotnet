@@ -95,6 +95,19 @@ transaction-scoped advisory lock per session. File/SQLite/InMemory still cannot
 lock a whole LLM turn across multiple app instances, so business-level retries
 are recommended for multi-instance deployments.
 
+## Streaming and media downloads
+
+`POST /stream` uses a bounded `DropOldest` progress channel
+(`ReactifactApiOptions.StreamBufferCapacity`, default 256) and `X-Accel-Buffering: no`,
+so slow SSE consumers cannot grow memory without bound; the terminal result/error
+is delivered separately. `ToolLoop.RunEventsAsync` applies bounded backpressure and
+bounded producer shutdown on early consumer disposal. Image/video providers validate
+provider-returned content URLs through `OutboundHttpGuard`, download without
+attaching API keys/auth headers, enforce response byte limits, and default to pooled
+or guarded HTTP clients instead of creating a new `HttpClient` per provider.
+`Chat`/`/chat` report `error_code: turn_failed` and HTTP 500 for failed non-stream
+turns instead of masking failures as HTTP 200 fallback replies.
+
 ## External URLs
 
 `WebSource` accepts only absolute `http`/`https` URLs, blocks user-info,

@@ -67,6 +67,7 @@ type Reactifact.AspNetCore.ReactifactApiOptions : System.Object
   prop System.Boolean RedactTraces { get; set; }
   prop System.Nullable<System.Boolean> RequireAuthorization { get; set; }
   prop System.Type SeedType { get; set; }
+  prop System.Int32 StreamBufferCapacity { get; set; }
   prop Reactifact.ITraceStore TraceStore { get; set; }
 type Reactifact.AspNetCore.ReactifactChatEndpointExtensions : System.Object
   method static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapReactifactChat(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder, Reactifact.Application, Reactifact.AspNetCore.ReactifactChatOptions)

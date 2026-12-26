@@ -5,6 +5,7 @@ using Reactifact.AI;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class ProviderSpecTests
 {
     private sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler

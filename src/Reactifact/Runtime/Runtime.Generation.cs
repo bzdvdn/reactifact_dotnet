@@ -25,7 +25,7 @@ internal sealed partial class Runtime
             Kind = ProgressKind.GenerationStarted,
             Flow = pipeline.Name,
             Generation = state.Iterations,
-            Timestamp = DateTimeOffset.UtcNow,
+            Timestamp = state.Context.TimeProvider.GetUtcNow(),
         });
         var generationClock = Stopwatch.StartNew();
         var work = MatchEvents(context, events, nodes, state.RunId, state.Iterations);
@@ -134,7 +134,7 @@ internal sealed partial class Runtime
                 Committed = wasCommitted,
                 Error = execution.Error?.Message,
                 Message = execution.Succeeded ? (wasCommitted ? "committed" : "no-op") : "failed",
-                Timestamp = DateTimeOffset.UtcNow,
+                Timestamp = state.Context.TimeProvider.GetUtcNow(),
             });
         }
         if (spans is not null)
@@ -167,7 +167,7 @@ internal sealed partial class Runtime
                 Flow = pipeline.Name,
                 Generation = state.Iterations,
                 Message = $"scheduled={scheduled}, committed={committedCount}",
-                Timestamp = DateTimeOffset.UtcNow,
+                Timestamp = state.Context.TimeProvider.GetUtcNow(),
             });
         }
     }
@@ -606,7 +606,7 @@ internal sealed partial class Runtime
         TurnState state, WorkItem item, CancellationToken token)
     {
         var node = item.Node;
-        var startedAt = DateTimeOffset.UtcNow;
+        var startedAt = state.Context.TimeProvider.GetUtcNow();
         var watch = Stopwatch.StartNew();
         using var nodeScope = LogContext.Bind("agent", node.Name);
         var nodeLogger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Runtime");
@@ -630,7 +630,7 @@ internal sealed partial class Runtime
             Generation = state.Iterations,
             Node = node.Name,
             Stage = node.Stage?.Name,
-            Timestamp = DateTimeOffset.UtcNow,
+            Timestamp = state.Context.TimeProvider.GetUtcNow(),
         });
         var effects = new Effects(state.Context, data => ReturnId(item.Trigger, state.Resources, data));
         var nodeContext = new NodeContext(

@@ -11,6 +11,7 @@ using Reactifact.AI;
 
 namespace Reactifact.Tests;
 
+[Collection("GlobalState")]
 public class V050A2AMediaTests
 {
     private sealed class CaptureHandler(Func<HttpRequestMessage, byte[], HttpResponseMessage> responder) : HttpMessageHandler
@@ -83,9 +84,36 @@ public class V050A2AMediaTests
         Assert.Equal(png, await urlProvider.GenerateAsync("cat"));
         Assert.Equal(2, urlHandler.Requests.Count);
         Assert.Equal("https://cdn.example/x.png", urlHandler.Requests[1].Url);
+        Assert.DoesNotContain("authorization", urlHandler.Requests[1].Headers.Keys);
 
         var empty = new OpenAICompatibleImageProvider(apiKey: "k", httpClient: new HttpClient(new CaptureHandler((_, _) => JsonResponse("""{"data":[]}"""))));
         Assert.Null(await empty.GenerateAsync("cat"));
+    }
+
+    [Fact]
+    public async Task Image_Provider_Does_Not_Fetch_Private_Urls_Or_Oversized_Bodies()
+    {
+        var privateHandler = new CaptureHandler((request, _) => request.Method == HttpMethod.Get
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2]) }
+            : JsonResponse("""{"data":[{"url":"http://127.0.0.1/x.png"}]}"""));
+        var privateProvider = new OpenAICompatibleImageProvider(
+            apiKey: "secret", httpClient: new HttpClient(privateHandler));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await privateProvider.GenerateAsync("cat"));
+        Assert.Single(privateHandler.Requests);
+
+        var oversizedHandler = new CaptureHandler((request, _) =>
+        {
+            if (request.Method != HttpMethod.Get)
+            {
+                return JsonResponse("""{"data":[{"url":"https://cdn.example/big.png"}]}""");
+            }
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) };
+            response.Content.Headers.ContentLength = 64L * 1024 * 1024 + 1;
+            return response;
+        });
+        var oversizedProvider = new OpenAICompatibleImageProvider(
+            apiKey: "secret", httpClient: new HttpClient(oversizedHandler));
+        await Assert.ThrowsAsync<HttpRequestException>(async () => await oversizedProvider.GenerateAsync("cat"));
     }
 
     [Fact]

@@ -286,6 +286,42 @@ public class PersistenceTests
     }
 
     [Fact]
+    public void Context_CompactHistory_Bounds_Commits_And_Versions_And_RoundTrips()
+    {
+        var context = new Context();
+        context.Create(new Seed("seed"), "seed");
+        context.ApplyPatch(new Patch().Create(new Answer("v1"), "answer"));
+        for (var i = 2; i <= 6; i++)
+        {
+            context.ApplyPatch(new Patch().Update("answer", new Answer($"v{i}")));
+        }
+        Assert.Equal(6, context.Version);
+        Assert.Equal(6, context.VersionHistory("answer").Count);
+
+        context.CompactHistory(keepCommits: 2, keepVersionsPerArtifact: 1);
+
+        Assert.Equal(4, context.BaseVersion);
+        Assert.Equal(2, context.Commits.Count);
+        Assert.Equal(6, context.Version);
+        Assert.Single(context.VersionHistory("answer"));
+        Assert.Equal("v6", context.Require<Answer>("answer").Data.Text);
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.At(3));
+        Assert.Throws<InvalidOperationException>(() => context.At(5));
+
+        var restored = ContextSerializer.FromJson(ContextSerializer.ToJson(context));
+        Assert.Equal(4, restored.BaseVersion);
+        Assert.Equal(2, restored.Commits.Count);
+        Assert.Equal(6, restored.Version);
+        Assert.Equal(ContextHashing.ContextHash(context), ContextHashing.ContextHash(restored));
+
+        restored.ApplyPatch(new Patch().Update("answer", new Answer("v7")));
+        Assert.Equal(7, restored.Version);
+        Assert.Equal(3, restored.Commits.Count);
+        Assert.Equal(4, restored.BaseVersion);
+        Assert.Equal("v7", restored.Require<Answer>("answer").Data.Text);
+    }
+
+    [Fact]
     public void FileSessionStore_Persists_Sessions_Across_Instances_And_Sanitizes_Ids()
     {
         var directory = Path.Combine(Path.GetTempPath(), "reactifact-sessions", Guid.NewGuid().ToString("N"));

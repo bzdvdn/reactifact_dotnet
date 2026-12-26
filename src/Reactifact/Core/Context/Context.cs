@@ -39,6 +39,7 @@ public sealed partial class Context : IReadOnlyContext
     private List<ArtifactEvent> _events = [];
     private List<Commit> _commits = [];
     private int _version;
+    private int _baseVersion;
     private int _generationScopes;
     private int _activeRun;
 
@@ -68,8 +69,18 @@ public sealed partial class Context : IReadOnlyContext
     /// <summary>Optional runtime resources bound to this context (used for auto-id generation).</summary>
     public RuntimeResources? Resources { get; }
 
+    /// <summary>Clock used by the context and runtime timestamps (injectable for deterministic hosts and tests).</summary>
+    internal TimeProvider TimeProvider => _time;
+
     /// <inheritdoc />
     public int Version => _version;
+
+    /// <summary>
+    /// Oldest commit version still retained after <see cref="CompactHistory(int, int)"/>
+    /// (0 when the full history is present). <see cref="Version"/> and context
+    /// hashes continue to count all commits ever applied.
+    /// </summary>
+    public int BaseVersion => _baseVersion;
 
     /// <inheritdoc />
     public string? HeadId => _commits.Count == 0 ? null : _commits[^1].Id;

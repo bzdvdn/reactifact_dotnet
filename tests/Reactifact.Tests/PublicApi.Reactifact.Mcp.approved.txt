@@ -7,7 +7,7 @@ type Reactifact.Mcp.McpClient : System.Object | System.IAsyncDisposable
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>> AttachAsync(Reactifact.Mcp.IMcpTransport, System.Boolean, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<Reactifact.Mcp.McpToolResult> CallToolAsync(System.String, System.String, System.Threading.CancellationToken)
   method static System.Threading.Tasks.ValueTask<Reactifact.Mcp.McpClient> ConnectHttpAsync(System.Uri, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Net.Http.HttpClient, System.Threading.CancellationToken)
-  method static System.Threading.Tasks.ValueTask<Reactifact.Mcp.McpClient> ConnectStdioAsync(System.String, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<Reactifact.Mcp.McpClient> ConnectStdioAsync(System.String, System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.String, System.Threading.CancellationToken, System.Nullable<System.TimeSpan>)
   method System.Threading.Tasks.ValueTask DisposeAsync()
   method System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> GetPromptAsync(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement> ListPromptsAsync(System.Threading.CancellationToken)
@@ -70,7 +70,7 @@ type Reactifact.Mcp.McpToolResult : System.Object | System.IEquatable<Reactifact
   prop System.Boolean IsError { get; set; }
   prop System.String Text { get; set; }
   method Reactifact.Mcp.McpToolResult <Clone>$()
-  method System.Void Deconstruct(System.String&, System.Boolean&, System.Nullable`1[[System.Text.Json.JsonElement, System.Text.Json, Version=10.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51]]&)
+  method System.Void Deconstruct(System.String&, System.Boolean&, System.Nullable`1[[System.Text.Json.JsonElement, System.Text.Json, Version=11.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51]]&)
   method System.Boolean Equals(Reactifact.Mcp.McpToolResult)
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()

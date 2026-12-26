@@ -52,6 +52,60 @@ public class SqlitePersistenceTests
     }
 
     [Fact]
+    public async Task SqliteSessionStore_Appends_Deltas_And_Compacts_Snapshot()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-sqlite-delta", Guid.NewGuid().ToString("N"));
+        var database = Path.Combine(directory, "sessions.db");
+        try
+        {
+            var store = new SqliteSessionStore(database, compactEvery: 3);
+            Assert.Equal(3, store.CompactEvery);
+            var context = new Context();
+            context.Create(new Seed("delta"), "seed");
+            context.ApplyPatch(new Patch().Create(new Answer("a1"), "answer:1"));
+            await store.SaveAsync("s", context);
+            Assert.Equal(0, await LogCount(database));
+            context.ApplyPatch(new Patch().Create(new Answer("a2"), "answer:2"));
+            await store.SaveAsync("s", context);
+            Assert.Equal(1, await LogCount(database));
+            var loaded = await store.LoadAsync("s");
+            Assert.NotNull(loaded);
+            Assert.Equal("a2", loaded!.Require<Answer>("answer:2").Data.Text);
+            context.ApplyPatch(new Patch().Create(new Answer("a3"), "answer:3"));
+            await store.SaveAsync("s", context);
+            Assert.Equal(2, await LogCount(database));
+            context.ApplyPatch(new Patch().Create(new Answer("a4"), "answer:4"));
+            await store.SaveAsync("s", context);
+            Assert.Equal(0, await LogCount(database));
+
+            var reopened = new SqliteSessionStore(database);
+            var (final, revision) = await reopened.LoadVersionedAsync("s");
+            Assert.NotNull(final);
+            Assert.Equal(4, revision);
+            Assert.Equal("a4", final!.Require<Answer>("answer:4").Data.Text);
+            Assert.Equal(4, final.Version);
+            Assert.Equal(ContextHashing.ContextHash(context), ContextHashing.ContextHash(final));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private static async Task<long> LogCount(string database)
+    {
+        await using var connection = new SqliteConnection($"Data Source={database}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM reactifact_session_log;";
+        return Convert.ToInt64(await command.ExecuteScalarAsync());
+    }
+
+    [Fact]
     public async Task SqliteSessionStore_Supports_Async_Contract_And_Revisions()
     {
         var directory = Path.Combine(Path.GetTempPath(), "reactifact-sqlite-async", Guid.NewGuid().ToString("N"));

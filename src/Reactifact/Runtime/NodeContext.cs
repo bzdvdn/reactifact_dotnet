@@ -15,6 +15,7 @@ public class NodeContext
     private readonly string _flowName;
     private readonly int _generation;
     private readonly IReadOnlyContext _context;
+    private readonly TimeProvider _time;
 
     internal NodeContext(
         Context context,
@@ -32,6 +33,7 @@ public class NodeContext
         _flowName = flowName ?? "";
         _generation = generation;
         _context = new ReadOnlyContextView(context);
+        _time = context.TimeProvider;
         _node = node;
         _trigger = trigger;
         _inputs = inputs;
@@ -49,6 +51,7 @@ public class NodeContext
     {
         ArgumentNullException.ThrowIfNull(source);
         _context = source._context;
+        _time = source._time;
         _node = source._node;
         _trigger = source._trigger;
         _inputs = source._inputs;
@@ -105,7 +108,7 @@ public class NodeContext
             Stage = _node.Stage?.Name,
             Message = message,
             Data = data,
-            Timestamp = DateTimeOffset.UtcNow,
+            Timestamp = _time.GetUtcNow(),
         });
     }
 

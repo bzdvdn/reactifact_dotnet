@@ -3,6 +3,7 @@ using Npgsql;
 using Reactifact;
 using Reactifact.Knowledge;
 using Reactifact.Postgres;
+using Reactifact.Knowledge.Postgres;
 using Reactifact.Sqlite;
 
 namespace Reactifact.Tests;
@@ -66,16 +67,16 @@ public class SchemaMigrationsTests
                 }
                 Assert.Contains("revision", columns);
                 Assert.Contains("owner_id", columns);
-                Assert.Equal(1, Scalar(connection,
+                Assert.Equal(2, Scalar(connection,
                     "SELECT MAX(version) FROM reactifact_schema_migrations WHERE component = 'sessions';"));
-                Assert.Equal(1, Scalar(connection, "SELECT COUNT(*) FROM reactifact_schema_migrations;"));
+                Assert.Equal(2, Scalar(connection, "SELECT COUNT(*) FROM reactifact_schema_migrations;"));
             }
 
             _ = new SqliteSessionStore(database);
             using (var connection = new SqliteConnection($"Data Source={database}"))
             {
                 connection.Open();
-                Assert.Equal(1, Scalar(connection, "SELECT COUNT(*) FROM reactifact_schema_migrations;"));
+                Assert.Equal(2, Scalar(connection, "SELECT COUNT(*) FROM reactifact_schema_migrations;"));
             }
         }
         finally

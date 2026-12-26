@@ -105,6 +105,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reactifact.Benchmarks", "be
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reactifact.AspNetCore.Dashboard", "src\Reactifact.AspNetCore.Dashboard\Reactifact.AspNetCore.Dashboard.csproj", "{01A7560E-004F-4116-8B92-30F9202C4AD6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reactifact.Knowledge.Postgres", "src\Reactifact.Knowledge.Postgres\Reactifact.Knowledge.Postgres.csproj", "{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -667,6 +669,18 @@ Global
 		{01A7560E-004F-4116-8B92-30F9202C4AD6}.Release|x64.Build.0 = Release|Any CPU
 		{01A7560E-004F-4116-8B92-30F9202C4AD6}.Release|x86.ActiveCfg = Release|Any CPU
 		{01A7560E-004F-4116-8B92-30F9202C4AD6}.Release|x86.Build.0 = Release|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Debug|x64.Build.0 = Debug|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Debug|x86.Build.0 = Debug|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Release|x64.ActiveCfg = Release|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Release|x64.Build.0 = Release|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Release|x86.ActiveCfg = Release|Any CPU
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -719,5 +733,6 @@ Global
 		{2B327F06-5106-462F-9579-74A933188E47} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{CA08329A-A727-436E-BF31-B14F5190D1A2} = {66320409-64EC-F7C5-3DEF-65E7510DAAD1}
 		{01A7560E-004F-4116-8B92-30F9202C4AD6} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{B769DBE7-1450-4FFE-AD94-3DAEC2B40D9E} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

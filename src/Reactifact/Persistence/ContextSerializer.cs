@@ -18,6 +18,7 @@ public static class ContextSerializer
         return new ContextSnapshot
         {
             Version = context.Version,
+            BaseVersion = context.BaseVersion,
             Artifacts = context.ListAll().Select(ToSnapshot).ToArray(),
             Deleted = context.DeletedSnapshots.Values
                 .OrderBy(artifact => artifact.Id, StringComparer.Ordinal)
@@ -47,10 +48,16 @@ public static class ContextSerializer
         {
             throw new ContextSerializationException($"snapshot version {snapshot.Version} is negative");
         }
-        if (snapshot.Commits.Count != snapshot.Version)
+        if (snapshot.BaseVersion < 0 || snapshot.BaseVersion > snapshot.Version)
         {
             throw new ContextSerializationException(
-                $"snapshot version {snapshot.Version} does not match {snapshot.Commits.Count} commits");
+                $"snapshot base version {snapshot.BaseVersion} is outside 0..{snapshot.Version}");
+        }
+        if (snapshot.BaseVersion + snapshot.Commits.Count != snapshot.Version)
+        {
+            throw new ContextSerializationException(
+                $"snapshot version {snapshot.Version} does not match base version " +
+                $"{snapshot.BaseVersion} + {snapshot.Commits.Count} commits");
         }
 
         var artifacts = snapshot.Artifacts.Select(RestoreArtifact).ToArray();
@@ -108,7 +115,8 @@ public static class ContextSerializer
             deleted,
             snapshot.Relations,
             events,
-            snapshot.Commits);
+            snapshot.Commits,
+            baseVersion: snapshot.BaseVersion);
     }
 
     /// <summary>Serializes the context to compact JSON.</summary>

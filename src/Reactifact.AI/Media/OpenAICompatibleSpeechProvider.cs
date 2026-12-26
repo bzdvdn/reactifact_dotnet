@@ -39,7 +39,7 @@ public sealed class OpenAICompatibleSpeechProvider : ISpeechProvider
         Model = model;
         Voice = voice;
         RetryAttempts = retryAttempts;
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(timeout) };
+        _http = httpClient ?? ProviderSupport.CreateClient(TimeSpan.FromSeconds(timeout));
     }
 
     /// <summary>Default model.</summary>
@@ -82,7 +82,8 @@ public sealed class OpenAICompatibleSpeechProvider : ISpeechProvider
                 using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
-                    return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                    return await ProviderSupport.ReadBytesLimitedAsync(
+                        response.Content, 64 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
                 }
                 if ((int)response.StatusCode is not (429 or >= 500))
                 {

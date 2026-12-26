@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -127,12 +128,17 @@ public static partial class ToolLoop
         RuntimeResources? resources = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var channel = Channel.CreateUnbounded<ToolLoopEvent>(new UnboundedChannelOptions
+        const int bufferCapacity = 256;
+        var shutdownGrace = TimeSpan.FromSeconds(2);
+        var channel = Channel.CreateBounded<ToolLoopEvent>(new BoundedChannelOptions(bufferCapacity)
         {
             SingleReader = true,
             SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
             AllowSynchronousContinuations = false,
         });
+        using var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var producerToken = producerCts.Token;
         var run = Task.Run(async () =>
         {
             try
@@ -144,20 +150,65 @@ public static partial class ToolLoop
                     options,
                     approvalGate,
                     resources,
-                    cancellationToken,
+                    producerToken,
                     progress: null,
-                    onEvent: item => channel.Writer.TryWrite(item)).ConfigureAwait(false);
+                    onEvent: item =>
+                    {
+                        // Backpressure: the producer is a dedicated thread-pool task, so
+                        // waiting for the bounded buffer never blocks the caller's sync context.
+                        try
+                        {
+                            channel.Writer.WriteAsync(item, producerToken).AsTask().GetAwaiter().GetResult();
+                        }
+                        catch (Exception ex) when (ex is OperationCanceledException or ChannelClosedException)
+                        {
+                            // Consumer stopped or cancelled.
+                        }
+                    }).ConfigureAwait(false);
             }
             finally
             {
                 channel.Writer.TryComplete();
             }
         }, CancellationToken.None);
-        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        ExceptionDispatchInfo? failure = null;
+        try
         {
-            yield return item;
+            await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                yield return item;
+            }
         }
-        await run.ConfigureAwait(false);
+        finally
+        {
+            if (!run.IsCompleted)
+            {
+                producerCts.Cancel();
+            }
+            try
+            {
+                await run.WaitAsync(shutdownGrace).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // A provider that ignores cancellation must not hang enumerator disposal;
+                // keep observing the detached task so its failure is not unobserved.
+                _ = run.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+            catch (OperationCanceledException) when (producerCts.IsCancellationRequested)
+            {
+                // Cancelled by the consumer; no error to surface.
+            }
+            catch (Exception ex)
+            {
+                failure = ExceptionDispatchInfo.Capture(ex);
+            }
+        }
+        failure?.Throw();
     }
 
 }

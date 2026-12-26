@@ -55,6 +55,59 @@ public class ToolLoopExtensionsTests
     }
 
     [Fact]
+    public async Task ToolLoop_Event_Stream_Cancels_Producer_When_Consumer_Stops_Early()
+    {
+        var provider = new FloodingStreamProvider();
+        await foreach (var item in ToolLoop.RunEventsAsync(
+                           provider,
+                           [LLMMessage.User("go")],
+                           [],
+                           new ToolLoopOptions { Stream = true }))
+        {
+            if (item is TextDeltaEvent)
+            {
+                break;
+            }
+        }
+
+        Assert.True(await provider.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    private sealed class FloodingStreamProvider : ILLMProvider
+    {
+        public TaskCompletionSource<bool> Cancelled { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask<LLMResponse> CompleteAsync(LLMRequest request, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(LLMResponse.Text("not streaming"));
+
+        public async IAsyncEnumerable<LLMStreamEvent> StreamAsync(
+            LLMRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                for (var i = 0; i < 4096; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    yield return new LLMStreamEvent(Text: "chunk");
+                    if (i % 32 == 0)
+                    {
+                        await Task.Delay(1, cancellationToken);
+                    }
+                }
+            }
+            finally
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    Cancelled.TrySetResult(true);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task ToolLoop_Streams_Reasoning_And_Text_Deltas()
     {
         var provider = new FakeLLMProvider();

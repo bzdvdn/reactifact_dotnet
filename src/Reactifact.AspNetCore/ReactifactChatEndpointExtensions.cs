@@ -98,7 +98,15 @@ public static class ReactifactChatEndpointExtensions
         {
             var turn = await chat.InvokeAsync(request.Message, request.SessionId, ownerId, context.RequestAborted)
                 .ConfigureAwait(false);
-            return IsSessionConflict(turn) ? Conflict() : Results.Json(ToLegacyReply(turn), JsonDefaults.Options);
+            if (IsSessionConflict(turn))
+            {
+                return Conflict();
+            }
+            if (IsTurnFailed(turn))
+            {
+                return TurnError(chat, turn);
+            }
+            return Results.Json(ToLegacyReply(turn), JsonDefaults.Options);
         }
         catch (SessionAccessDeniedException)
         {
@@ -298,7 +306,15 @@ public static class ReactifactChatEndpointExtensions
         {
             var turn = await chat.InvokeAsync(request.Value.Message, request.Value.SessionId, ownerId,
                 context.RequestAborted).ConfigureAwait(false);
-            return IsSessionConflict(turn) ? Conflict() : Results.Json(turn, JsonDefaults.Options);
+            if (IsSessionConflict(turn))
+            {
+                return Conflict();
+            }
+            if (IsTurnFailed(turn))
+            {
+                return TurnError(chat, turn);
+            }
+            return Results.Json(turn, JsonDefaults.Options);
         }
         catch (SessionAccessDeniedException)
         {
@@ -484,6 +500,24 @@ public static class ReactifactChatEndpointExtensions
         result.Data is IReadOnlyDictionary<string, object?> data &&
         data.TryGetValue("error_code", out var code) &&
         string.Equals(code as string, "session_conflict", StringComparison.Ordinal);
+
+    private static bool IsTurnFailed(ChatTurnResult result) =>
+        result.Data is IReadOnlyDictionary<string, object?> data &&
+        data.TryGetValue("error_code", out var code) &&
+        string.Equals(code as string, "turn_failed", StringComparison.Ordinal);
+
+    private static IResult TurnError(Chat chat, ChatTurnResult result)
+    {
+        var message = result.Data is IReadOnlyDictionary<string, object?> data &&
+                      data.TryGetValue("error", out var error) && error is not null
+            ? error.ToString() ?? "turn_failed"
+            : "turn_failed";
+        return Results.Json(new Dictionary<string, object?>
+        {
+            ["error"] = chat.Options.ExposeErrorDetails ? message : "turn_failed",
+            ["error_code"] = "turn_failed",
+        }, JsonDefaults.Options, statusCode: StatusCodes.Status500InternalServerError);
+    }
 
     private static async Task StartChatSseAsync(HttpContext context)
     {

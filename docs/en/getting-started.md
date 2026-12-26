@@ -4,7 +4,8 @@
 
 - [.NET SDK 10.0](https://dotnet.microsoft.com/download) — the repository pins
   `10.0.116` with `rollForward: latestFeature` in `global.json`.
-- Optional: PostgreSQL 14+ for `Reactifact.Postgres` (pgvector extension for
+- Optional: PostgreSQL 14+ for `Reactifact.Postgres` (and
+  `Reactifact.Knowledge.Postgres` with the `pgvector` extension for
   `PgVectorIndex`), and provider API keys if you want live LLM calls.
 
 ## Build and test

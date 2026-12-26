@@ -69,7 +69,7 @@ internal sealed partial class Runtime(
         using var runLogScope = LogContext.Bind(contextFields);
         using var runActivity = ReactifactTelemetry.Source.StartActivity("reactifact.run");
         runActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
-        var collector = config.Traces ? new TraceCollector(pipeline.Name, DateTimeOffset.UtcNow, runId) : null;
+        var collector = config.Traces ? new TraceCollector(pipeline.Name, context.TimeProvider.GetUtcNow(), runId) : null;
         var effectiveResources = resources ?? config.Resources ?? new RuntimeResources(config.Services);
         var usage = new UsageTracker();
         using var runScope = effectiveResources.BeginRun(budget, usage);
@@ -109,7 +109,7 @@ internal sealed partial class Runtime(
         {
             Kind = ProgressKind.RunStarted,
             Flow = pipeline.Name,
-            Timestamp = DateTimeOffset.UtcNow,
+            Timestamp = state.Context.TimeProvider.GetUtcNow(),
         });
         try
         {
@@ -204,7 +204,7 @@ internal sealed partial class Runtime(
                 Succeeded = stats.Outcome == RunOutcome.Completed,
                 Hash = hash,
                 Message = stats.Outcome.ToString(),
-                Timestamp = DateTimeOffset.UtcNow,
+                Timestamp = state.Context.TimeProvider.GetUtcNow(),
             });
             return stats;
         }
@@ -219,7 +219,7 @@ internal sealed partial class Runtime(
                 Flow = pipeline.Name,
                 Succeeded = false,
                 Error = ex.Message,
-                Timestamp = DateTimeOffset.UtcNow,
+                Timestamp = state.Context.TimeProvider.GetUtcNow(),
             });
             throw;
         }
