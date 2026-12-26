@@ -115,6 +115,17 @@ public sealed class KnowledgePipeline
         _ingestion.RunAsync(Signature(), incremental, statePath, docStore, onError, onProgress, batchSize,
             cancellationToken);
 
+    /// <summary>Synchronously runs one ingestion pass; prefer <see cref="RunAsync"/> in async code.</summary>
+    public IngestReport Run(
+        bool incremental = false,
+        string? statePath = null,
+        IDocStore? docStore = null,
+        DocumentErrorMode onError = DocumentErrorMode.FailFast,
+        Action<IngestProgress>? onProgress = null,
+        int? batchSize = null) =>
+        RunAsync(incremental, statePath, docStore, onError, onProgress, batchSize)
+            .AsTask().GetAwaiter().GetResult();
+
     /// <summary>Retrieves the closest chunks to query text, optionally hybrid, filtered, MMR and reranked.</summary>
     public ValueTask<IReadOnlyList<SearchHit>> QueryAsync(
         string text,
@@ -149,4 +160,37 @@ public sealed class KnowledgePipeline
         CancellationToken cancellationToken = default) =>
         _retrieval.QueryByVectorAsync(vector, queryText, topK, filters, hybrid, principals, minScore, rerank,
             maxPerDocument, mmr, embedder, sourceId, cancellationToken);
+
+    /// <summary>Synchronously retrieves chunks for query text; prefer <see cref="QueryAsync"/> in async code.</summary>
+    public IReadOnlyList<SearchHit> Query(
+        string text,
+        int topK = 5,
+        IReadOnlyDictionary<string, string>? filters = null,
+        bool hybrid = false,
+        IReadOnlyList<string>? principals = null,
+        double? minScore = null,
+        KnowledgeReranker? rerank = null,
+        int? maxPerDocument = null,
+        MMR? mmr = null,
+        IKnowledgeEmbedder? embedder = null,
+        string? sourceId = null) =>
+        QueryAsync(text, topK, filters, hybrid, principals, minScore, rerank, maxPerDocument, mmr,
+            embedder, sourceId).AsTask().GetAwaiter().GetResult();
+
+    /// <summary>Synchronously retrieves chunks for an already-computed vector; prefer <see cref="QueryByVectorAsync"/>.</summary>
+    public IReadOnlyList<SearchHit> QueryByVector(
+        IReadOnlyList<float> vector,
+        string? queryText = null,
+        int topK = 5,
+        IReadOnlyDictionary<string, string>? filters = null,
+        bool hybrid = false,
+        IReadOnlyList<string>? principals = null,
+        double? minScore = null,
+        KnowledgeReranker? rerank = null,
+        int? maxPerDocument = null,
+        MMR? mmr = null,
+        IKnowledgeEmbedder? embedder = null,
+        string? sourceId = null) =>
+        QueryByVectorAsync(vector, queryText, topK, filters, hybrid, principals, minScore, rerank,
+            maxPerDocument, mmr, embedder, sourceId).AsTask().GetAwaiter().GetResult();
 }

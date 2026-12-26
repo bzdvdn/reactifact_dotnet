@@ -11,7 +11,7 @@ namespace Reactifact;
 /// </summary>
 public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore, ISessionLockProvider
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly KeyedAsyncLock _locks = new();
     private readonly string _directory;
 
     /// <summary>Creates a store in the given directory, creating it when missing.</summary>
@@ -36,16 +36,9 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
         ValidateSessionId(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
-            await WriteAtomicAsync(PathFor(sessionId), json, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var lease = await _locks.AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        await WriteAtomicAsync(PathFor(sessionId), json, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -69,21 +62,14 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
         string sessionId, CancellationToken cancellationToken = default)
     {
         ValidateSessionId(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await _locks.AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var path = PathFor(sessionId);
+        if (!File.Exists(path))
         {
-            var path = PathFor(sessionId);
-            if (!File.Exists(path))
-            {
-                return (null, 0);
-            }
-            var json = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-            return (ContextSerializer.FromJson(json), RevisionOf(json));
+            return (null, 0);
         }
-        finally
-        {
-            _gate.Release();
-        }
+        var json = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        return (ContextSerializer.FromJson(json), RevisionOf(json));
     }
 
     /// <inheritdoc />
@@ -105,39 +91,32 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
         ValidateSessionId(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await _locks.AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var path = PathFor(sessionId);
+        var exists = File.Exists(path);
+        if (expectedRevision is null)
         {
-            using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
-            var path = PathFor(sessionId);
-            var exists = File.Exists(path);
-            if (expectedRevision is null)
+            if (exists)
             {
-                if (exists)
-                {
-                    return (false, 0);
-                }
+                return (false, 0);
             }
-            else
-            {
-                if (!exists)
-                {
-                    return (false, 0);
-                }
-                var existing = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken)
-                    .ConfigureAwait(false);
-                if (RevisionOf(existing) != expectedRevision.Value)
-                {
-                    return (false, 0);
-                }
-            }
-            await WriteAtomicAsync(path, json, cancellationToken).ConfigureAwait(false);
-            return (true, RevisionOf(json));
         }
-        finally
+        else
         {
-            _gate.Release();
+            if (!exists)
+            {
+                return (false, 0);
+            }
+            var existing = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken)
+                .ConfigureAwait(false);
+            if (RevisionOf(existing) != expectedRevision.Value)
+            {
+                return (false, 0);
+            }
         }
+        await WriteAtomicAsync(path, json, cancellationToken).ConfigureAwait(false);
+        return (true, RevisionOf(json));
     }
 
     /// <inheritdoc />
@@ -149,26 +128,20 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
         CancellationToken cancellationToken = default)
     {
         ValidateSessionId(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await _locks.AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var path = PathFor(sessionId);
+        var ownerPath = OwnerPathFor(sessionId);
+        if (File.Exists(ownerPath))
         {
-            var path = PathFor(sessionId);
-            var ownerPath = OwnerPathFor(sessionId);
-            if (File.Exists(ownerPath))
-            {
-                File.Delete(ownerPath);
-            }
-            if (!File.Exists(path))
-            {
-                return false;
-            }
-            File.Delete(path);
-            return true;
+            File.Delete(ownerPath);
         }
-        finally
+        if (!File.Exists(path))
         {
-            _gate.Release();
+            return false;
         }
+        File.Delete(path);
+        return true;
     }
 
     /// <inheritdoc />
@@ -177,25 +150,23 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+        return await Task.Run(ListCore, cancellationToken).ConfigureAwait(false);
+    }
+
+    private IReadOnlyList<string> ListCore()
+    {
+        var result = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(_directory, "*.json"))
         {
-            var result = new List<string>();
-            foreach (var path in Directory.EnumerateFiles(_directory, "*.json"))
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (TryDecode(name, out var sessionId))
             {
-                var name = Path.GetFileNameWithoutExtension(path);
-                if (TryDecode(name, out var sessionId))
-                {
-                    result.Add(sessionId);
-                }
+                result.Add(sessionId);
             }
-            result.Sort(StringComparer.Ordinal);
-            return result;
         }
-        finally
-        {
-            _gate.Release();
-        }
+        result.Sort(StringComparer.Ordinal);
+        return result;
     }
 
     /// <inheritdoc />
@@ -236,18 +207,11 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
     public async ValueTask<string?> GetOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ValidateSessionId(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var path = OwnerPathFor(sessionId);
-            return File.Exists(path)
-                ? (await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false)).Trim()
-                : null;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var lease = await _locks.AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var path = OwnerPathFor(sessionId);
+        return File.Exists(path)
+            ? (await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false)).Trim()
+            : null;
     }
 
     /// <inheritdoc />
@@ -256,46 +220,33 @@ public sealed class FileSessionStore : IAsyncConcurrentSessionStore, ISessionOwn
     {
         ValidateSessionId(sessionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await _locks.AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        if (!File.Exists(PathFor(sessionId)))
         {
-            using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
-            if (!File.Exists(PathFor(sessionId)))
-            {
-                return false;
-            }
-            var ownerPath = OwnerPathFor(sessionId);
-            if (File.Exists(ownerPath))
-            {
-                var existing = (await File.ReadAllTextAsync(ownerPath, Encoding.UTF8, cancellationToken)
-                    .ConfigureAwait(false)).Trim();
-                return string.Equals(existing, ownerId, StringComparison.Ordinal);
-            }
-            await WriteAtomicAsync(ownerPath, ownerId, cancellationToken).ConfigureAwait(false);
-            return true;
+            return false;
         }
-        finally
+        var ownerPath = OwnerPathFor(sessionId);
+        if (File.Exists(ownerPath))
         {
-            _gate.Release();
+            var existing = (await File.ReadAllTextAsync(ownerPath, Encoding.UTF8, cancellationToken)
+                .ConfigureAwait(false)).Trim();
+            return string.Equals(existing, ownerId, StringComparison.Ordinal);
         }
+        await WriteAtomicAsync(ownerPath, ownerId, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     /// <inheritdoc />
     public async ValueTask RemoveOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ValidateSessionId(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await _locks.AcquireAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        using var fileLock = await AcquireLockFileAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        var path = OwnerPathFor(sessionId);
+        if (File.Exists(path))
         {
-            var path = OwnerPathFor(sessionId);
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        finally
-        {
-            _gate.Release();
+            File.Delete(path);
         }
     }
 

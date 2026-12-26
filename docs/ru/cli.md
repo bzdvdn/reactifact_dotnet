@@ -59,6 +59,24 @@ reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
 
 Без `--run-id` берёт последнюю трассу; печатает JSON или пишет в `--output`.
 
+## `reactifact skills`
+
+Список, просмотр и установка встроенных skills для кодирующих агентов:
+
+```bash
+reactifact skills list
+reactifact skills show <name>
+reactifact skills install [names...] [--target agents|claude|opencode|both|all|auto]
+                          [--to <dir>] [--force]
+```
+
+- Цель по умолчанию `agents` пишет в `.agents/skills/`; `claude` и `opencode`
+  используют `.claude/skills/` и `.opencode/skills/`; `both` = agents + claude;
+  `all` = все три; `auto` выбирает существующие директории (иначе
+  `.agents/skills/`). `--to <dir>` переопределяет цель; существующие папки
+  skill-ов пропускаются без `--force`.
+- См. [Agent skills](skills.md) — список skills и рекомендации по установке.
+
 ## Инструмент knowledge: `reactifact-knowledge` (`Reactifact.Knowledge.Cli`)
 
 Команды инжеста вынесены в отдельный инструмент `reactifact-knowledge`, чтобы

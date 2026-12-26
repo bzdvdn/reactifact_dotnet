@@ -1,7 +1,12 @@
 namespace Reactifact;
 
 /// <summary>Thread-safe in-memory trace store with reviewer tags, useful for tests and local dashboards.</summary>
-public sealed class InMemoryTraceStore : IAsyncTraceStore, ITraceQueryStore, ITraceReviewStore
+public sealed class InMemoryTraceStore :
+    IAsyncTraceStore,
+    ITraceQueryStore,
+    IAsyncTraceQueryStore,
+    ITraceReviewStore,
+    IAsyncTraceReviewStore
 {
     private readonly object _gate = new();
     private readonly List<RunTrace> _traces = [];
@@ -48,6 +53,111 @@ public sealed class InMemoryTraceStore : IAsyncTraceStore, ITraceQueryStore, ITr
         cancellationToken.ThrowIfCancellationRequested();
         Save(trace);
         return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<RunTrace?> LatestAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Latest());
+    }
+
+    /// <inheritdoc />
+    public ValueTask<RunTrace?> GetAsync(string id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Get(id));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<RunTrace>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(List());
+    }
+
+    /// <inheritdoc />
+    public ValueTask ClearAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Clear();
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<TracePage> QueryAsync(TraceQuery query, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Query(query));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<TraceTag>> ListTagsAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(ListTags());
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> TagRunsAsync(
+        IReadOnlyList<string> runIds,
+        string tag,
+        string note = "",
+        string color = "",
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(TagRuns(runIds, tag, note, color));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> UntagRunsAsync(
+        IReadOnlyList<string> runIds,
+        string tag,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(UntagRuns(runIds, tag));
+    }
+
+    /// <inheritdoc />
+    public ValueTask SetTagColorAsync(
+        string name,
+        string color,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        SetTagColor(name, color);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask RenameTagAsync(
+        string oldName,
+        string newName,
+        string? color = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RenameTag(oldName, newName, color);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask DeleteTagAsync(string name, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        DeleteTag(name);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<TraceTagAssignment>> AnnotationsAsync(
+        string traceId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Annotations(traceId));
     }
 
     /// <inheritdoc />

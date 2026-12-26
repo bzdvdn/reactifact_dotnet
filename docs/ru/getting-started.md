@@ -64,7 +64,12 @@ public static class Steps
 `Flow.BuildApplication()` компилирует статический граф и возвращает
 `Application`. `Application.RunAsync` принимает seed, `Context` или `Budget` и
 поддерживает ресурсы, хранилище трасс, сервисы, outbox-диспетчер и
-`ResourcesFactory` на запуск.
+`ResourcesFactory` на запуск. API async-first: предпочитайте `*Async`-методы
+для запусков, чата, session/trace/key-value/checkpoint-хранилищ и
+`ContextSerializer.SaveFileAsync`/`LoadFileAsync`; синхронные члены
+(`Application.Run`, `Scenario.Run`, `Chat.Invoke`, sync-методы хранилищ) —
+удобные обёртки для скриптов и тестов. Legacy sync-only кастомные хранилища
+выносятся в `Task.Run` async-адаптерами и не блокируют потоки запросов.
 
 В ASP.NET Core хосте `Reactifact.Hosting` подключает приложение к штатным
 `IServiceCollection`/`IConfiguration`:

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -7,6 +6,8 @@ namespace Reactifact;
 /// <summary>
 /// Namespaced long-term memory over any <see cref="IKeyValueStore"/>: JSON
 /// records with tags, TTL, deterministic keyword recall and outbox dispatch.
+/// Async methods use <see cref="IAsyncKeyValueStore"/> when available and fall
+/// back to thread-offloaded legacy synchronous backends.
 /// </summary>
 public sealed class MemoryStore : IOutboxDispatcher
 {
@@ -19,7 +20,7 @@ public sealed class MemoryStore : IOutboxDispatcher
     private readonly string _prefix;
     private readonly Func<DateTimeOffset> _clock;
     private readonly Func<MemoryRecord, string, double> _searcher;
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>Creates a memory store.</summary>
     /// <param name="backend">Key/value backend.</param>
@@ -53,7 +54,7 @@ public sealed class MemoryStore : IOutboxDispatcher
     public IKeyValueStore Backend => _backend;
 
     /// <summary>Writes or replaces a record by explicit key.</summary>
-    public ValueTask<MemoryRecord> PutAsync(
+    public async ValueTask<MemoryRecord> PutAsync(
         string key,
         IReadOnlyDictionary<string, object?>? value = null,
         string? @namespace = null,
@@ -64,14 +65,16 @@ public sealed class MemoryStore : IOutboxDispatcher
         string? kind = null,
         string? sourceSession = null,
         string? sourceArtifact = null,
-        int? sourceVersion = null)
+        int? sourceVersion = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var ns = ResolveNamespace(@namespace);
-        var now = _clock();
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var existing = Load(ns, key);
+            var now = _clock();
+            var existing = await LoadAsync(ns, key, cancellationToken).ConfigureAwait(false);
             var record = new MemoryRecord
             {
                 Namespace = ns,
@@ -94,8 +97,12 @@ public sealed class MemoryStore : IOutboxDispatcher
                 UpdatedAt = now,
                 ExpiresAt = ttlSeconds is { } ttl ? now.AddSeconds(ttl) : existing?.ExpiresAt,
             };
-            Save(ns, key, record);
-            return ValueTask.FromResult(record);
+            await SaveAsync(ns, key, record, cancellationToken).ConfigureAwait(false);
+            return record;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -110,13 +117,14 @@ public sealed class MemoryStore : IOutboxDispatcher
         string? kind = null,
         string? sourceSession = null,
         string? sourceArtifact = null,
-        int? sourceVersion = null)
+        int? sourceVersion = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         var resolvedKey = string.IsNullOrWhiteSpace(key) ? StableKey(text) : key;
         var payload = new Dictionary<string, object?> { ["text"] = text };
         return PutAsync(resolvedKey, payload, @namespace, text, tags, metadata, ttlSeconds, kind ?? "fact",
-            sourceSession, sourceArtifact, sourceVersion);
+            sourceSession, sourceArtifact, sourceVersion, cancellationToken);
     }
 
     /// <summary>Indexes a curated artifact, recording its session/id/version as provenance.</summary>
@@ -130,7 +138,8 @@ public sealed class MemoryStore : IOutboxDispatcher
         IReadOnlyDictionary<string, object?>? metadata = null,
         double? ttlSeconds = null,
         string? @namespace = null,
-        string kind = "summary")
+        string kind = "summary",
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(artifact);
         ArgumentNullException.ThrowIfNull(sourceSession);
@@ -142,7 +151,7 @@ public sealed class MemoryStore : IOutboxDispatcher
         };
         var resolvedKey = key ?? $"{typeof(T).Name.ToLowerInvariant()}:{artifact.Id}";
         return PutAsync(resolvedKey, resolvedValue, @namespace, searchable, tags, metadata, ttlSeconds, kind,
-            sourceSession, artifact.Id, artifact.Version);
+            sourceSession, artifact.Id, artifact.Version, cancellationToken);
     }
 
     /// <summary>Builds an outbox payload to be committed after the artifact commits.</summary>
@@ -173,53 +182,89 @@ public sealed class MemoryStore : IOutboxDispatcher
     }
 
     /// <summary>Reads a record by key; expired records are removed and return null.</summary>
-    public ValueTask<MemoryRecord?> GetAsync(string key, string? @namespace = null)
+    public async ValueTask<MemoryRecord?> GetAsync(
+        string key,
+        string? @namespace = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var ns = ResolveNamespace(@namespace);
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var record = Load(ns, key);
+            var record = await LoadAsync(ns, key, cancellationToken).ConfigureAwait(false);
             if (record is null)
             {
-                return ValueTask.FromResult<MemoryRecord?>(null);
+                return null;
             }
             if (IsExpired(record, _clock()))
             {
-                _backend.Delete(StorageKey(ns, key));
-                return ValueTask.FromResult<MemoryRecord?>(null);
+                await _backend.DeleteAsync(StorageKey(ns, key), cancellationToken).ConfigureAwait(false);
+                return null;
             }
-            return ValueTask.FromResult<MemoryRecord?>(record);
+            return record;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
-    /// <summary>Deletes a record by key; returns true when it existed.</summary>
+    /// <summary>Deletes a record by key synchronously; prefer <see cref="DeleteAsync"/> in async code.</summary>
     public bool Delete(string key, string? @namespace = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var ns = ResolveNamespace(@namespace);
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             return _backend.Delete(StorageKey(ns, key));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Deletes a record by key; returns true when it existed.</summary>
+    public async ValueTask<bool> DeleteAsync(
+        string key,
+        string? @namespace = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var ns = ResolveNamespace(@namespace);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await _backend.DeleteAsync(StorageKey(ns, key), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <summary>Lists unexpired records in a namespace, newest first.</summary>
-    public ValueTask<IReadOnlyList<MemoryRecord>> ListAsync(string? @namespace = null, string keyPrefix = "")
+    public async ValueTask<IReadOnlyList<MemoryRecord>> ListAsync(
+        string? @namespace = null,
+        string keyPrefix = "",
+        CancellationToken cancellationToken = default)
     {
         var ns = ResolveNamespace(@namespace);
         var prefix = NamespacePrefix(ns);
         var now = _clock();
         var records = new List<MemoryRecord>();
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            foreach (var storageKey in _backend.Keys())
+            foreach (var storageKey in await _backend.KeysAsync(cancellationToken).ConfigureAwait(false))
             {
                 if (!storageKey.StartsWith(prefix, StringComparison.Ordinal))
                 {
                     continue;
                 }
-                var record = Parse(_backend.Get(storageKey));
+                var record = Parse(await _backend.GetAsync(storageKey, cancellationToken).ConfigureAwait(false));
                 if (record is null || IsExpired(record, now))
                 {
                     continue;
@@ -231,8 +276,12 @@ public sealed class MemoryStore : IOutboxDispatcher
                 records.Add(record);
             }
         }
+        finally
+        {
+            _gate.Release();
+        }
         records.Sort((left, right) => right.UpdatedAt.CompareTo(left.UpdatedAt));
-        return ValueTask.FromResult<IReadOnlyList<MemoryRecord>>(records);
+        return records;
     }
 
     /// <summary>Keyword-ranked records, filtered by tags; ties are newest first.</summary>
@@ -241,14 +290,15 @@ public sealed class MemoryStore : IOutboxDispatcher
         string? @namespace = null,
         int k = 5,
         double minScore = 0.0,
-        IReadOnlyDictionary<string, string>? tags = null)
+        IReadOnlyDictionary<string, string>? tags = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (k < 1)
         {
             return [];
         }
-        var records = await ListAsync(@namespace).ConfigureAwait(false);
+        var records = await ListAsync(@namespace, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (tags is { Count: > 0 })
         {
             records = records.Where(record => tags.All(pair =>
@@ -281,37 +331,47 @@ public sealed class MemoryStore : IOutboxDispatcher
         string? @namespace = null,
         int k = 5,
         double minScore = 0.0,
-        IReadOnlyDictionary<string, string>? tags = null) =>
-        SearchAsync(query, @namespace, k, minScore, tags);
+        IReadOnlyDictionary<string, string>? tags = null,
+        CancellationToken cancellationToken = default) =>
+        SearchAsync(query, @namespace, k, minScore, tags, cancellationToken);
 
     /// <summary>Deletes every record derived from one source session.</summary>
-    public async ValueTask<int> ForgetSourceAsync(string sourceSession, string? @namespace = null)
+    public async ValueTask<int> ForgetSourceAsync(
+        string sourceSession,
+        string? @namespace = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceSession);
         var ns = ResolveNamespace(@namespace);
-        var records = await ListAsync(ns).ConfigureAwait(false);
+        var records = await ListAsync(ns, cancellationToken: cancellationToken).ConfigureAwait(false);
         var deleted = 0;
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             foreach (var record in records)
             {
                 if (string.Equals(record.SourceSession, sourceSession, StringComparison.Ordinal) &&
-                    _backend.Delete(StorageKey(ns, record.Key)))
+                    await _backend.DeleteAsync(StorageKey(ns, record.Key), cancellationToken).ConfigureAwait(false))
                 {
                     deleted++;
                 }
             }
         }
+        finally
+        {
+            _gate.Release();
+        }
         return deleted;
     }
 
-    /// <summary>Deletes every record in a namespace.</summary>
+    /// <summary>Deletes every record in a namespace synchronously; prefer <see cref="ForgetAsync"/>.</summary>
     public int Forget(string? @namespace = null)
     {
         var ns = ResolveNamespace(@namespace);
         var prefix = NamespacePrefix(ns);
         var deleted = 0;
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             foreach (var key in _backend.Keys())
             {
@@ -320,6 +380,37 @@ public sealed class MemoryStore : IOutboxDispatcher
                     deleted++;
                 }
             }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        return deleted;
+    }
+
+    /// <summary>Deletes every record in a namespace.</summary>
+    public async ValueTask<int> ForgetAsync(
+        string? @namespace = null,
+        CancellationToken cancellationToken = default)
+    {
+        var ns = ResolveNamespace(@namespace);
+        var prefix = NamespacePrefix(ns);
+        var deleted = 0;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            foreach (var key in await _backend.KeysAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (key.StartsWith(prefix, StringComparison.Ordinal) &&
+                    await _backend.DeleteAsync(key, cancellationToken).ConfigureAwait(false))
+                {
+                    deleted++;
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
         }
         return deleted;
     }
@@ -356,7 +447,8 @@ public sealed class MemoryStore : IOutboxDispatcher
             kind: payload.Kind,
             sourceSession: payload.SourceSession,
             sourceArtifact: payload.SourceArtifact,
-            sourceVersion: payload.SourceVersion).ConfigureAwait(false);
+            sourceVersion: payload.SourceVersion,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private string ResolveNamespace(string? @namespace)
@@ -375,16 +467,21 @@ public sealed class MemoryStore : IOutboxDispatcher
     private string NamespacePrefix(string @namespace) =>
         $"{_prefix}:{Uri.EscapeDataString(@namespace)}:";
 
-    private MemoryRecord? Load(string @namespace, string key) =>
-        Parse(_backend.Get(StorageKey(@namespace, key)));
+    private async ValueTask<MemoryRecord?> LoadAsync(
+        string @namespace, string key, CancellationToken cancellationToken) =>
+        Parse(await _backend.GetAsync(StorageKey(@namespace, key), cancellationToken).ConfigureAwait(false));
+
+    private async ValueTask SaveAsync(
+        string @namespace, string key, MemoryRecord record, CancellationToken cancellationToken) =>
+        await _backend.SetAsync(
+            StorageKey(@namespace, key),
+            JsonSerializer.Serialize(record, JsonDefaults.Options),
+            cancellationToken).ConfigureAwait(false);
 
     private static MemoryRecord? Parse(string? json) =>
         string.IsNullOrWhiteSpace(json)
             ? null
             : JsonSerializer.Deserialize<MemoryRecord>(json, JsonDefaults.Options);
-
-    private void Save(string @namespace, string key, MemoryRecord record) =>
-        _backend.Set(StorageKey(@namespace, key), JsonSerializer.Serialize(record, JsonDefaults.Options));
 
     private static bool IsExpired(MemoryRecord record, DateTimeOffset now) =>
         record.ExpiresAt is { } expires && expires <= now;

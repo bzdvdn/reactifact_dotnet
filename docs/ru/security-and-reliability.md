@@ -78,14 +78,15 @@ HTTP-ответах по умолчанию скрыты (`ExposeErrorDetails = 
 ## Конкурентность сессий
 
 `InMemorySessionStore`, `FileSessionStore`, `SqliteSessionStore` и
-`PostgresSessionStore` реализуют `IAsyncSessionStore` и
-`IAsyncConcurrentSessionStore` дополнительно к синхронным интерфейсам:
-`Chat` и HTTP-адаптеры используют асинхронные загрузку/сохранение/удаление,
-когда они доступны. Те же stores реализуют `IConcurrentSessionStore`: `Chat`
-загружает ревизию и сохраняет через compare-and-set, сообщая о конфликте вместо
-молчаливой перезаписи чужого хода. PostgreSQL дополнительно берёт
-transaction-scoped advisory lock на сессию. Для multi-instance развёртываний
-всё же рекомендуется retry на уровне приложения.
+`PostgresSessionStore` реализуют async-first контракты `IAsyncSessionStore` и
+`IAsyncConcurrentSessionStore` (`Chat` и HTTP-адаптеры используют асинхронные
+загрузку/сохранение/удаление, а legacy sync-only кастомные хранилища выносят в
+`Task.Run`). Те же stores реализуют `IConcurrentSessionStore`: `Chat` загружает
+ревизию и сохраняет через compare-and-set, сообщая о конфликте вместо
+молчаливой перезаписи чужого хода. File/SQLite блокируют per-session, а не
+одним глобальным mutex; SQLite использует WAL + `busy_timeout`. PostgreSQL
+дополнительно берёт transaction-scoped advisory lock на сессию. Для
+multi-instance развёртываний всё же рекомендуется retry на уровне приложения.
 
 ## Внешние URL
 

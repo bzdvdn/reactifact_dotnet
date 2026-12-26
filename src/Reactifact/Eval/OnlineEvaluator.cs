@@ -112,7 +112,7 @@ public sealed class OnlineEvaluator
 
     private async Task<OnlineReport> EvaluateAsync(CancellationToken cancellationToken)
     {
-        var traces = _store.List();
+        var traces = await _store.ListAsync(cancellationToken).ConfigureAwait(false);
         IEnumerable<RunTrace> matching = traces.Reverse();
         if (!string.IsNullOrWhiteSpace(_config.SessionId))
         {
@@ -126,11 +126,18 @@ public sealed class OnlineEvaluator
         {
             if (_store is ITraceReviewStore review)
             {
-                matching = matching.Where(trace =>
+                var tagged = new List<RunTrace>();
+                foreach (var trace in matching)
                 {
-                    var assigned = review.Annotations(trace.Id).Select(item => item.Tag).ToHashSet(StringComparer.Ordinal);
-                    return tags.All(assigned.Contains);
-                });
+                    var assigned = (await review.AnnotationsAsync(trace.Id, cancellationToken).ConfigureAwait(false))
+                        .Select(item => item.Tag)
+                        .ToHashSet(StringComparer.Ordinal);
+                    if (tags.All(assigned.Contains))
+                    {
+                        tagged.Add(trace);
+                    }
+                }
+                matching = tagged;
             }
             else
             {
@@ -220,12 +227,15 @@ public sealed class OnlineEvaluator
         {
             if (passIds.Count > 0)
             {
-                annotated += reviewer.TagRuns(passIds, _config.Tag, note: "online eval passed");
+                annotated += await reviewer.TagRunsAsync(
+                    passIds, _config.Tag, note: "online eval passed",
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
             }
             if (failIds.Count > 0)
             {
-                annotated += reviewer.TagRuns(failIds, _config.FailureTag,
-                    note: $"online eval < {_config.PassedThreshold}");
+                annotated += await reviewer.TagRunsAsync(
+                    failIds, _config.FailureTag, note: $"online eval < {_config.PassedThreshold}",
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
             }
         }
         return new OnlineReport

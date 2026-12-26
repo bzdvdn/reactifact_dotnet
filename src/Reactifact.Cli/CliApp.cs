@@ -20,6 +20,7 @@ public static class CliApp
                               [--mermaid | --describe]
           reactifact traces   --db <sqlite-path> [--latest | --id <trace-id>]
           reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
+          reactifact skills   list | show <name> | install [names...]
           reactifact version
           reactifact help
 
@@ -89,6 +90,8 @@ public static class CliApp
                 return await TracesCommandAsync(args[1..], output, error).ConfigureAwait(false);
             case "scenario":
                 return await ScenarioCommandAsync(args[1..], output, error).ConfigureAwait(false);
+            case "skills":
+                return await SkillsCommand.RunAsync(args[1..], output, error).ConfigureAwait(false);
             case "knowledge":
                 await error.WriteLineAsync(
                     "knowledge commands moved to the 'reactifact-knowledge' tool (install Reactifact.Knowledge.Cli).")
@@ -218,7 +221,8 @@ public static class CliApp
     {
         if (options.Value("--context") is { } contextPath)
         {
-            return ContextSerializer.LoadFile(contextPath);
+            return await ContextSerializer.LoadFileAsync(contextPath, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
         }
         var seedJson = options.Value("--seed");
         if (options.Value("--seed-file") is { } seedFile)
@@ -439,7 +443,7 @@ public static class CliApp
         }
         if (options.Flag("--latest"))
         {
-            var latest = store.Latest();
+            var latest = await store.LatestAsync().ConfigureAwait(false);
             if (latest is null)
             {
                 await error.WriteLineAsync("no traces stored").ConfigureAwait(false);
@@ -450,7 +454,7 @@ public static class CliApp
         }
         if (options.Value("--id") is { } id)
         {
-            var trace = store.Get(id);
+            var trace = await store.GetAsync(id).ConfigureAwait(false);
             if (trace is null)
             {
                 await error.WriteLineAsync($"trace not found: {id}").ConfigureAwait(false);
@@ -459,7 +463,8 @@ public static class CliApp
             await output.WriteLineAsync(JsonSerializer.Serialize(trace, PrettyJson)).ConfigureAwait(false);
             return 0;
         }
-        await output.WriteLineAsync(JsonSerializer.Serialize(store.List(), PrettyJson)).ConfigureAwait(false);
+        await output.WriteLineAsync(JsonSerializer.Serialize(await store.ListAsync().ConfigureAwait(false), PrettyJson))
+            .ConfigureAwait(false);
         return 0;
     }
 
@@ -497,7 +502,9 @@ public static class CliApp
             return 2;
         }
         var runId = options.Value("--run-id");
-        var trace = string.IsNullOrWhiteSpace(runId) ? store.Latest() : store.Get(runId);
+        var trace = string.IsNullOrWhiteSpace(runId)
+            ? await store.LatestAsync().ConfigureAwait(false)
+            : await store.GetAsync(runId).ConfigureAwait(false);
         if (trace is null)
         {
             await error.WriteLineAsync(string.IsNullOrWhiteSpace(runId)

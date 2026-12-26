@@ -13,8 +13,10 @@ full English documentation. A complete Russian translation lives in
   provenance, `Flow`, ports, runtime, budgets, HITL, branching and sources.
 - [Examples](examples.md) — what each runnable example demonstrates and how to
   run it.
-- [CLI reference](cli.md) — `run`, `contracts`, `traces`, `scenario` and
-  `reactifact-knowledge sync|jobs`.
+- [CLI reference](cli.md) — `run`, `contracts`, `traces`, `scenario`, `skills`
+  and `reactifact-knowledge sync|jobs`.
+- [Agent skills](skills.md) — `SKILL.md` pack for coding agents and the
+  `reactifact skills list|show|install` commands.
 
 ## Guides
 

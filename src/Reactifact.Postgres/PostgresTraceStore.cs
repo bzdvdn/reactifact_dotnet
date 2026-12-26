@@ -11,7 +11,12 @@ namespace Reactifact.Postgres;
 /// <c>reactifact</c> schema by default; pass <c>schema: "public"</c> or
 /// <c>schema: null</c> for legacy/search_path tables.
 /// </summary>
-public sealed partial class PostgresTraceStore : IAsyncTraceStore, ITraceQueryStore, ITraceReviewStore
+public sealed partial class PostgresTraceStore :
+    IAsyncTraceStore,
+    ITraceQueryStore,
+    IAsyncTraceQueryStore,
+    ITraceReviewStore,
+    IAsyncTraceReviewStore
 {
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private readonly string _connectionString;

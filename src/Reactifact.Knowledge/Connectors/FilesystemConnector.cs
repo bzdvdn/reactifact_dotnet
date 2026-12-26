@@ -32,21 +32,24 @@ public sealed class FilesystemConnector : IListingConnector
     public string ContentTypeValue { get; }
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<DocumentMeta>> ListDocumentsAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<IReadOnlyList<DocumentMeta>> ListDocumentsAsync(
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var result = Paths().Select(path =>
+        var result = new List<DocumentMeta>();
+        foreach (var path in Paths())
         {
             var uri = Relative(path);
-            return new DocumentMeta
+            var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            result.Add(new DocumentMeta
             {
                 Uri = uri,
                 StepId = uri,
-                Fingerprint = ContentHash.Sha256(File.ReadAllBytes(path)),
+                Fingerprint = ContentHash.Sha256(bytes),
                 ContentType = ContentTypeValue,
-            };
-        }).ToArray();
-        return ValueTask.FromResult<IReadOnlyList<DocumentMeta>>(result);
+            });
+        }
+        return result;
     }
 
     /// <inheritdoc />
@@ -54,7 +57,8 @@ public sealed class FilesystemConnector : IListingConnector
         FetchAsync(null, cancellationToken);
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<RawDocument>> FetchAsync(IReadOnlySet<string>? uris, CancellationToken cancellationToken = default)
+    public async ValueTask<IReadOnlyList<RawDocument>> FetchAsync(
+        IReadOnlySet<string>? uris, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var result = new List<RawDocument>();
@@ -68,7 +72,7 @@ public sealed class FilesystemConnector : IListingConnector
             result.Add(RawDocument.FromText(
                 stepId: uri,
                 uri: uri,
-                text: File.ReadAllText(path, Encoding.UTF8),
+                text: await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false),
                 title: Path.GetFileNameWithoutExtension(path),
                 metadata: new Dictionary<string, object?>
                 {
@@ -77,7 +81,7 @@ public sealed class FilesystemConnector : IListingConnector
                 },
                 contentType: ContentTypeValue));
         }
-        return ValueTask.FromResult<IReadOnlyList<RawDocument>>(result);
+        return result;
     }
 
     private IEnumerable<string> Paths()

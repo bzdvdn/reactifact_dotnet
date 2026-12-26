@@ -1,7 +1,4 @@
-using System.Globalization;
 using System.Text;
-using System.Text.Json;
-using Microsoft.AspNetCore.Http;
 
 namespace Reactifact.AspNetCore;
 
@@ -31,11 +28,14 @@ internal sealed partial class UiTraceService
         return stored.StartsWith(prefix, StringComparison.Ordinal) ? stored[prefix.Length..] : null;
     }
 
-    public IReadOnlyList<Dictionary<string, object?>> Annotations(string traceId)
+    public async Task<IReadOnlyList<Dictionary<string, object?>>> AnnotationsAsync(
+        string traceId,
+        CancellationToken cancellationToken = default)
     {
         if (_review is not null)
         {
-            return _review.Annotations(traceId).Select(item => (Item: item, Tag: DisplayTag(item.Tag)))
+            var stored = await _review.AnnotationsAsync(traceId, cancellationToken).ConfigureAwait(false);
+            return stored.Select(item => (Item: item, Tag: DisplayTag(item.Tag)))
                 .Where(pair => pair.Tag is not null)
                 .Select(pair => new Dictionary<string, object?>
                 {
@@ -67,15 +67,17 @@ internal sealed partial class UiTraceService
         }
     }
 
-    public object ListTags()
+    public async Task<object> ListTagsAsync(CancellationToken cancellationToken = default)
     {
         if (_review is not null)
         {
-            var visibleIds = AllTraces().Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
+            var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+            var visibleIds = all.Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var id in visibleIds)
             {
-                foreach (var annotation in _review.Annotations(id))
+                var stored = await _review.AnnotationsAsync(id, cancellationToken).ConfigureAwait(false);
+                foreach (var annotation in stored)
                 {
                     var display = DisplayTag(annotation.Tag);
                     if (display is not null)
@@ -84,7 +86,8 @@ internal sealed partial class UiTraceService
                     }
                 }
             }
-            var reviewed = _review.ListTags()
+            var tags = await _review.ListTagsAsync(cancellationToken).ConfigureAwait(false);
+            var reviewed = tags
                 .Select(item => (Item: item, Display: DisplayTag(item.Name)))
                 .Where(pair => pair.Display is not null && counts.ContainsKey(pair.Display))
                 .Select(pair => new Dictionary<string, object?>
@@ -100,7 +103,7 @@ internal sealed partial class UiTraceService
                 ["total"] = reviewed.Length,
             };
         }
-        var items = TagVocabulary();
+        var items = await TagVocabularyAsync(cancellationToken).ConfigureAwait(false);
         return new Dictionary<string, object?>
         {
             ["items"] = items,
@@ -108,13 +111,15 @@ internal sealed partial class UiTraceService
         };
     }
 
-    public IReadOnlyList<Dictionary<string, object?>> TagVocabulary()
+    public async Task<IReadOnlyList<Dictionary<string, object?>>> TagVocabularyAsync(
+        CancellationToken cancellationToken = default)
     {
+        var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var visible = all.Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
         lock (_gate)
         {
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
             var colors = new Dictionary<string, string>(StringComparer.Ordinal);
-            var visible = AllTraces().Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var pair in _tagColors)
             {
                 if (DisplayTag(pair.Key) is { } display)
@@ -148,14 +153,22 @@ internal sealed partial class UiTraceService
         }
     }
 
-    public int TagRuns(IEnumerable<string> ids, string tag, string note = "", string color = "")
+    public async Task<int> TagRunsAsync(
+        IEnumerable<string> ids,
+        string tag,
+        string note = "",
+        string color = "",
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
-        var traceIds = ids.Where(id => Find(id) is not null).Distinct(StringComparer.Ordinal).ToArray();
+        var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var visible = all.Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
+        var traceIds = ids.Where(visible.Contains).Distinct(StringComparer.Ordinal).ToArray();
         var scopedTag = ScopedTag(tag);
         if (_review is not null)
         {
-            return _review.TagRuns(traceIds, scopedTag, note, color);
+            return await _review.TagRunsAsync(traceIds, scopedTag, note, color, cancellationToken)
+                .ConfigureAwait(false);
         }
         lock (_gate)
         {
@@ -196,13 +209,18 @@ internal sealed partial class UiTraceService
         }
     }
 
-    public int UntagRuns(IEnumerable<string> ids, string tag)
+    public async Task<int> UntagRunsAsync(
+        IEnumerable<string> ids,
+        string tag,
+        CancellationToken cancellationToken = default)
     {
-        var traceIds = ids.Where(id => Find(id) is not null).Distinct(StringComparer.Ordinal).ToArray();
+        var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var visible = all.Select(trace => trace.Id).ToHashSet(StringComparer.Ordinal);
+        var traceIds = ids.Where(visible.Contains).Distinct(StringComparer.Ordinal).ToArray();
         var scopedTag = ScopedTag(tag);
         if (_review is not null)
         {
-            return _review.UntagRuns(traceIds, scopedTag);
+            return await _review.UntagRunsAsync(traceIds, scopedTag, cancellationToken).ConfigureAwait(false);
         }
         lock (_gate)
         {
@@ -219,14 +237,17 @@ internal sealed partial class UiTraceService
         }
     }
 
-    public bool SetTagColor(string name, string color)
+    public async Task SetTagColorAsync(
+        string name,
+        string color,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var scopedName = ScopedTag(name);
         if (_review is not null)
         {
-            _review.SetTagColor(scopedName, color);
-            return true;
+            await _review.SetTagColorAsync(scopedName, color, cancellationToken).ConfigureAwait(false);
+            return;
         }
         lock (_gate)
         {
@@ -239,11 +260,14 @@ internal sealed partial class UiTraceService
                     item["color"] = color;
                 }
             }
-            return true;
         }
     }
 
-    public bool RenameTag(string oldName, string newName, string? color)
+    public async Task RenameTagAsync(
+        string oldName,
+        string newName,
+        string? color,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(oldName);
         ArgumentException.ThrowIfNullOrWhiteSpace(newName);
@@ -251,8 +275,8 @@ internal sealed partial class UiTraceService
         var scopedNew = ScopedTag(newName);
         if (_review is not null)
         {
-            _review.RenameTag(scopedOld, scopedNew, color);
-            return true;
+            await _review.RenameTagAsync(scopedOld, scopedNew, color, cancellationToken).ConfigureAwait(false);
+            return;
         }
         lock (_gate)
         {
@@ -274,17 +298,16 @@ internal sealed partial class UiTraceService
                     item["updated_at"] = DateTimeOffset.UtcNow;
                 }
             }
-            return true;
         }
     }
 
-    public bool DeleteTag(string name)
+    public async Task DeleteTagAsync(string name, CancellationToken cancellationToken = default)
     {
         var scopedName = ScopedTag(name);
         if (_review is not null)
         {
-            _review.DeleteTag(scopedName);
-            return true;
+            await _review.DeleteTagAsync(scopedName, cancellationToken).ConfigureAwait(false);
+            return;
         }
         lock (_gate)
         {
@@ -294,13 +317,12 @@ internal sealed partial class UiTraceService
                 list.RemoveAll(item =>
                     string.Equals(item["tag"]?.ToString(), scopedName, StringComparison.Ordinal));
             }
-            return true;
         }
     }
 
-    public bool DeleteTrace(string id)
+    public async Task<bool> DeleteTraceAsync(string id, CancellationToken cancellationToken = default)
     {
-        if (Find(id) is null)
+        if (await FindAsync(id, cancellationToken).ConfigureAwait(false) is null)
         {
             return false;
         }
@@ -311,10 +333,13 @@ internal sealed partial class UiTraceService
         return true;
     }
 
-    public int DeleteSession(string sessionId)
+    public async Task<int> DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
     {
-        var ids = AllTraces().Where(trace =>
-            string.Equals(trace.SessionId, sessionId, StringComparison.Ordinal)).Select(trace => trace.Id).ToArray();
+        var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var ids = all.Where(trace =>
+                string.Equals(trace.SessionId, sessionId, StringComparison.Ordinal))
+            .Select(trace => trace.Id)
+            .ToArray();
         lock (_gate)
         {
             foreach (var id in ids)

@@ -305,7 +305,7 @@ internal sealed partial class Runtime(
             }
             else
             {
-                store.Save(trace);
+                await Task.Run(() => store.Save(trace), cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex)

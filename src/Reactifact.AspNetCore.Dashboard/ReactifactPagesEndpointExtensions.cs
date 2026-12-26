@@ -76,12 +76,31 @@ public static class ReactifactPagesEndpointExtensions
         _ = title;
         var routes = UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory, traceColumns,
             ownerResolver, allowUnownedTraces, dashboardId);
-        routes.MapGet("/api/traces", () =>
-            Results.Json(store?.List() ?? [], JsonDefaults.Options));
-        routes.MapGet("/api/traces/latest", () =>
-            store?.Latest() is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
-        routes.MapGet("/api/traces/{id}", (string id) =>
-            store?.Get(id) is { } trace ? Results.Json(trace, JsonDefaults.Options) : Results.NotFound());
+        routes.MapGet("/api/traces", async (CancellationToken cancellationToken) =>
+        {
+            IReadOnlyList<RunTrace> traces = store is null
+                ? []
+                : await store.ListAsync(cancellationToken).ConfigureAwait(false);
+            return Results.Json(traces, JsonDefaults.Options);
+        });
+        routes.MapGet("/api/traces/latest", async (CancellationToken cancellationToken) =>
+        {
+            var trace = store is null
+                ? null
+                : await store.LatestAsync(cancellationToken).ConfigureAwait(false);
+            return trace is not null
+                ? Results.Json(trace, JsonDefaults.Options)
+                : Results.NotFound();
+        });
+        routes.MapGet("/api/traces/{id}", async (string id, CancellationToken cancellationToken) =>
+        {
+            var trace = store is null
+                ? null
+                : await store.GetAsync(id, cancellationToken).ConfigureAwait(false);
+            return trace is not null
+                ? Results.Json(trace, JsonDefaults.Options)
+                : Results.NotFound();
+        });
     }
 
     internal static void MapContractsPages(

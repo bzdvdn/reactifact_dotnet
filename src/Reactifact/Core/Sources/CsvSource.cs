@@ -30,12 +30,13 @@ public sealed class CsvSource : ISource
     public bool Preferred => false;
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<SourceRef>> SearchAsync(string query, int limit = 10, CancellationToken cancellationToken = default)
+    public async ValueTask<IReadOnlyList<SourceRef>> SearchAsync(
+        string query, int limit = 10, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Directory.Exists(_root))
         {
-            return ValueTask.FromResult<IReadOnlyList<SourceRef>>([]);
+            return [];
         }
         var results = new List<SourceRef>();
         foreach (var path in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
@@ -45,7 +46,8 @@ public sealed class CsvSource : ISource
             List<List<string>> rows;
             try
             {
-                rows = ReadRows(File.ReadAllText(path, Encoding.UTF8));
+                rows = ReadRows(await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken)
+                    .ConfigureAwait(false));
             }
             catch (IOException)
             {
@@ -75,11 +77,11 @@ public sealed class CsvSource : ISource
             });
         }
         var ordered = results.OrderByDescending(item => item.Score ?? 0.0).Take(limit).ToArray();
-        return ValueTask.FromResult<IReadOnlyList<SourceRef>>(ordered);
+        return ordered;
     }
 
     /// <inheritdoc />
-    public ValueTask<object?> ResolveAsync(SourceRef reference, CancellationToken cancellationToken = default)
+    public async ValueTask<object?> ResolveAsync(SourceRef reference, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reference);
         cancellationToken.ThrowIfCancellationRequested();
@@ -88,8 +90,9 @@ public sealed class CsvSource : ISource
         {
             throw new FileNotFoundException($"File not found: {fullPath}");
         }
-        var rows = ReadRows(File.ReadAllText(fullPath, Encoding.UTF8));
-        return ValueTask.FromResult<object?>(ToTable(rows));
+        var rows = ReadRows(await File.ReadAllTextAsync(fullPath, Encoding.UTF8, cancellationToken)
+            .ConfigureAwait(false));
+        return ToTable(rows);
     }
 
     /// <summary>Returns parsed rows plus the original CSV bytes' digest.</summary>

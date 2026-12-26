@@ -1,29 +1,29 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
 namespace Reactifact.AspNetCore;
 
 internal sealed partial class UiTraceService
 {
-    public IReadOnlyList<RunTrace> AllTraces()
+    public async Task<IReadOnlyList<RunTrace>> AllTracesAsync(CancellationToken cancellationToken = default)
     {
         var byId = new Dictionary<string, RunTrace>(StringComparer.Ordinal);
         IEnumerable<RunTrace> source;
         if (_query is not null && TraceAccessScope.OwnerId is { } owner)
         {
-            source = _query.Query(new TraceQuery
+            var page = await _query.QueryAsync(new TraceQuery
             {
                 OwnerId = owner,
                 IncludeUnowned = true,
                 Limit = int.MaxValue,
                 NewestFirst = false,
-            }).Items;
+            }, cancellationToken).ConfigureAwait(false);
+            source = page.Items;
         }
         else
         {
-            source = _store.List();
+            source = await _store.ListAsync(cancellationToken).ConfigureAwait(false);
         }
         foreach (var trace in source)
         {
@@ -35,33 +35,42 @@ internal sealed partial class UiTraceService
         return byId.Values.ToArray();
     }
 
-    public RunTrace? Find(string id)
+    public async Task<RunTrace?> FindAsync(string id, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(id) || _deleted.Contains(id))
         {
             return null;
         }
-        var trace = _store.Get(id);
+        var trace = await _store.GetAsync(id, cancellationToken).ConfigureAwait(false);
         return trace is not null && TraceAccessScope.CanSee(trace) ? trace : null;
     }
 
-    public object ListTraces(IQueryCollection query)
+    public async Task<object> ListTracesAsync(
+        IQueryCollection query,
+        CancellationToken cancellationToken = default)
     {
-        var items = AllTraces().Where(trace => Matches(trace, query)).ToArray();
+        var allTraces = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var items = new List<RunTrace>();
+        foreach (var trace in allTraces)
+        {
+            if (await MatchesAsync(trace, query, cancellationToken).ConfigureAwait(false))
+            {
+                items.Add(trace);
+            }
+        }
         var sort = query["sort"].FirstOrDefault() ?? "started_at";
         var order = query["order"].FirstOrDefault() ?? "desc";
         var limit = ClampInt(query["limit"], 25, 1, 200);
         var offset = Math.Max(0, ParseInt(query["offset"], 0));
         var ordered = SortTraces(items, sort, order).ToArray();
-        var allTraces = AllTraces();
-        var page = ordered.Skip(offset).Take(limit)
-            .Select(trace =>
-            {
-                var summary = UiTraceProjection.Summary(trace, Annotations(trace.Id));
-                summary["fields"] = UiTraceColumns.Extract(_columns, trace, allTraces);
-                return summary;
-            })
-            .ToArray();
+        var page = new List<Dictionary<string, object?>>();
+        foreach (var trace in ordered.Skip(offset).Take(limit))
+        {
+            var summary = UiTraceProjection.Summary(
+                trace, await AnnotationsAsync(trace.Id, cancellationToken).ConfigureAwait(false));
+            summary["fields"] = UiTraceColumns.Extract(_columns, trace, allTraces);
+            page.Add(summary);
+        }
         var prompt = ordered.Sum(trace => trace.LlmCalls.Sum(call => call.PromptTokens ?? 0));
         var completion = ordered.Sum(trace => trace.LlmCalls.Sum(call => call.CompletionTokens ?? 0));
         var stats = new Dictionary<string, object?>
@@ -74,30 +83,46 @@ internal sealed partial class UiTraceService
         };
         return new Dictionary<string, object?>
         {
-            ["items"] = page,
+            ["items"] = page.ToArray(),
             ["total"] = ordered.Length,
             ["stats"] = stats,
         };
     }
 
-    public Dictionary<string, object?>? GetTrace(string id, int? spanLimit, int spanOffset)
+    public async Task<Dictionary<string, object?>?> GetTraceAsync(
+        string id,
+        int? spanLimit,
+        int spanOffset,
+        CancellationToken cancellationToken = default)
     {
-        var trace = Find(id);
+        var trace = await FindAsync(id, cancellationToken).ConfigureAwait(false);
         if (trace is null)
         {
             return null;
         }
-        var data = UiTraceProjection.Trace(trace, Annotations(id), spanLimit, spanOffset);
-        data["fields"] = UiTraceColumns.Extract(_columns, trace, AllTraces());
+        var annotations = await AnnotationsAsync(id, cancellationToken).ConfigureAwait(false);
+        var data = UiTraceProjection.Trace(trace, annotations, spanLimit, spanOffset);
+        data["fields"] = UiTraceColumns.Extract(
+            _columns, trace, await AllTracesAsync(cancellationToken).ConfigureAwait(false));
         return data;
     }
 
-    public IEnumerable<RunTrace> MatchingTraces(IQueryCollection query)
+    public async Task<IReadOnlyList<RunTrace>> MatchingTracesAsync(
+        IQueryCollection query,
+        CancellationToken cancellationToken = default)
     {
-        var items = AllTraces().Where(trace => Matches(trace, query));
+        var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var items = new List<RunTrace>();
+        foreach (var trace in all)
+        {
+            if (await MatchesAsync(trace, query, cancellationToken).ConfigureAwait(false))
+            {
+                items.Add(trace);
+            }
+        }
         var sort = query["sort"].FirstOrDefault() ?? "started_at";
         var order = query["order"].FirstOrDefault() ?? "desc";
-        return SortTraces(items, sort, order);
+        return SortTraces(items, sort, order).ToArray();
     }
 
     public object ListColumns()
@@ -110,13 +135,16 @@ internal sealed partial class UiTraceService
         };
     }
 
-    public object Sessions(IQueryCollection query)
+    public async Task<object> SessionsAsync(
+        IQueryCollection query,
+        CancellationToken cancellationToken = default)
     {
         var scope = query["scope"].FirstOrDefault();
         var q = query["q"].FirstOrDefault();
         var limit = ClampInt(query["limit"], 50, 1, 200);
         var offset = Math.Max(0, ParseInt(query["offset"], 0));
-        var groups = AllTraces()
+        var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var groups = all
             .Where(trace => string.IsNullOrEmpty(scope) || string.Equals(trace.Scope, scope, StringComparison.Ordinal))
             .Where(trace => !string.IsNullOrEmpty(trace.SessionId))
             .Where(trace => string.IsNullOrWhiteSpace(q) ||
@@ -145,9 +173,12 @@ internal sealed partial class UiTraceService
         };
     }
 
-    public object? Timeline(string sessionId)
+    public async Task<object?> TimelineAsync(
+        string sessionId,
+        CancellationToken cancellationToken = default)
     {
-        var traces = AllTraces()
+        var all = await AllTracesAsync(cancellationToken).ConfigureAwait(false);
+        var traces = all
             .Where(trace => string.Equals(trace.SessionId, sessionId, StringComparison.Ordinal))
             .OrderBy(trace => trace.StartedAt)
             .ToArray();
@@ -170,10 +201,12 @@ internal sealed partial class UiTraceService
         };
     }
 
-    public object? Hitl(IQueryCollection query)
+    public async Task<object?> HitlAsync(
+        IQueryCollection query,
+        CancellationToken cancellationToken = default)
     {
         var scope = query["scope"].FirstOrDefault();
-        var all = AllTraces()
+        var all = (await AllTracesAsync(cancellationToken).ConfigureAwait(false))
             .Where(trace => string.IsNullOrEmpty(scope) || string.Equals(trace.Scope, scope, StringComparison.Ordinal))
             .ToArray();
         var state = CollectSessionState(all);
@@ -236,10 +269,15 @@ internal sealed partial class UiTraceService
         };
     }
 
-    public object ArtifactRuns(string artifactId, string? scope, int limit, int offset)
+    public async Task<object> ArtifactRunsAsync(
+        string artifactId,
+        string? scope,
+        int limit,
+        int offset,
+        CancellationToken cancellationToken = default)
     {
         var hits = new List<Dictionary<string, object?>>();
-        foreach (var trace in AllTraces()
+        foreach (var trace in (await AllTracesAsync(cancellationToken).ConfigureAwait(false))
                      .Where(trace => string.IsNullOrEmpty(scope) ||
                                      string.Equals(trace.Scope, scope, StringComparison.Ordinal)))
         {
@@ -292,10 +330,13 @@ internal sealed partial class UiTraceService
         };
     }
 
-    public object? Compare(string leftId, string rightId)
+    public async Task<object?> CompareAsync(
+        string leftId,
+        string rightId,
+        CancellationToken cancellationToken = default)
     {
-        var left = Find(leftId);
-        var right = Find(rightId);
+        var left = await FindAsync(leftId, cancellationToken).ConfigureAwait(false);
+        var right = await FindAsync(rightId, cancellationToken).ConfigureAwait(false);
         if (left is null || right is null)
         {
             return null;
@@ -391,27 +432,39 @@ internal sealed partial class UiTraceService
         };
     }
 
-    public object? Children(string traceId, int limit, int offset)
+    public async Task<object?> ChildrenAsync(
+        string traceId,
+        int limit,
+        int offset,
+        CancellationToken cancellationToken = default)
     {
-        if (Find(traceId) is null)
+        if (await FindAsync(traceId, cancellationToken).ConfigureAwait(false) is null)
         {
             return null;
         }
-        var items = AllTraces()
+        var items = (await AllTracesAsync(cancellationToken).ConfigureAwait(false))
             .Where(trace => string.Equals(trace.ParentRunId, traceId, StringComparison.Ordinal))
             .OrderBy(trace => trace.StartedAt)
             .ToArray();
+        var page = new List<Dictionary<string, object?>>();
+        foreach (var trace in items.Skip(offset).Take(limit))
+        {
+            var annotations = await AnnotationsAsync(trace.Id, cancellationToken).ConfigureAwait(false);
+            page.Add(UiTraceProjection.Summary(trace, annotations));
+        }
         return new Dictionary<string, object?>
         {
-            ["items"] = items.Skip(offset).Take(limit)
-                .Select(trace => UiTraceProjection.Summary(trace, Annotations(trace.Id))).ToArray(),
+            ["items"] = page.ToArray(),
             ["total"] = items.Length,
         };
     }
 
-    public object? Diagram(string traceId, bool sequence)
+    public async Task<object?> DiagramAsync(
+        string traceId,
+        bool sequence,
+        CancellationToken cancellationToken = default)
     {
-        var trace = Find(traceId);
+        var trace = await FindAsync(traceId, cancellationToken).ConfigureAwait(false);
         if (trace is null)
         {
             return null;
@@ -432,7 +485,10 @@ internal sealed partial class UiTraceService
         };
     }
 
-    private bool Matches(RunTrace trace, IQueryCollection query)
+    private async Task<bool> MatchesAsync(
+        RunTrace trace,
+        IQueryCollection query,
+        CancellationToken cancellationToken)
     {
         static bool Equal(string? value, string? expected) =>
             string.IsNullOrEmpty(expected) || string.Equals(value, expected, StringComparison.Ordinal);
@@ -504,7 +560,9 @@ internal sealed partial class UiTraceService
         var tags = query["tag"].Where(value => !string.IsNullOrEmpty(value)).Select(value => value!).ToArray();
         if (tags.Length > 0)
         {
-            var annotations = Annotations(trace.Id).Select(item => item["tag"]?.ToString() ?? "").ToHashSet();
+            var annotations = (await AnnotationsAsync(trace.Id, cancellationToken).ConfigureAwait(false))
+                .Select(item => item["tag"]?.ToString() ?? "")
+                .ToHashSet();
             var mode = query["tag_mode"].FirstOrDefault() ?? "any";
             if (mode == "all" ? !tags.All(annotations.Contains) : !tags.Any(annotations.Contains))
             {

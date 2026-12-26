@@ -33,6 +33,15 @@ public class StableReleaseTests
         public RunTrace? Get(string id) => null;
         public IReadOnlyList<RunTrace> List() => [];
         public void Clear() { }
+
+        public ValueTask<RunTrace?> LatestAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<RunTrace?>(null);
+        public ValueTask<RunTrace?> GetAsync(string id, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<RunTrace?>(null);
+        public ValueTask<IReadOnlyList<RunTrace>> ListAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<RunTrace>>([]);
+        public ValueTask ClearAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
     }
 
     [Fact]

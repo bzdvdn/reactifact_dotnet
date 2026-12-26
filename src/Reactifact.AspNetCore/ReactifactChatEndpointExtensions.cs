@@ -362,7 +362,7 @@ public static class ReactifactChatEndpointExtensions
         }
         var saved = options.Store is IAsyncSessionStore asyncStore
             ? await asyncStore.LoadAsync(sessionId, context.RequestAborted).ConfigureAwait(false)
-            : options.Store.Load(sessionId);
+            : await Task.Run(() => options.Store.Load(sessionId), context.RequestAborted).ConfigureAwait(false);
         if (saved is null)
         {
             return Results.NotFound();

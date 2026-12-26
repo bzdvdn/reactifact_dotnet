@@ -15,7 +15,7 @@ public sealed class Chat
     private readonly Application _application;
     private readonly ChatConfig _options;
     private readonly ChatTurnExecutor _turns;
-    private readonly ChatSessionLocks _locks = new();
+    private readonly KeyedAsyncLock _locks = new();
 
     /// <summary>Creates a chat facade over an application.</summary>
     /// <param name="application">Compiled application executed per turn.</param>
@@ -27,6 +27,10 @@ public sealed class Chat
         if (_options.StreamBufferCapacity < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "StreamBufferCapacity must be positive");
+        }
+        if (_options.StreamShutdownGrace < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "StreamShutdownGrace must be non-negative");
         }
         _options.Memory?.Validate();
         _turns = new ChatTurnExecutor(_application, _options);
@@ -104,11 +108,20 @@ public sealed class Chat
             }
             try
             {
-                await producer.ConfigureAwait(false);
+                await producer.WaitAsync(_options.StreamShutdownGrace).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 // Client cancelled or stopped enumerating; producer unwound and completed the channel.
+            }
+            catch (TimeoutException)
+            {
+                // A step ignored cancellation; detach rather than hanging the enumerator abort.
+                _ = producer.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
             }
         }
     }
@@ -214,7 +227,7 @@ public sealed class Chat
         await CheckAccessAsync(sessionId, ownerId, cancellationToken).ConfigureAwait(false);
         var deleted = _options.Store is IAsyncSessionStore asyncStore
             ? await asyncStore.DeleteAsync(sessionId, cancellationToken).ConfigureAwait(false)
-            : _options.Store.Delete(sessionId);
+            : await Task.Run(() => _options.Store.Delete(sessionId), cancellationToken).ConfigureAwait(false);
         if (OwnerStore is { } owners)
         {
             await owners.RemoveOwnerAsync(sessionId, cancellationToken).ConfigureAwait(false);
@@ -248,41 +261,29 @@ public sealed class Chat
         }
     }
 
-    /// <summary>Deletes a persisted session synchronously; returns true when it existed.</summary>
-    public bool DeleteSession(string sessionId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        using var lease = _locks.AcquireAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        var distributed = AcquireDistributedAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        try
-        {
-            return _options.Store.Delete(sessionId);
-        }
-        finally
-        {
-            distributed.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-    }
+    /// <summary>Synchronously runs one turn; blocks the caller on <see cref="InvokeAsync(string, string?, CancellationToken)"/>.</summary>
+    public ChatTurnResult Invoke(string message, string? sessionId = null) =>
+        InvokeAsync(message, sessionId).GetAwaiter().GetResult();
 
-    /// <summary>Deletes an owner-scoped session synchronously.</summary>
-    public bool DeleteSession(string sessionId, string? ownerId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        using var lease = _locks.AcquireAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        var distributed = AcquireDistributedAsync(sessionId, CancellationToken.None)
-            .AsTask().GetAwaiter().GetResult();
-        try
-        {
-            CheckAccessAsync(sessionId, ownerId).AsTask().GetAwaiter().GetResult();
-            var deleted = _options.Store.Delete(sessionId);
-            OwnerStore?.RemoveOwnerAsync(sessionId).AsTask().GetAwaiter().GetResult();
-            return deleted;
-        }
-        finally
-        {
-            distributed.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-    }
+    /// <summary>Synchronously runs one owner-scoped turn; blocks the caller on the async implementation.</summary>
+    public ChatTurnResult Invoke(string message, string? sessionId, string? ownerId) =>
+        InvokeAsync(message, sessionId, ownerId).GetAwaiter().GetResult();
+
+    /// <summary>Synchronously reads persisted session history; blocks the caller on <see cref="HistoryAsync(string, CancellationToken)"/>.</summary>
+    public object? History(string sessionId) =>
+        HistoryAsync(sessionId).GetAwaiter().GetResult();
+
+    /// <summary>Synchronously reads owner-scoped session history; blocks the caller on the async implementation.</summary>
+    public object? History(string sessionId, string? ownerId) =>
+        HistoryAsync(sessionId, ownerId).GetAwaiter().GetResult();
+
+    /// <summary>Deletes a persisted session synchronously; prefer <see cref="DeleteSessionAsync(string, CancellationToken)"/> in async code.</summary>
+    public bool DeleteSession(string sessionId) =>
+        DeleteSessionAsync(sessionId).GetAwaiter().GetResult();
+
+    /// <summary>Deletes an owner-scoped session synchronously; prefer the async overload in async code.</summary>
+    public bool DeleteSession(string sessionId, string? ownerId) =>
+        DeleteSessionAsync(sessionId, ownerId).GetAwaiter().GetResult();
 
     private async ValueTask<IAsyncDisposable> AcquireDistributedAsync(
         string sessionId, CancellationToken cancellationToken)

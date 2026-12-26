@@ -25,7 +25,7 @@ internal static class ChatSessionStoreAccess
                     return (context, 0, false);
                 }
             default:
-                return (store.Load(sessionId), 0, false);
+                return (await Task.Run(() => store.Load(sessionId), cancellationToken).ConfigureAwait(false), 0, false);
         }
     }
 
@@ -60,6 +60,6 @@ internal static class ChatSessionStoreAccess
             await asyncStore.SaveAsync(sessionId, context, cancellationToken).ConfigureAwait(false);
             return;
         }
-        store.Save(sessionId, context);
+        await Task.Run(() => store.Save(sessionId, context), cancellationToken).ConfigureAwait(false);
     }
 }

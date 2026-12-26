@@ -13,8 +13,9 @@ Reactifact для .NET — идиоматичный порт Python-фреймв
   provenance, `Flow`, порты, runtime, бюджеты, HITL, ветвление и источники.
 - [Примеры](examples.md) — что показывает каждый запускаемый пример и как его
   запустить.
-- [CLI](cli.md) — `run`, `contracts`, `traces`, `scenario` и
+- [CLI](cli.md) — `run`, `contracts`, `traces`, `scenario`, `skills` и
   `reactifact-knowledge sync|jobs`.
+- [Agent skills](skills.md) — встроенный набор `SKILL.md` для кодирующих агентов.
 
 ## Руководства
 

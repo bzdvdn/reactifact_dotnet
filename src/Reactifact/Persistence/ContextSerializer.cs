@@ -169,6 +169,53 @@ public static class ContextSerializer
         return FromJson(File.ReadAllText(path, Encoding.UTF8), timeProvider);
     }
 
+    /// <summary>Writes the context JSON to a file atomically without blocking on file I/O.</summary>
+    public static async ValueTask SaveFileAsync(
+        Context context,
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        var fullPath = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+        var temp = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temp, ToJson(context), new UTF8Encoding(false), cancellationToken)
+                .ConfigureAwait(false);
+            File.Move(temp, fullPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+            {
+                File.Delete(temp);
+            }
+        }
+    }
+
+    /// <summary>Loads a context from a file written by <see cref="SaveFileAsync"/> without blocking.</summary>
+    public static async ValueTask<Context> LoadFileAsync(
+        string path,
+        TimeProvider? timeProvider = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException($"context file not found: {path}", path);
+        }
+        var json = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        return FromJson(json, timeProvider);
+    }
+
     private static ArtifactSnapshot ToSnapshot(IArtifact artifact) => new()
     {
         Id = artifact.Id,

@@ -81,16 +81,16 @@ serialization remain O(context size) by design. See
 ## Session concurrency
 
 `InMemorySessionStore`, `FileSessionStore`, `SqliteSessionStore` and
-`PostgresSessionStore` implement `IAsyncSessionStore` and
-`IAsyncConcurrentSessionStore` in addition to the synchronous interfaces:
-`Chat` and HTTP adapters use async loads/saves/deletes where available. The
-same stores implement `IConcurrentSessionStore`: `Chat` loads a revision and
-saves with compare-and-set, reporting a conflict instead of silently
-overwriting another writer's turn. PostgreSQL also takes a
-transaction-scoped advisory lock per session. File/SQLite/Postgres stores
-serialize writes across processes; File/SQLite/InMemory still cannot lock a
-whole LLM turn across multiple app instances, so business-level retries are
-recommended for multi-instance deployments.
+`PostgresSessionStore` implement the async-first `IAsyncSessionStore` and
+`IAsyncConcurrentSessionStore` contracts (`Chat` and HTTP adapters use async
+loads/saves/deletes and offload legacy sync-only custom stores with `Task.Run`).
+The same stores implement `IConcurrentSessionStore`: `Chat` loads a revision and
+saves with compare-and-set, reporting a conflict instead of silently overwriting
+another writer's turn. File/SQLite lock per session rather than through one
+process-wide mutex; SQLite uses WAL + `busy_timeout`. PostgreSQL also takes a
+transaction-scoped advisory lock per session. File/SQLite/InMemory still cannot
+lock a whole LLM turn across multiple app instances, so business-level retries
+are recommended for multi-instance deployments.
 
 ## External URLs
 

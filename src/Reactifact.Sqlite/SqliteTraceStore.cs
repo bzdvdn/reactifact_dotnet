@@ -9,9 +9,13 @@ namespace Reactifact.Sqlite;
 /// SQLite-backed run trace store preserving save order and durable reviewer
 /// tags/annotations (<c>reactifact_tags</c>, <c>reactifact_run_tags</c>).
 /// </summary>
-public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITraceReviewStore
+public sealed class SqliteTraceStore :
+    IAsyncTraceStore,
+    ITraceQueryStore,
+    IAsyncTraceQueryStore,
+    ITraceReviewStore,
+    IAsyncTraceReviewStore
 {
-    private readonly object _gate = new();
     private readonly string _connectionString;
     private readonly int? _maxTraces;
 
@@ -49,37 +53,34 @@ public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITrac
         ArgumentNullException.ThrowIfNull(trace);
         ArgumentException.ThrowIfNullOrWhiteSpace(trace.Id);
         var json = JsonSerializer.Serialize(trace, JsonDefaults.Options);
-        lock (_gate)
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using (var command = connection.CreateCommand())
         {
-            using var connection = Open();
-            using var transaction = connection.BeginTransaction();
-            using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = """
-                    INSERT INTO reactifact_traces (trace_id, json)
-                    VALUES ($id, $json)
-                    ON CONFLICT(trace_id) DO UPDATE SET json = excluded.json;
-                    """;
-                command.Parameters.AddWithValue("$id", trace.Id);
-                command.Parameters.AddWithValue("$json", json);
-                command.ExecuteNonQuery();
-            }
-            if (_maxTraces is { } max)
-            {
-                using var prune = connection.CreateCommand();
-                prune.Transaction = transaction;
-                prune.CommandText = """
-                    DELETE FROM reactifact_traces
-                    WHERE trace_id IN (
-                        SELECT trace_id FROM reactifact_traces ORDER BY seq DESC LIMIT -1 OFFSET $max
-                    );
-                    """;
-                prune.Parameters.AddWithValue("$max", max);
-                prune.ExecuteNonQuery();
-            }
-            transaction.Commit();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO reactifact_traces (trace_id, json)
+                VALUES ($id, $json)
+                ON CONFLICT(trace_id) DO UPDATE SET json = excluded.json;
+                """;
+            command.Parameters.AddWithValue("$id", trace.Id);
+            command.Parameters.AddWithValue("$json", json);
+            command.ExecuteNonQuery();
         }
+        if (_maxTraces is { } max)
+        {
+            using var prune = connection.CreateCommand();
+            prune.Transaction = transaction;
+            prune.CommandText = """
+                DELETE FROM reactifact_traces
+                WHERE trace_id IN (
+                    SELECT trace_id FROM reactifact_traces ORDER BY seq DESC LIMIT -1 OFFSET $max
+                );
+                """;
+            prune.Parameters.AddWithValue("$max", max);
+            prune.ExecuteNonQuery();
+        }
+        transaction.Commit();
     }
 
     /// <inheritdoc />
@@ -92,176 +93,263 @@ public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITrac
     }
 
     /// <inheritdoc />
+    public ValueTask<RunTrace?> LatestAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Latest());
+    }
+
+    /// <inheritdoc />
+    public ValueTask<RunTrace?> GetAsync(string id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Get(id));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<RunTrace>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(List());
+    }
+
+    /// <inheritdoc />
+    public ValueTask ClearAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Clear();
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<TracePage> QueryAsync(TraceQuery query, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Query(query));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<TraceTag>> ListTagsAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(ListTags());
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> TagRunsAsync(
+        IReadOnlyList<string> runIds,
+        string tag,
+        string note = "",
+        string color = "",
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(TagRuns(runIds, tag, note, color));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> UntagRunsAsync(
+        IReadOnlyList<string> runIds,
+        string tag,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(UntagRuns(runIds, tag));
+    }
+
+    /// <inheritdoc />
+    public ValueTask SetTagColorAsync(
+        string name,
+        string color,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        SetTagColor(name, color);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask RenameTagAsync(
+        string oldName,
+        string newName,
+        string? color = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RenameTag(oldName, newName, color);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask DeleteTagAsync(string name, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        DeleteTag(name);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<TraceTagAssignment>> AnnotationsAsync(
+        string traceId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Annotations(traceId));
+    }
+
+    /// <inheritdoc />
     public TracePage Query(TraceQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
         var limit = Math.Max(0, query.Limit);
         var offset = Math.Max(0, query.Offset);
-        lock (_gate)
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        var where = new List<string> { "1=1" };
+        void Add(string clause, string name, object? value)
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            var where = new List<string> { "1=1" };
-            void Add(string clause, string name, object? value)
+            if (value is null)
             {
-                if (value is null)
-                {
-                    return;
-                }
-                where.Add(clause);
-                command.Parameters.AddWithValue(name, value);
+                return;
             }
-            Add("json_extract(json, '$.sessionId') = $session", "$session",
-                string.IsNullOrEmpty(query.SessionId) ? null : query.SessionId);
-            if (!string.IsNullOrEmpty(query.OwnerId))
-            {
-                if (query.IncludeUnowned)
-                {
-                    where.Add("(json_extract(json, '$.ownerId') = $owner OR json_extract(json, '$.ownerId') IS NULL OR json_extract(json, '$.ownerId') = '')");
-                }
-                else
-                {
-                    where.Add("json_extract(json, '$.ownerId') = $owner");
-                }
-                command.Parameters.AddWithValue("$owner", query.OwnerId);
-            }
-            Add("LOWER(json_extract(json, '$.outcome')) = LOWER($outcome)", "$outcome",
-                string.IsNullOrEmpty(query.Outcome) ? null : query.Outcome);
-            Add("json_extract(json, '$.scope') = $scope", "$scope",
-                string.IsNullOrEmpty(query.Scope) ? null : query.Scope);
-            Add("json_extract(json, '$.branch') = $branch", "$branch",
-                string.IsNullOrEmpty(query.Branch) ? null : query.Branch);
-            Add("json_extract(json, '$.parentRunId') = $parent", "$parent",
-                string.IsNullOrEmpty(query.ParentRunId) ? null : query.ParentRunId);
-            if (query.HasErrors is { } hasErrors)
-            {
-                where.Add(hasErrors
-                    ? "CAST(json_extract(json, '$.errors') AS INTEGER) > 0"
-                    : "COALESCE(CAST(json_extract(json, '$.errors') AS INTEGER), 0) = 0");
-            }
-            Add("json LIKE '%' || $search || '%'", "$search",
-                string.IsNullOrEmpty(query.Search) ? null : query.Search);
-            var whereSql = string.Join(" AND ", where);
-            using (var count = connection.CreateCommand())
-            {
-                count.CommandText = $"SELECT COUNT(*) FROM reactifact_traces WHERE {whereSql};";
-                foreach (System.Data.IDataParameter parameter in command.Parameters)
-                {
-                    count.Parameters.AddWithValue(parameter.ParameterName, parameter.Value);
-                }
-                var total = Convert.ToInt32(count.ExecuteScalar());
-                command.CommandText = $"""
-                    SELECT json FROM reactifact_traces
-                    WHERE {whereSql}
-                    ORDER BY seq {(query.NewestFirst ? "DESC" : "ASC")}
-                    LIMIT $limit OFFSET $offset;
-                    """;
-                command.Parameters.AddWithValue("$limit", limit);
-                command.Parameters.AddWithValue("$offset", offset);
-                using var reader = command.ExecuteReader();
-                var traces = new List<RunTrace>();
-                while (reader.Read())
-                {
-                    traces.Add(Deserialize(reader.GetString(0)));
-                }
-                return new TracePage(traces, total);
-            }
+            where.Add(clause);
+            command.Parameters.AddWithValue(name, value);
         }
-    }
-
-    /// <inheritdoc />
-    public RunTrace? Latest()
-    {
-        lock (_gate)
+        Add("json_extract(json, '$.sessionId') = $session", "$session",
+            string.IsNullOrEmpty(query.SessionId) ? null : query.SessionId);
+        if (!string.IsNullOrEmpty(query.OwnerId))
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT json FROM reactifact_traces ORDER BY seq DESC LIMIT 1;";
-            return command.ExecuteScalar() is string json ? Deserialize(json) : null;
+            if (query.IncludeUnowned)
+            {
+                where.Add("(json_extract(json, '$.ownerId') = $owner OR json_extract(json, '$.ownerId') IS NULL OR json_extract(json, '$.ownerId') = '')");
+            }
+            else
+            {
+                where.Add("json_extract(json, '$.ownerId') = $owner");
+            }
+            command.Parameters.AddWithValue("$owner", query.OwnerId);
         }
-    }
-
-    /// <inheritdoc />
-    public RunTrace? Get(string id)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        lock (_gate)
+        Add("LOWER(json_extract(json, '$.outcome')) = LOWER($outcome)", "$outcome",
+            string.IsNullOrEmpty(query.Outcome) ? null : query.Outcome);
+        Add("json_extract(json, '$.scope') = $scope", "$scope",
+            string.IsNullOrEmpty(query.Scope) ? null : query.Scope);
+        Add("json_extract(json, '$.branch') = $branch", "$branch",
+            string.IsNullOrEmpty(query.Branch) ? null : query.Branch);
+        Add("json_extract(json, '$.parentRunId') = $parent", "$parent",
+            string.IsNullOrEmpty(query.ParentRunId) ? null : query.ParentRunId);
+        if (query.HasErrors is { } hasErrors)
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT json FROM reactifact_traces WHERE trace_id = $id;";
-            command.Parameters.AddWithValue("$id", id);
-            return command.ExecuteScalar() is string json ? Deserialize(json) : null;
+            where.Add(hasErrors
+                ? "CAST(json_extract(json, '$.errors') AS INTEGER) > 0"
+                : "COALESCE(CAST(json_extract(json, '$.errors') AS INTEGER), 0) = 0");
         }
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<RunTrace> List()
-    {
-        lock (_gate)
+        Add("json LIKE '%' || $search || '%'", "$search",
+            string.IsNullOrEmpty(query.Search) ? null : query.Search);
+        var whereSql = string.Join(" AND ", where);
+        using (var count = connection.CreateCommand())
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT json FROM reactifact_traces ORDER BY seq;";
+            count.CommandText = $"SELECT COUNT(*) FROM reactifact_traces WHERE {whereSql};";
+            foreach (System.Data.IDataParameter parameter in command.Parameters)
+            {
+                count.Parameters.AddWithValue(parameter.ParameterName, parameter.Value);
+            }
+            var total = Convert.ToInt32(count.ExecuteScalar());
+            command.CommandText = $"""
+                SELECT json FROM reactifact_traces
+                WHERE {whereSql}
+                ORDER BY seq {(query.NewestFirst ? "DESC" : "ASC")}
+                LIMIT $limit OFFSET $offset;
+                """;
+            command.Parameters.AddWithValue("$limit", limit);
+            command.Parameters.AddWithValue("$offset", offset);
             using var reader = command.ExecuteReader();
             var traces = new List<RunTrace>();
             while (reader.Read())
             {
                 traces.Add(Deserialize(reader.GetString(0)));
             }
-            return traces;
+            return new TracePage(traces, total);
         }
+    }
+
+    /// <inheritdoc />
+    public RunTrace? Latest()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json FROM reactifact_traces ORDER BY seq DESC LIMIT 1;";
+        return command.ExecuteScalar() is string json ? Deserialize(json) : null;
+    }
+
+    /// <inheritdoc />
+    public RunTrace? Get(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json FROM reactifact_traces WHERE trace_id = $id;";
+        command.Parameters.AddWithValue("$id", id);
+        return command.ExecuteScalar() is string json ? Deserialize(json) : null;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<RunTrace> List()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json FROM reactifact_traces ORDER BY seq;";
+        using var reader = command.ExecuteReader();
+        var traces = new List<RunTrace>();
+        while (reader.Read())
+        {
+            traces.Add(Deserialize(reader.GetString(0)));
+        }
+        return traces;
     }
 
     /// <inheritdoc />
     public void Clear()
     {
-        lock (_gate)
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        foreach (var statement in new[]
+                 {
+                     "DELETE FROM reactifact_run_tags;",
+                     "DELETE FROM reactifact_tags;",
+                     "DELETE FROM reactifact_traces;",
+                 })
         {
-            using var connection = Open();
-            using var transaction = connection.BeginTransaction();
-            foreach (var statement in new[]
-                     {
-                         "DELETE FROM reactifact_run_tags;",
-                         "DELETE FROM reactifact_tags;",
-                         "DELETE FROM reactifact_traces;",
-                     })
-            {
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = statement;
-                command.ExecuteNonQuery();
-            }
-            transaction.Commit();
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = statement;
+            command.ExecuteNonQuery();
         }
+        transaction.Commit();
     }
 
     /// <inheritdoc />
     public IReadOnlyList<TraceTag> ListTags()
     {
-        lock (_gate)
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT t.name, t.color, COUNT(rt.trace_id), t.created_at
+            FROM reactifact_tags t
+            LEFT JOIN reactifact_run_tags rt ON rt.tag = t.name
+            GROUP BY t.name, t.color, t.created_at
+            ORDER BY t.name;
+            """;
+        using var reader = command.ExecuteReader();
+        var items = new List<TraceTag>();
+        while (reader.Read())
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT t.name, t.color, COUNT(rt.trace_id), t.created_at
-                FROM reactifact_tags t
-                LEFT JOIN reactifact_run_tags rt ON rt.tag = t.name
-                GROUP BY t.name, t.color, t.created_at
-                ORDER BY t.name;
-                """;
-            using var reader = command.ExecuteReader();
-            var items = new List<TraceTag>();
-            while (reader.Read())
-            {
-                items.Add(new TraceTag(
-                    reader.GetString(0),
-                    reader.GetString(1),
-                    reader.GetInt32(2),
-                    ReadTime(reader, 3)));
-            }
-            return items;
+            items.Add(new TraceTag(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetInt32(2),
+                ReadTime(reader, 3)));
         }
+        return items;
     }
 
     /// <inheritdoc />
@@ -269,50 +357,47 @@ public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITrac
     {
         ArgumentNullException.ThrowIfNull(runIds);
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
-        lock (_gate)
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        var matched = ExistingIds(connection, transaction, runIds);
+        if (matched.Count == 0)
         {
-            using var connection = Open();
-            using var transaction = connection.BeginTransaction();
-            var matched = ExistingIds(connection, transaction, runIds);
-            if (matched.Count == 0)
-            {
-                return 0;
-            }
-            var now = DateTimeOffset.UtcNow;
-            using (var upsertTag = connection.CreateCommand())
-            {
-                upsertTag.Transaction = transaction;
-                upsertTag.CommandText = """
-                    INSERT INTO reactifact_tags (name, color, created_at)
-                    VALUES ($name, $color, $now)
-                    ON CONFLICT(name) DO UPDATE SET
-                        color = CASE WHEN excluded.color <> '' THEN excluded.color ELSE reactifact_tags.color END;
-                    """;
-                upsertTag.Parameters.AddWithValue("name", tag);
-                upsertTag.Parameters.AddWithValue("$color", color ?? "");
-                upsertTag.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
-                upsertTag.ExecuteNonQuery();
-            }
-            foreach (var id in matched)
-            {
-                using var insert = connection.CreateCommand();
-                insert.Transaction = transaction;
-                insert.CommandText = """
-                    INSERT INTO reactifact_run_tags (trace_id, tag, note, created_at, updated_at)
-                    VALUES ($id, $tag, $note, $now, $now)
-                    ON CONFLICT(trace_id, tag) DO UPDATE SET
-                        note = excluded.note,
-                        updated_at = excluded.updated_at;
-                    """;
-                insert.Parameters.AddWithValue("$id", id);
-                insert.Parameters.AddWithValue("$tag", tag);
-                insert.Parameters.AddWithValue("$note", note ?? "");
-                insert.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
-                insert.ExecuteNonQuery();
-            }
-            transaction.Commit();
-            return matched.Count;
+            return 0;
         }
+        var now = DateTimeOffset.UtcNow;
+        using (var upsertTag = connection.CreateCommand())
+        {
+            upsertTag.Transaction = transaction;
+            upsertTag.CommandText = """
+                INSERT INTO reactifact_tags (name, color, created_at)
+                VALUES ($name, $color, $now)
+                ON CONFLICT(name) DO UPDATE SET
+                    color = CASE WHEN excluded.color <> '' THEN excluded.color ELSE reactifact_tags.color END;
+                """;
+            upsertTag.Parameters.AddWithValue("name", tag);
+            upsertTag.Parameters.AddWithValue("$color", color ?? "");
+            upsertTag.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+            upsertTag.ExecuteNonQuery();
+        }
+        foreach (var id in matched)
+        {
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT INTO reactifact_run_tags (trace_id, tag, note, created_at, updated_at)
+                VALUES ($id, $tag, $note, $now, $now)
+                ON CONFLICT(trace_id, tag) DO UPDATE SET
+                    note = excluded.note,
+                    updated_at = excluded.updated_at;
+                """;
+            insert.Parameters.AddWithValue("$id", id);
+            insert.Parameters.AddWithValue("$tag", tag);
+            insert.Parameters.AddWithValue("$note", note ?? "");
+            insert.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+            insert.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return matched.Count;
     }
 
     /// <inheritdoc />
@@ -324,43 +409,37 @@ public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITrac
         {
             return 0;
         }
-        lock (_gate)
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        var removed = 0;
+        foreach (var id in runIds.Distinct(StringComparer.Ordinal))
         {
-            using var connection = Open();
-            using var transaction = connection.BeginTransaction();
-            var removed = 0;
-            foreach (var id in runIds.Distinct(StringComparer.Ordinal))
-            {
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = "DELETE FROM reactifact_run_tags WHERE trace_id = $id AND tag = $tag;";
-                command.Parameters.AddWithValue("$id", id);
-                command.Parameters.AddWithValue("$tag", tag);
-                removed += command.ExecuteNonQuery();
-            }
-            transaction.Commit();
-            return removed;
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM reactifact_run_tags WHERE trace_id = $id AND tag = $tag;";
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$tag", tag);
+            removed += command.ExecuteNonQuery();
         }
+        transaction.Commit();
+        return removed;
     }
 
     /// <inheritdoc />
     public void SetTagColor(string name, string color)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        lock (_gate)
-        {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT INTO reactifact_tags (name, color, created_at)
-                VALUES ($name, $color, $now)
-                ON CONFLICT(name) DO UPDATE SET color = excluded.color;
-                """;
-            command.Parameters.AddWithValue("$name", name);
-            command.Parameters.AddWithValue("$color", color ?? "");
-            command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
-            command.ExecuteNonQuery();
-        }
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO reactifact_tags (name, color, created_at)
+            VALUES ($name, $color, $now)
+            ON CONFLICT(name) DO UPDATE SET color = excluded.color;
+            """;
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$color", color ?? "");
+        command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        command.ExecuteNonQuery();
     }
 
     /// <inheritdoc />
@@ -376,110 +455,101 @@ public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITrac
             }
             return;
         }
-        lock (_gate)
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        using (var tags = connection.CreateCommand())
         {
-            using var connection = Open();
-            using var transaction = connection.BeginTransaction();
-            var now = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-            using (var tags = connection.CreateCommand())
-            {
-                tags.Transaction = transaction;
-                tags.CommandText = """
-                    INSERT INTO reactifact_tags (name, color, created_at)
-                    SELECT $new, $color, $now
-                    WHERE NOT EXISTS (SELECT 1 FROM reactifact_tags WHERE name = $new);
-                    """;
-                tags.Parameters.AddWithValue("$new", newName);
-                tags.Parameters.AddWithValue("$color", color ?? "");
-                tags.Parameters.AddWithValue("$now", now);
-                tags.ExecuteNonQuery();
-            }
-            if (color is not null)
-            {
-                using var setColor = connection.CreateCommand();
-                setColor.Transaction = transaction;
-                setColor.CommandText = "UPDATE reactifact_tags SET color = $color WHERE name = $new;";
-                setColor.Parameters.AddWithValue("$color", color);
-                setColor.Parameters.AddWithValue("$new", newName);
-                setColor.ExecuteNonQuery();
-            }
-            using (var move = connection.CreateCommand())
-            {
-                move.Transaction = transaction;
-                move.CommandText = """
-                    UPDATE OR REPLACE reactifact_run_tags
-                    SET tag = $new, updated_at = $now
-                    WHERE tag = $old;
-                    """;
-                move.Parameters.AddWithValue("$new", newName);
-                move.Parameters.AddWithValue("$old", oldName);
-                move.Parameters.AddWithValue("$now", now);
-                move.ExecuteNonQuery();
-            }
-            using (var remove = connection.CreateCommand())
-            {
-                remove.Transaction = transaction;
-                remove.CommandText = "DELETE FROM reactifact_tags WHERE name = $old;";
-                remove.Parameters.AddWithValue("$old", oldName);
-                remove.ExecuteNonQuery();
-            }
-            transaction.Commit();
+            tags.Transaction = transaction;
+            tags.CommandText = """
+                INSERT INTO reactifact_tags (name, color, created_at)
+                SELECT $new, $color, $now
+                WHERE NOT EXISTS (SELECT 1 FROM reactifact_tags WHERE name = $new);
+                """;
+            tags.Parameters.AddWithValue("$new", newName);
+            tags.Parameters.AddWithValue("$color", color ?? "");
+            tags.Parameters.AddWithValue("$now", now);
+            tags.ExecuteNonQuery();
         }
+        if (color is not null)
+        {
+            using var setColor = connection.CreateCommand();
+            setColor.Transaction = transaction;
+            setColor.CommandText = "UPDATE reactifact_tags SET color = $color WHERE name = $new;";
+            setColor.Parameters.AddWithValue("$color", color);
+            setColor.Parameters.AddWithValue("$new", newName);
+            setColor.ExecuteNonQuery();
+        }
+        using (var move = connection.CreateCommand())
+        {
+            move.Transaction = transaction;
+            move.CommandText = """
+                UPDATE OR REPLACE reactifact_run_tags
+                SET tag = $new, updated_at = $now
+                WHERE tag = $old;
+                """;
+            move.Parameters.AddWithValue("$new", newName);
+            move.Parameters.AddWithValue("$old", oldName);
+            move.Parameters.AddWithValue("$now", now);
+            move.ExecuteNonQuery();
+        }
+        using (var remove = connection.CreateCommand())
+        {
+            remove.Transaction = transaction;
+            remove.CommandText = "DELETE FROM reactifact_tags WHERE name = $old;";
+            remove.Parameters.AddWithValue("$old", oldName);
+            remove.ExecuteNonQuery();
+        }
+        transaction.Commit();
     }
 
     /// <inheritdoc />
     public void DeleteTag(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        lock (_gate)
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using (var assignments = connection.CreateCommand())
         {
-            using var connection = Open();
-            using var transaction = connection.BeginTransaction();
-            using (var assignments = connection.CreateCommand())
-            {
-                assignments.Transaction = transaction;
-                assignments.CommandText = "DELETE FROM reactifact_run_tags WHERE tag = $name;";
-                assignments.Parameters.AddWithValue("$name", name);
-                assignments.ExecuteNonQuery();
-            }
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "DELETE FROM reactifact_tags WHERE name = $name;";
-            command.Parameters.AddWithValue("$name", name);
-            command.ExecuteNonQuery();
-            transaction.Commit();
+            assignments.Transaction = transaction;
+            assignments.CommandText = "DELETE FROM reactifact_run_tags WHERE tag = $name;";
+            assignments.Parameters.AddWithValue("$name", name);
+            assignments.ExecuteNonQuery();
         }
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM reactifact_tags WHERE name = $name;";
+        command.Parameters.AddWithValue("$name", name);
+        command.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     /// <inheritdoc />
     public IReadOnlyList<TraceTagAssignment> Annotations(string traceId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(traceId);
-        lock (_gate)
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT rt.tag, rt.note, COALESCE(t.color, ''), rt.created_at, rt.updated_at
+            FROM reactifact_run_tags rt
+            LEFT JOIN reactifact_tags t ON t.name = rt.tag
+            WHERE rt.trace_id = $id
+            ORDER BY rt.tag;
+            """;
+        command.Parameters.AddWithValue("$id", traceId);
+        using var reader = command.ExecuteReader();
+        var items = new List<TraceTagAssignment>();
+        while (reader.Read())
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT rt.tag, rt.note, COALESCE(t.color, ''), rt.created_at, rt.updated_at
-                FROM reactifact_run_tags rt
-                LEFT JOIN reactifact_tags t ON t.name = rt.tag
-                WHERE rt.trace_id = $id
-                ORDER BY rt.tag;
-                """;
-            command.Parameters.AddWithValue("$id", traceId);
-            using var reader = command.ExecuteReader();
-            var items = new List<TraceTagAssignment>();
-            while (reader.Read())
-            {
-                items.Add(new TraceTagAssignment(
-                    reader.GetString(0),
-                    reader.GetString(1),
-                    reader.GetString(2),
-                    ReadTime(reader, 3),
-                    ReadTime(reader, 4)));
-            }
-            return items;
+            items.Add(new TraceTagAssignment(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                ReadTime(reader, 3),
+                ReadTime(reader, 4)));
         }
+        return items;
     }
 
     private static List<string> ExistingIds(SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<string> ids)
@@ -550,17 +620,14 @@ public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITrac
 
     private void EnsureSchema()
     {
-        lock (_gate)
+        using var connection = Open();
+        using (var wal = connection.CreateCommand())
         {
-            using var connection = Open();
-            using (var wal = connection.CreateCommand())
-            {
-                // WAL lets dashboard readers proceed without blocking the single trace writer.
-                wal.CommandText = "PRAGMA journal_mode=WAL;";
-                wal.ExecuteNonQuery();
-            }
-            SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
+            // WAL lets dashboard readers proceed without blocking the single trace writer.
+            wal.CommandText = "PRAGMA journal_mode=WAL;";
+            wal.ExecuteNonQuery();
         }
+        SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
     }
 
     private static RunTrace Deserialize(string json) =>

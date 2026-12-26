@@ -31,12 +31,13 @@ public sealed class FileSystemSource : ISource
     public string Root => _root;
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<SourceRef>> SearchAsync(string query, int limit = 10, CancellationToken cancellationToken = default)
+    public async ValueTask<IReadOnlyList<SourceRef>> SearchAsync(
+        string query, int limit = 10, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Directory.Exists(_root))
         {
-            return ValueTask.FromResult<IReadOnlyList<SourceRef>>([]);
+            return [];
         }
         var results = new List<SourceRef>();
         foreach (var path in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
@@ -46,7 +47,7 @@ public sealed class FileSystemSource : ISource
             string content;
             try
             {
-                content = File.ReadAllText(path);
+                content = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             }
             catch (IOException)
             {
@@ -69,11 +70,11 @@ public sealed class FileSystemSource : ISource
             });
         }
         var ordered = results.OrderByDescending(item => item.Score ?? 0.0).Take(limit).ToArray();
-        return ValueTask.FromResult<IReadOnlyList<SourceRef>>(ordered);
+        return ordered;
     }
 
     /// <inheritdoc />
-    public ValueTask<object?> ResolveAsync(SourceRef reference, CancellationToken cancellationToken = default)
+    public async ValueTask<object?> ResolveAsync(SourceRef reference, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(reference);
         cancellationToken.ThrowIfCancellationRequested();
@@ -82,7 +83,7 @@ public sealed class FileSystemSource : ISource
         {
             throw new FileNotFoundException($"File not found: {fullPath}");
         }
-        return ValueTask.FromResult<object?>(File.ReadAllText(fullPath));
+        return await File.ReadAllTextAsync(fullPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Reads raw file bytes and pins their digest with the decoded text.</summary>

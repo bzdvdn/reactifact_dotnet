@@ -91,6 +91,9 @@ public class PostgresStoreTests
                 reopenedTraces.List().Select(trace => trace.Id).ToArray());
             Assert.Equal("answer", Assert.Single(reopenedTraces.Latest()!.Spans).Node);
             Assert.Equal(second.Hash, reopenedTraces.Latest()!.Hash);
+            Assert.Equal(second.Trace.Id, (await reopenedTraces.LatestAsync())!.Id);
+            Assert.Equal(first.Trace.Id, (await reopenedTraces.GetAsync(first.Trace.Id))!.Id);
+            Assert.Equal(2, (await reopenedTraces.ListAsync()).Count);
             var checkpoints = new PostgresCheckpointStore(dsn, schema);
             Assert.Null(checkpoints.Load());
             checkpoints.Save(context);
@@ -98,6 +101,11 @@ public class PostgresStoreTests
             Assert.True(checkpoints.Delete());
             Assert.Null(checkpoints.Load());
             Assert.False(checkpoints.Delete());
+            await checkpoints.SaveAsync(context);
+            Assert.Equal(ContextHashing.ContextHash(context), ContextHashing.ContextHash((await checkpoints.LoadAsync())!));
+            Assert.True(await checkpoints.DeleteAsync());
+            Assert.Null(await checkpoints.LoadAsync());
+            Assert.False(await checkpoints.DeleteAsync());
 
             Assert.Equal(2, reopenedTraces.TagRuns([first.Trace.Id, second.Trace.Id], "review", note: "look"));
             var tags = reopenedTraces.ListTags();
@@ -120,6 +128,17 @@ public class PostgresStoreTests
             reopenedTraces.Clear();
             Assert.Null(reopenedTraces.Latest());
             Assert.Empty(reopenedTraces.List());
+
+            await reopenedTraces.SaveAsync(second.Trace!);
+            Assert.Equal(second.Trace.Id, (await reopenedTraces.LatestAsync())!.Id);
+            var page = await reopenedTraces.QueryAsync(new TraceQuery { Limit = 10 });
+            Assert.Equal(1, page.Total);
+            Assert.Equal(1, await reopenedTraces.TagRunsAsync([second.Trace.Id], "async-review", "async"));
+            Assert.Equal("async-review", Assert.Single(await reopenedTraces.ListTagsAsync()).Name);
+            Assert.Equal("async", Assert.Single(await reopenedTraces.AnnotationsAsync(second.Trace.Id)).Note);
+            Assert.Equal(1, await reopenedTraces.UntagRunsAsync([second.Trace.Id], "async-review"));
+            await reopenedTraces.ClearAsync();
+            Assert.Empty(await reopenedTraces.ListAsync());
         }
         finally
         {

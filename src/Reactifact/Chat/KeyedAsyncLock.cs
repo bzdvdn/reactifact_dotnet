@@ -6,7 +6,7 @@ namespace Reactifact;
 /// Per-session in-process async gates with reference-counted cleanup.
 /// Serializes turns on one session id without leaking gate objects.
 /// </summary>
-internal sealed class ChatSessionLocks
+internal sealed class KeyedAsyncLock
 {
     private readonly ConcurrentDictionary<string, SessionGate> _gates = new(StringComparer.Ordinal);
 
@@ -78,7 +78,7 @@ internal sealed class ChatSessionLocks
         }
     }
 
-    private sealed class SessionLease(ChatSessionLocks owner, string sessionId, SessionGate gate) : IDisposable
+    private sealed class SessionLease(KeyedAsyncLock owner, string sessionId, SessionGate gate) : IDisposable
     {
         private bool _disposed;
 

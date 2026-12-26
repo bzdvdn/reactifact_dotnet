@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\CliOptions.cs" Link="CliOptions.cs" />
     <Compile Include="..\Shared\AssemblyMemberAccess.cs" Link="AssemblyMemberAccess.cs" />
+    <EmbeddedResource Include="..\..\skills\**\*.md" LogicalName="Reactifact.Cli.skills.%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

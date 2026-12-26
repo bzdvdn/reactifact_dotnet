@@ -39,15 +39,39 @@ feature line.
 - **Versioned schema migrations:** shared `reactifact_schema_migrations` ledger
   for SQLite and PostgreSQL stores, idempotent baseline upgrades, legacy SQLite
   session column upgrades and per-schema PostgreSQL advisory locks.
-- **Async trace persistence:** `IAsyncTraceStore` with `SaveAsync`; runtime
-  awaits async stores, logs save failures, and PostgreSQL/SQLite/InMemory trace
-  stores implement it. `SqliteSessionStore` sync paths no longer wrap async.
+- **Async-first storage and APIs:** expanded `IAsyncTraceStore` with
+  `LatestAsync`/`GetAsync`/`ListAsync`/`ClearAsync`; added `IAsyncTraceQueryStore`,
+  `IAsyncTraceReviewStore`, `IAsyncKeyValueStore`, `IAsyncCheckpointStore`,
+  `ContextSerializer.SaveFileAsync`/`LoadFileAsync` and
+  `SessionStoreExtensions.CheckpointsAsync`/`LoadAtAsync`/`ForkAsync`.
+  `FileKeyValueStore` performs async file I/O; `MemoryStore` adds
+  `DeleteAsync`/`ForgetAsync` and uses async backends; `FileSystemSource`,
+  `CsvSource` and `FilesystemConnector` read files asynchronously.
+  `KnowledgePipeline` adds sync `Run`/`Query`/`QueryByVector` convenience
+  wrappers. Runtime,
+  `Chat`, `OnlineEvaluator`, dashboard/Web endpoints, MCP tracing and CLI use
+  async store paths; legacy sync-only stores are offloaded via `Task.Run` in
+  async adapters. `Chat` adds sync `Invoke`/`History` wrappers and
+  `StreamShutdownGrace` bounds stream abort when a step ignores cancellation.
+  `FileSessionStore`/`SqliteSessionStore`/`SqliteTraceStore` no longer serialize
+  unrelated work behind a global gate (per-session locks, SQLite WAL +
+  `busy_timeout`, per-operation connections). Runtime awaits async trace stores
+  and logs save failures; added ADR 0007 and `AsyncFirstTests`.
 - **Hardening:** secure-by-default authorization/body limits/task bounds on
   `MapA2A`; `Context` mutation guard during generation execution;
   `JsonDefaults.AddTypeInfoResolver` for AOT/source-generated JSON metadata;
   centralized package metadata with symbols (`.snupkg`).
 - **Coverage gate and benchmarks:** `scripts/check_coverage.py` (75% line / 60%
   branch minimum in CI) and `benchmarks/Reactifact.Benchmarks` smoke harness.
+- **Agent skills for coding assistants:** `skills/<name>/SKILL.md` pack with 10
+  .NET-specific skills (`reactifact`, `reactifact-agents`, `reactifact-llm`,
+  `reactifact-rag`, `reactifact-knowledge`, `reactifact-testing`,
+  `reactifact-eval`, `reactifact-observability`, `reactifact-web`,
+  `reactifact-migration`), embedded in `Reactifact.Cli`.
+  `reactifact skills list|show|install [names...] [--target
+  agents|claude|opencode|both|all|auto] [--to <dir>] [--force]` installs into
+  `.agents/skills`, `.claude/skills` or `.opencode/skills`. Added
+  `docs/en|ru/skills.md`, CLI/README updates, ADR 0006 and structural/CLI tests.
 - **`Reactifact.Hosting` DI/options package:** new optional package with
   `AddReactifact(Action<ReactifactOptions>)` / `AddReactifact(Flow, ...)` in
   `Microsoft.Extensions.DependencyInjection`, `ReactifactOptions` (`Flow` or

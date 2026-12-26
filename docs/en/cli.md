@@ -60,6 +60,25 @@ reactifact scenario --db <sqlite-path> [--run-id <trace-id>] [--output <path>]
 Uses the latest trace when `--run-id` is omitted; prints scenario JSON or writes
 it to `--output`.
 
+## `reactifact skills`
+
+Lists, shows and installs the bundled coding-agent skills embedded in the CLI
+tool:
+
+```bash
+reactifact skills list
+reactifact skills show <name>
+reactifact skills install [names...] [--target agents|claude|opencode|both|all|auto]
+                          [--to <dir>] [--force]
+```
+
+- Default target `agents` writes to `.agents/skills/`; `claude` and `opencode`
+  use `.claude/skills/` and `.opencode/skills/`; `both` = agents + claude;
+  `all` = all three; `auto` chooses existing directories and falls back to
+  `.agents/skills/`. `--to <dir>` overrides the target; existing skill folders
+  are skipped unless `--force` is passed.
+- See [Agent skills](skills.md) for the skill list and usage guidance.
+
 ## Knowledge tool: `reactifact-knowledge` (`Reactifact.Knowledge.Cli`)
 
 Knowledge ingest commands live in the separate `reactifact-knowledge` tool so

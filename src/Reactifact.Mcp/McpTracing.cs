@@ -188,7 +188,7 @@ internal sealed class McpTracer(McpTraceConfig config, ILogger? logger)
             }
             else
             {
-                store.Save(trace);
+                await Task.Run(() => store.Save(trace)).ConfigureAwait(false);
             }
         }
         catch (Exception ex)

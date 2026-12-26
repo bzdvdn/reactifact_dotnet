@@ -9,7 +9,6 @@ namespace Reactifact.Sqlite;
 /// </summary>
 public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore, ISessionLockProvider
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _connectionString;
     private readonly string _lockPath;
 
@@ -39,28 +38,20 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        _gate.Wait();
-        try
-        {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
-                VALUES ($id, $json, $at, 1)
-                ON CONFLICT(session_id) DO UPDATE SET
-                    json = excluded.json,
-                    updated_at = excluded.updated_at,
-                    revision = reactifact_sessions.revision + 1;
-                """;
-            command.Parameters.AddWithValue("$id", sessionId);
-            command.Parameters.AddWithValue("$json", json);
-            command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
-            command.ExecuteNonQuery();
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
+            VALUES ($id, $json, $at, 1)
+            ON CONFLICT(session_id) DO UPDATE SET
+                json = excluded.json,
+                updated_at = excluded.updated_at,
+                revision = reactifact_sessions.revision + 1;
+            """;
+        command.Parameters.AddWithValue("$id", sessionId);
+        command.Parameters.AddWithValue("$json", json);
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+        command.ExecuteNonQuery();
     }
 
     /// <inheritdoc />
@@ -70,28 +61,20 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
-                VALUES ($id, $json, $at, 1)
-                ON CONFLICT(session_id) DO UPDATE SET
-                    json = excluded.json,
-                    updated_at = excluded.updated_at,
-                    revision = reactifact_sessions.revision + 1;
-                """;
-            command.Parameters.AddWithValue("$id", sessionId);
-            command.Parameters.AddWithValue("$json", json);
-            command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
+            VALUES ($id, $json, $at, 1)
+            ON CONFLICT(session_id) DO UPDATE SET
+                json = excluded.json,
+                updated_at = excluded.updated_at,
+                revision = reactifact_sessions.revision + 1;
+            """;
+        command.Parameters.AddWithValue("$id", sessionId);
+        command.Parameters.AddWithValue("$json", json);
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -101,27 +84,19 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     public Context? LoadVersioned(string sessionId, out long revision)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        _gate.Wait();
-        try
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json, revision FROM reactifact_sessions WHERE session_id = $id;";
+        command.Parameters.AddWithValue("$id", sessionId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT json, revision FROM reactifact_sessions WHERE session_id = $id;";
-            command.Parameters.AddWithValue("$id", sessionId);
-            using var reader = command.ExecuteReader();
-            if (!reader.Read())
-            {
-                revision = 0;
-                return null;
-            }
-            revision = reader.GetInt64(1);
-            var json = reader.GetString(0);
-            return ContextSerializer.FromJson(json);
+            revision = 0;
+            return null;
         }
-        finally
-        {
-            _gate.Release();
-        }
+        revision = reader.GetInt64(1);
+        var json = reader.GetString(0);
+        return ContextSerializer.FromJson(json);
     }
 
     /// <inheritdoc />
@@ -134,26 +109,18 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json, revision FROM reactifact_sessions WHERE session_id = $id;";
+        command.Parameters.AddWithValue("$id", sessionId);
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT json, revision FROM reactifact_sessions WHERE session_id = $id;";
-            command.Parameters.AddWithValue("$id", sessionId);
-            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                return (null, 0);
-            }
-            var revision = reader.GetInt64(1);
-            var json = reader.GetString(0);
-            return (ContextSerializer.FromJson(json), revision);
+            return (null, 0);
         }
-        finally
-        {
-            _gate.Release();
-        }
+        var revision = reader.GetInt64(1);
+        var json = reader.GetString(0);
+        return (ContextSerializer.FromJson(json), revision);
     }
 
     /// <inheritdoc />
@@ -162,44 +129,36 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        _gate.Wait();
-        try
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        if (expectedRevision is null)
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            if (expectedRevision is null)
-            {
-                command.CommandText = """
-                    INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
-                    VALUES ($id, $json, $at, 1)
-                    ON CONFLICT(session_id) DO NOTHING;
-                    """;
-            }
-            else
-            {
-                command.CommandText = """
-                    UPDATE reactifact_sessions
-                    SET json = $json, updated_at = $at, revision = revision + 1
-                    WHERE session_id = $id AND revision = $expected;
-                    """;
-                command.Parameters.AddWithValue("$expected", expectedRevision.Value);
-            }
-            command.Parameters.AddWithValue("$id", sessionId);
-            command.Parameters.AddWithValue("$json", json);
-            command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
-            var affected = command.ExecuteNonQuery();
-            if (affected == 0)
-            {
-                revision = 0;
-                return false;
-            }
-            revision = (expectedRevision ?? 0) + 1;
-            return true;
+            command.CommandText = """
+                INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
+                VALUES ($id, $json, $at, 1)
+                ON CONFLICT(session_id) DO NOTHING;
+                """;
         }
-        finally
+        else
         {
-            _gate.Release();
+            command.CommandText = """
+                UPDATE reactifact_sessions
+                SET json = $json, updated_at = $at, revision = revision + 1
+                WHERE session_id = $id AND revision = $expected;
+                """;
+            command.Parameters.AddWithValue("$expected", expectedRevision.Value);
         }
+        command.Parameters.AddWithValue("$id", sessionId);
+        command.Parameters.AddWithValue("$json", json);
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+        var affected = command.ExecuteNonQuery();
+        if (affected == 0)
+        {
+            revision = 0;
+            return false;
+        }
+        revision = (expectedRevision ?? 0) + 1;
+        return true;
     }
 
     /// <inheritdoc />
@@ -212,59 +171,43 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentNullException.ThrowIfNull(context);
         var json = ContextSerializer.ToJson(context);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        if (expectedRevision is null)
         {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            if (expectedRevision is null)
-            {
-                command.CommandText = """
-                    INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
-                    VALUES ($id, $json, $at, 1)
-                    ON CONFLICT(session_id) DO NOTHING;
-                    """;
-            }
-            else
-            {
-                command.CommandText = """
-                    UPDATE reactifact_sessions
-                    SET json = $json, updated_at = $at, revision = revision + 1
-                    WHERE session_id = $id AND revision = $expected;
-                    """;
-                command.Parameters.AddWithValue("$expected", expectedRevision.Value);
-            }
-            command.Parameters.AddWithValue("$id", sessionId);
-            command.Parameters.AddWithValue("$json", json);
-            command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
-            var affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return affected == 0
-                ? (false, 0)
-                : (true, (expectedRevision ?? 0) + 1);
+            command.CommandText = """
+                INSERT INTO reactifact_sessions (session_id, json, updated_at, revision)
+                VALUES ($id, $json, $at, 1)
+                ON CONFLICT(session_id) DO NOTHING;
+                """;
         }
-        finally
+        else
         {
-            _gate.Release();
+            command.CommandText = """
+                UPDATE reactifact_sessions
+                SET json = $json, updated_at = $at, revision = revision + 1
+                WHERE session_id = $id AND revision = $expected;
+                """;
+            command.Parameters.AddWithValue("$expected", expectedRevision.Value);
         }
+        command.Parameters.AddWithValue("$id", sessionId);
+        command.Parameters.AddWithValue("$json", json);
+        command.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O"));
+        var affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        return affected == 0
+            ? (false, 0)
+            : (true, (expectedRevision ?? 0) + 1);
     }
 
     /// <inheritdoc />
     public bool Delete(string sessionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        _gate.Wait();
-        try
-        {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM reactifact_sessions WHERE session_id = $id;";
-            command.Parameters.AddWithValue("$id", sessionId);
-            return command.ExecuteNonQuery() > 0;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM reactifact_sessions WHERE session_id = $id;";
+        command.Parameters.AddWithValue("$id", sessionId);
+        return command.ExecuteNonQuery() > 0;
     }
 
     /// <inheritdoc />
@@ -272,43 +215,27 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM reactifact_sessions WHERE session_id = $id;";
-            command.Parameters.AddWithValue("$id", sessionId);
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM reactifact_sessions WHERE session_id = $id;";
+        command.Parameters.AddWithValue("$id", sessionId);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
     /// <inheritdoc />
     public IReadOnlyList<string> List()
     {
-        _gate.Wait();
-        try
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT session_id FROM reactifact_sessions;";
+        using var reader = command.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read())
         {
-            using var connection = Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT session_id FROM reactifact_sessions;";
-            using var reader = command.ExecuteReader();
-            var ids = new List<string>();
-            while (reader.Read())
-            {
-                ids.Add(reader.GetString(0));
-            }
-            ids.Sort(StringComparer.Ordinal);
-            return ids;
+            ids.Add(reader.GetString(0));
         }
-        finally
-        {
-            _gate.Release();
-        }
+        ids.Sort(StringComparer.Ordinal);
+        return ids;
     }
 
     /// <inheritdoc />
@@ -316,20 +243,12 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT owner_id FROM reactifact_sessions WHERE session_id = $id;";
-            command.Parameters.AddWithValue("$id", sessionId);
-            var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-            return value is string owner && owner.Length > 0 ? owner : null;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT owner_id FROM reactifact_sessions WHERE session_id = $id;";
+        command.Parameters.AddWithValue("$id", sessionId);
+        var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return value is string owner && owner.Length > 0 ? owner : null;
     }
 
     /// <inheritdoc />
@@ -338,67 +257,43 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                UPDATE reactifact_sessions
-                SET owner_id = $owner
-                WHERE session_id = $id AND (owner_id IS NULL OR owner_id = $owner);
-                """;
-            command.Parameters.AddWithValue("$owner", ownerId);
-            command.Parameters.AddWithValue("$id", sessionId);
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE reactifact_sessions
+            SET owner_id = $owner
+            WHERE session_id = $id AND (owner_id IS NULL OR owner_id = $owner);
+            """;
+        command.Parameters.AddWithValue("$owner", ownerId);
+        command.Parameters.AddWithValue("$id", sessionId);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
     /// <inheritdoc />
     public async ValueTask RemoveOwnerAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE reactifact_sessions SET owner_id = NULL WHERE session_id = $id;";
-            command.Parameters.AddWithValue("$id", sessionId);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE reactifact_sessions SET owner_id = NULL WHERE session_id = $id;";
+        command.Parameters.AddWithValue("$id", sessionId);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT session_id FROM reactifact_sessions;";
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var ids = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT session_id FROM reactifact_sessions;";
-            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var ids = new List<string>();
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                ids.Add(reader.GetString(0));
-            }
-            ids.Sort(StringComparer.Ordinal);
-            return ids;
+            ids.Add(reader.GetString(0));
         }
-        finally
-        {
-            _gate.Release();
-        }
+        ids.Sort(StringComparer.Ordinal);
+        return ids;
     }
 
     /// <inheritdoc />

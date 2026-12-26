@@ -63,7 +63,13 @@ public static class Steps
 `Flow.BuildApplication()` compiles the static graph and returns an
 `Application`. `Application.RunAsync` accepts a seed, a `Context` or a
 `Budget`, and can be configured with resources, trace storage, services,
-outbox dispatch and a per-run `ResourcesFactory`.
+outbox dispatch and a per-run `ResourcesFactory`. The API is async-first:
+prefer `*Async` methods for runs, chat, session/trace/key-value/checkpoint
+stores and `ContextSerializer.SaveFileAsync`/`LoadFileAsync`; synchronous
+members (`Application.Run`, `Scenario.Run`, `Chat.Invoke`, sync store methods)
+are convenience wrappers for scripts and tests. Legacy sync-only custom stores
+are offloaded with `Task.Run` by async adapters instead of blocking request
+threads.
 
 In an ASP.NET Core host, `Reactifact.Hosting` wires the same application into
 standard `IServiceCollection`/`IConfiguration`:

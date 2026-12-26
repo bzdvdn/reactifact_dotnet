@@ -7,14 +7,16 @@ knowledge-хранилища. Опциональные пакеты держат
 ## Сериализация контекста и replay
 
 `ContextSerializer.ToJson/SaveFile/LoadFile` сериализуют снимок контекста
-(артефакты, версии, связи, коммиты, события, ожидающие сущности). Перед
-загрузкой состояния в новом процессе зарегистрируйте типы payload через
-`ArtifactTypes.Register<T>()` или `[ArtifactType("...")]`, чтобы резолвить type
-id. `Replay` сверяет записанные трассы/коммиты с сохранённым контекстом и
-возвращает `ReplayReport`.
+(артефакты, версии, связи, коммиты, события, ожидающие сущности); асинхронный
+код использует `SaveFileAsync`/`LoadFileAsync`. Перед загрузкой состояния в
+новом процессе зарегистрируйте типы payload через `ArtifactTypes.Register<T>()`
+или `[ArtifactType("...")]`, чтобы резолвить type id. `Replay` сверяет
+записанные трассы/коммиты с сохранённым контекстом и возвращает
+`ReplayReport`.
 
-`SessionStoreExtensions` помогают форкать/сравнивать сессии.
-`Context.Checkpoints()` и `Context.At(version)` смотрят историю.
+`SessionStoreExtensions` помогают форкать/сравнивать сессии
+(`Checkpoints`/`LoadAt`/`Fork` и async-версии `CheckpointsAsync`/`LoadAtAsync`/
+`ForkAsync`). `Context.Checkpoints()` и `Context.At(version)` смотрят историю.
 
 ## Хранилища сессий
 
@@ -27,10 +29,16 @@ id. `Replay` сверяет записанные трассы/коммиты с 
 | `SqliteSessionStore` | Sqlite | Один SQLite-файл. |
 | `PostgresSessionStore` | Postgres | JSONB-снимок + append-only `reactifact_session_log` с автоматической компакцией (`compactEvery`, по умолчанию 100), fork/delete/list. Schema по умолчанию `reactifact`; передайте `schema: "public"` или `schema: null` для таблиц без квалификации. |
 
-`ISessionStore.Save/Load/Delete/List` — синхронные legacy-контракты; встроенные
-хранилища также реализуют `IAsyncSessionStore`/`IAsyncConcurrentSessionStore`, и
-асинхронные хосты должны предпочитать их. Форк и replay-хелперы построены поверх.
-Снимки `Context` восстанавливают версии и состояние.
+**Async-first:** `ISessionStore.Save/Load/Delete/List` — синхронные
+удобные методы; асинхронные хосты должны использовать `IAsyncSessionStore` /
+`IAsyncConcurrentSessionStore` (`LoadAsync`, `SaveAsync`, `TrySaveAsync`,
+`DeleteAsync`, `ListAsync`, `LoadVersionedAsync`). `Chat` и HTTP-адаптеры
+используют async-перегрузки; legacy синхронные кастомные хранилища
+выполняются через `Task.Run` в async-адаптерах и не блокируют поток вызывающего.
+`FileSessionStore` использует per-session async/file-блокировки, а
+`SqliteSessionStore` — WAL + `busy_timeout` и отдельные соединения, поэтому
+несвязанные сессии не сериализуются глобальным gate. Форк и replay-хелперы
+построены поверх. Снимки `Context` восстанавливают версии и состояние.
 
 ## Хранилища трасс и теги
 
@@ -45,17 +53,36 @@ id. `Replay` сверяет записанные трассы/коммиты с 
   сохранения, опциональной retention `maxTraces`, durable-словарём тегов и
   назначениями (`reactifact_tags`, `reactifact_run_tags`), заметками, цветами,
   rename/delete, запросами аннотаций.
-- `IAsyncTraceStore` — асинхронный контракт сохранения трасс, используемый
-  runtime; `InMemoryTraceStore`, `SqliteTraceStore` и `PostgresTraceStore` его
-  реализуют (SQLite завершается синхронно, так как в SQLite нет async I/O).
+- `IAsyncTraceStore` — асинхронный контракт персистентности трасс, используемый
+  runtime, дашбордом, `OnlineEvaluator`, MCP tracing и CLI: `SaveAsync`,
+  `LatestAsync`, `GetAsync`, `ListAsync`, `ClearAsync`. Его реализуют
+  `InMemoryTraceStore`, `SqliteTraceStore` и `PostgresTraceStore` (SQLite
+  завершается синхронно, так как в Microsoft.Data.Sqlite нет async I/O).
+- `IAsyncTraceQueryStore.QueryAsync` и `IAsyncTraceReviewStore` добавляют
+  неблокирующие фильтрованные запросы и изменения тегов/аннотаций; синхронные
+  `ITraceQueryStore`/`ITraceReviewStore` остаются для sync-кода. Legacy
+  синхронные хранилища трасс работают в async-коде через `TraceStoreExtensions`,
+  которые выполняют sync-вызовы через `Task.Run`.
 - `ITraceReviewStore` позволяет UI/API тегировать запуски и строить
   ревью-корзины (online evaluation ставит `eval` / `eval:failed`).
 
 ## Чекпоинты
 
-`ICheckpointStore` хранит один чекпоинт контекста: in-memory и
-`PostgresCheckpointStore` (общая schema). Используется для восстановления
-daemon/turn.
+`ICheckpointStore` хранит один чекпоинт контекста (`PostgresCheckpointStore` в
+общей schema, используется для восстановления daemon/turn). `IAsyncCheckpointStore`
+добавляет `SaveAsync`/`LoadAsync`/`DeleteAsync`, реализованные через async
+Npgsql в `PostgresCheckpointStore`; синхронные члены остаются wrapper-ами для
+sync-кода.
+
+## Key-value и memory
+
+`IKeyValueStore` — синхронный контракт совместимости; `IAsyncKeyValueStore`
+добавляет `GetAsync`/`SetAsync`/`DeleteAsync`/`KeysAsync`. `FileKeyValueStore`
+выполняет действительно асинхронные файловые чтения/записи за семафором и
+атомарным переносом temp-файла; `InMemoryKeyValueStore` и `MemoryStore`
+реализуют async-first операции. `MemoryStore` (`PutAsync`, `GetAsync`,
+`DeleteAsync`, `ListAsync`, `SearchAsync`, `ForgetAsync`, `DispatchAsync`)
+использует async-бэкенд при наличии и выносит legacy sync-бэкенды в `Task.Run`.
 
 ## PostgreSQL
 

@@ -56,4 +56,12 @@ public sealed class ChatConfig
     /// always awaited.
     /// </summary>
     public int StreamBufferCapacity { get; init; } = 256;
+
+    /// <summary>
+    /// Maximum time to wait for the turn producer to unwind after a streaming
+    /// enumerator is disposed or its consumer cancels (default 2 seconds). This
+    /// prevents an abort from hanging forever when a step ignores its
+    /// cancellation token.
+    /// </summary>
+    public TimeSpan StreamShutdownGrace { get; init; } = TimeSpan.FromSeconds(2);
 }

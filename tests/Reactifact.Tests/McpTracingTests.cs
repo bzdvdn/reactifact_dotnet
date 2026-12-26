@@ -27,6 +27,18 @@ public class McpTracingTests
         public RunTrace? Get(string id) => Traces.LastOrDefault(trace => trace.Id == id);
         public IReadOnlyList<RunTrace> List() => Traces.ToArray();
         public void Clear() => Traces.Clear();
+
+        public ValueTask<RunTrace?> LatestAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Latest());
+        public ValueTask<RunTrace?> GetAsync(string id, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Get(id));
+        public ValueTask<IReadOnlyList<RunTrace>> ListAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(List());
+        public ValueTask ClearAsync(CancellationToken cancellationToken = default)
+        {
+            Clear();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class FailingTraceStore : IAsyncTraceStore
@@ -40,6 +52,15 @@ public class McpTracingTests
         public RunTrace? Get(string id) => null;
         public IReadOnlyList<RunTrace> List() => [];
         public void Clear() { }
+
+        public ValueTask<RunTrace?> LatestAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<RunTrace?>(null);
+        public ValueTask<RunTrace?> GetAsync(string id, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<RunTrace?>(null);
+        public ValueTask<IReadOnlyList<RunTrace>> ListAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<RunTrace>>([]);
+        public ValueTask ClearAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
     }
 
     private static LLMTool EchoTool() => new()

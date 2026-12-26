@@ -1,11 +1,12 @@
+using System.Text;
 using System.Text.Json;
 
 namespace Reactifact;
 
-/// <summary>JSON-file key/value backend with atomic whole-file rewrites.</summary>
-public sealed class FileKeyValueStore : IKeyValueStore
+/// <summary>JSON-file key/value backend with atomic whole-file rewrites and async I/O.</summary>
+public sealed class FileKeyValueStore : IAsyncKeyValueStore
 {
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _path;
     private Dictionary<string, string>? _values;
 
@@ -24,9 +25,30 @@ public sealed class FileKeyValueStore : IKeyValueStore
     public string? Get(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             return Load().TryGetValue(key, out var value) ? value : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<string?> GetAsync(string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var values = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            return values.TryGetValue(key, out var value) ? value : null;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -35,10 +57,33 @@ public sealed class FileKeyValueStore : IKeyValueStore
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             Load()[key] = value;
             Save();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask SetAsync(string key, string value, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(value);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var values = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            values[key] = value;
+            await SaveAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -46,7 +91,8 @@ public sealed class FileKeyValueStore : IKeyValueStore
     public bool Delete(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             var removed = Load().Remove(key);
             if (removed)
@@ -55,14 +101,59 @@ public sealed class FileKeyValueStore : IKeyValueStore
             }
             return removed;
         }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> DeleteAsync(string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var values = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            var removed = values.Remove(key);
+            if (removed)
+            {
+                await SaveAsync(cancellationToken).ConfigureAwait(false);
+            }
+            return removed;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
     public IReadOnlyList<string> Keys()
     {
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             return Load().Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<string>> KeysAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var values = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            return values.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -78,6 +169,26 @@ public sealed class FileKeyValueStore : IKeyValueStore
             return _values;
         }
         var json = File.ReadAllText(_path);
+        return Parse(json);
+    }
+
+    private async ValueTask<Dictionary<string, string>> LoadAsync(CancellationToken cancellationToken)
+    {
+        if (_values is not null)
+        {
+            return _values;
+        }
+        if (!File.Exists(_path))
+        {
+            _values = new Dictionary<string, string>(StringComparer.Ordinal);
+            return _values;
+        }
+        var json = await File.ReadAllTextAsync(_path, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        return Parse(json);
+    }
+
+    private Dictionary<string, string> Parse(string json)
+    {
         _values = string.IsNullOrWhiteSpace(json)
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             : JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonDefaults.Options)
@@ -89,8 +200,38 @@ public sealed class FileKeyValueStore : IKeyValueStore
     private void Save()
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
-        var temporary = _path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(_values, JsonDefaults.Options));
-        File.Move(temporary, _path, overwrite: true);
+        var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(_values, JsonDefaults.Options), new UTF8Encoding(false));
+            File.Move(temporary, _path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    private async ValueTask SaveAsync(CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
+        var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(
+                temporary, JsonSerializer.Serialize(_values, JsonDefaults.Options), new UTF8Encoding(false),
+                cancellationToken).ConfigureAwait(false);
+            File.Move(temporary, _path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
     }
 }

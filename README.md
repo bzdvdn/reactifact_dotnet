@@ -3,7 +3,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v0.1.0--rc.1-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-541%20passing-15803d)](tests/Reactifact.Tests)
+[![Tests](https://img.shields.io/badge/tests-569%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -55,7 +55,7 @@ AI dependency.
 | `Reactifact.Knowledge.AspNetCore` | Reusable `MapKnowledge` ASP.NET Core status page and job endpoints for any app. |
 | `Reactifact.Knowledge.Cloud` | S3, Google Cloud Storage and Azure Blob Storage connectors. |
 | `Reactifact.Mcp` | MCP client (HTTP/SSE/stdio) and MCP server. |
-| `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario` (core + SQLite + logging only). |
+| `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario`, `skills list/show/install` (core + SQLite + logging only). |
 | `Reactifact.Knowledge.Cli` | `reactifact-knowledge` .NET tool: `sync`, `jobs` with SQLite/PostgreSQL job ledgers. |
 | `Reactifact.Generators` | Roslyn source generator binding `[Node]` methods without reflection. |
 | `Reactifact.Hosting` | `Microsoft.Extensions.DependencyInjection`/Options integration: `AddReactifact(...)` registers `Application` and `RuntimeResources`, uses the host `IServiceProvider` for `[FromService]`, optional trace store and resource callback. |
@@ -151,6 +151,25 @@ Run the offline demo and tests:
 dotnet run --project examples/Reactifact.Demo
 dotnet test
 ```
+
+## Agent skills
+
+Reactifact ships a versioned `SKILL.md` pack for coding agents (OpenCode,
+Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, …) in `skills/`,
+embedded in the `reactifact` CLI tool. The installed skills match the tool
+version and teach the canonical .NET style (`[Node]` + source generator,
+`Flow`/artifacts/provenance, `AddReactifact`, testing/eval/hosting).
+
+```bash
+dotnet tool install --global Reactifact.Cli --prerelease
+reactifact skills list
+reactifact skills install                  # .agents/skills
+reactifact skills install --target both    # .agents + .claude
+reactifact skills show reactifact          # entry point skill
+```
+
+See [`docs/en/skills.md`](docs/en/skills.md) / [`docs/ru/skills.md`](docs/ru/skills.md)
+for the skill list and troubleshooting.
 
 ## Web examples
 
@@ -258,7 +277,7 @@ python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60
 dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500 --check
 ```
 
-The test suite covers 541 tests including public API approval for all published
+The test suite covers 569 tests including public API approval for all published
 runtime packages, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit/capture/replay receipts,
@@ -277,6 +296,7 @@ example `Host=127.0.0.1;Port=55432;Username=postgres;Database=postgres`).
 
 ```text
 src/                 framework packages (core, AI, web, stores, knowledge, CLI, …)
+skills/              coding-agent SKILL.md pack embedded in Reactifact.Cli
 examples/            runnable .NET examples with READMEs and launch profiles
 tests/Reactifact.Tests/  xUnit test suite
 docs/en/, docs/ru/   bilingual documentation

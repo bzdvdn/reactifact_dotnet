@@ -6,13 +6,15 @@ knowledge storage. Optional packages keep core free of database dependencies.
 ## Context serialization and replay
 
 `ContextSerializer.ToJson/SaveFile/LoadFile` serialize a context snapshot
-(artifacts, versions, relations, commits, events, pending entries). Before
-loading persistent state in a new process, register your payload types with
-`ArtifactTypes.Register<T>()` or `[ArtifactType("...")]` so the serializer can
-resolve type ids. `Replay` verifies recorded traces/commits against a saved
-context and produces a `ReplayReport`.
+(artifacts, versions, relations, commits, events, pending entries); async code
+uses `SaveFileAsync`/`LoadFileAsync`. Before loading persistent state in a new
+process, register your payload types with `ArtifactTypes.Register<T>()` or
+`[ArtifactType("...")]` so the serializer can resolve type ids. `Replay`
+verifies recorded traces/commits against a saved context and produces a
+`ReplayReport`.
 
-`ContextBranch` helpers in `SessionStoreExtensions` fork and compare sessions.
+`SessionStoreExtensions` fork and compare sessions (`Checkpoints`/`LoadAt`/
+`Fork` and async `CheckpointsAsync`/`LoadAtAsync`/`ForkAsync`).
 `Context.Checkpoints()` and `Context.At(version)` inspect history.
 
 ## Session stores
@@ -26,10 +28,16 @@ context and produces a `ReplayReport`.
 | `SqliteSessionStore` | Sqlite | Single SQLite file. |
 | `PostgresSessionStore` | Postgres | JSONB snapshot + append-only `reactifact_session_log` delta log with automatic compaction (`compactEvery`, default 100), snapshots, fork/delete/list. Schema defaults to `reactifact`; pass `schema: "public"` or `schema: null` for unqualified tables. |
 
-`ISessionStore.Save/Load/Delete/List` are synchronous legacy contracts; built-in
-stores also implement `IAsyncSessionStore`/`IAsyncConcurrentSessionStore` and async
-hosts should prefer those. Forks and replay helpers are built on top. `Context`
-snapshots restore artifact versions and state.
+**Async-first:** `ISessionStore.Save/Load/Delete/List` are synchronous
+convenience members; async hosts should use `IAsyncSessionStore` /
+`IAsyncConcurrentSessionStore` (`LoadAsync`, `SaveAsync`, `TrySaveAsync`,
+`DeleteAsync`, `ListAsync`, `LoadVersionedAsync`). `Chat` and HTTP adapters use
+the async overloads; legacy sync-only custom stores are offloaded with
+`Task.Run` inside async adapters instead of blocking the caller thread.
+`FileSessionStore` uses per-session async/file locks and `SqliteSessionStore`
+uses WAL + `busy_timeout` with per-operation connections, so unrelated sessions
+are not serialized by a process-wide gate. Fork and replay helpers are built on
+top. `Context` snapshots restore artifact versions and state.
 
 ## Trace stores and tags
 
@@ -44,16 +52,35 @@ snapshots restore artifact versions and state.
   monotonic save order, optional `maxTraces` retention, and durable tag
   vocabulary/assignments (`reactifact_tags`, `reactifact_run_tags`), notes,
   colors, rename/delete, annotation queries.
-- `IAsyncTraceStore` is the async persistence contract used by the runtime;
-  `InMemoryTraceStore`, `SqliteTraceStore` and `PostgresTraceStore` implement it
-  (SQLite completes synchronously because SQLite has no async I/O).
+- `IAsyncTraceStore` is the async persistence contract used by the runtime,
+  dashboard, `OnlineEvaluator`, MCP tracing and CLI: `SaveAsync`, `LatestAsync`,
+  `GetAsync`, `ListAsync`, `ClearAsync`. `InMemoryTraceStore`,
+  `SqliteTraceStore` and `PostgresTraceStore` implement it (SQLite completes
+  synchronously because Microsoft.Data.Sqlite has no async I/O).
+- `IAsyncTraceQueryStore.QueryAsync` and `IAsyncTraceReviewStore` add
+  non-blocking filtered queries and tag/annotation mutations; sync
+  `ITraceQueryStore`/`ITraceReviewStore` remain for sync callers. Legacy
+  sync-only trace stores work in async code through `TraceStoreExtensions`,
+  which offload sync calls with `Task.Run`.
 - `ITraceReviewStore` lets the UI/API tag runs, annotate and organize review
   buckets (online evaluation uses `eval` / `eval:failed`).
 
 ## Checkpoints
 
-`ICheckpointStore` stores a single context checkpoint: in-memory and
-`PostgresCheckpointStore` (shared schema). Used for daemon/turn recovery.
+`ICheckpointStore` stores a single context checkpoint (`PostgresCheckpointStore`
+in the shared schema, used for daemon/turn recovery). `IAsyncCheckpointStore`
+adds `SaveAsync`/`LoadAsync`/`DeleteAsync`, implemented with async Npgsql in
+`PostgresCheckpointStore`; sync members remain wrappers for sync callers.
+
+## Key-value stores and memory
+
+`IKeyValueStore` is the sync compatibility contract; `IAsyncKeyValueStore` adds
+`GetAsync`/`SetAsync`/`DeleteAsync`/`KeysAsync`. `FileKeyValueStore` performs
+truly async file reads/writes behind a semaphore and atomic temp-file moves;
+`InMemoryKeyValueStore` and `MemoryStore` implement async-first operations.
+`MemoryStore` (`PutAsync`, `GetAsync`, `DeleteAsync`, `ListAsync`,
+`SearchAsync`, `ForgetAsync`, `DispatchAsync`) uses the async backend when
+available and offloads legacy sync-only backends through `Task.Run`.
 
 ## PostgreSQL
 
