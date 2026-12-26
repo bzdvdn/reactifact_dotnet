@@ -133,6 +133,32 @@ public sealed partial class PostgresTraceStore
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken)
+            .ConfigureAwait(false);
+        await using (var tags = new NpgsqlCommand(
+            $"DELETE FROM {RunTagTableName()} WHERE trace_id = @id;", connection, transaction))
+        {
+            tags.Parameters.AddWithValue("id", id);
+            await tags.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        int removed;
+        await using (var command = new NpgsqlCommand(
+            $"DELETE FROM {TableName()} WHERE trace_id = @id;", connection, transaction))
+        {
+            command.Parameters.AddWithValue("id", id);
+            removed = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return removed > 0;
+    }
+
+    /// <inheritdoc />
     public async ValueTask ClearAsync(CancellationToken cancellationToken = default)
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);

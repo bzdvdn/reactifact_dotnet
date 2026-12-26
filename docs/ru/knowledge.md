@@ -109,10 +109,11 @@ config-хешем экстрактора и флагом `RawArchived`; архи
   `chunk_index`.
 - `HashEmbedder` — детерминированные офлайн-векторы; `ProviderEmbedder` —
   обёртка `IEmbedder` с проверкой размерности; `CachingEmbedder` с
-  `InMemoryEmbeddingCache` / `FileEmbeddingCache`.
+  `InMemoryEmbeddingCache` / `FileEmbeddingCache` (async-путь `IAsyncEmbeddingCache`).
 - `PointIds.ChunkPointId` даёт детерминированные UUIDv5 id, поэтому повторный
   инжест обновляет точки, а не дублирует.
-- `IDocStore`: `JsonDocStore`, `SqliteDocStore` (отпечатки и история запусков).
+- `IDocStore`: `JsonDocStore` (`OpenAsync`, `IAsyncDocStore`), `SqliteDocStore`
+  (`IAsyncDocStore`, отпечатки и история запусков).
 - `IDocumentArchive`: `InMemoryDocumentArchive`, `SqliteDocumentArchive`,
   `PostgresDocumentArchive`.
 - История `RunRecord` и `IDocStore.Snapshot` питают статус-эндпоинты.

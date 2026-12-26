@@ -1,12 +1,16 @@
-type Reactifact.Knowledge.SqliteDocStore : System.Object | Reactifact.Knowledge.IDocStore
+type Reactifact.Knowledge.SqliteDocStore : System.Object | Reactifact.Knowledge.IAsyncDocStore, Reactifact.Knowledge.IDocStore
   ctor (System.String)
   prop System.String Path { get; }
   method System.Int32 Commit(System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>)
+  method System.Threading.Tasks.ValueTask<System.Int32> CommitAsync(System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>, System.Threading.CancellationToken)
   method Reactifact.Knowledge.DocEntry Entry(System.String, System.String, System.String)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.DocEntry> EntryAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
   method Reactifact.Knowledge.RunRecord LastRun(System.String)
   method System.Void RecordRun(System.String, Reactifact.Knowledge.RunRecord)
+  method System.Threading.Tasks.ValueTask RecordRunAsync(System.String, Reactifact.Knowledge.RunRecord, System.Threading.CancellationToken)
   method System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RunRecord> Runs(System.String)
   method System.Void Save()
+  method System.Threading.Tasks.ValueTask SaveAsync(System.Threading.CancellationToken)
   method System.Collections.Generic.IReadOnlyList<System.Collections.Generic.Dictionary<System.String, System.Object>> Snapshot(System.Int32)
   method System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Sources()
 type Reactifact.Knowledge.SqliteDocumentArchive : System.Object | Reactifact.Knowledge.IDocumentArchive

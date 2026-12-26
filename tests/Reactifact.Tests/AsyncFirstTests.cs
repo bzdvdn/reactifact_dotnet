@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Reactifact;
+using Reactifact.Knowledge;
 using Reactifact.Sqlite;
 
 namespace Reactifact.Tests;
@@ -381,5 +382,165 @@ public class AsyncFirstTests
 
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2),
             $"dispose took {stopwatch.Elapsed.TotalMilliseconds:F0}ms");
+    }
+
+    [Fact]
+    public async Task SqliteSessionStore_Turn_Locks_Are_Per_Session()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-sqlite-locks", Guid.NewGuid().ToString("N"));
+        var database = Path.Combine(directory, "sessions.db");
+        try
+        {
+            var store = new SqliteSessionStore(database);
+            await using var first = await store.AcquireLockAsync("session-a")
+                .AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            await using var other = await store.AcquireLockAsync("session-b")
+                .AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+
+            var waiting = Task.Run(async () =>
+            {
+                await using var same = await store.AcquireLockAsync("session-a");
+                return true;
+            });
+            await Task.Delay(50);
+            Assert.False(waiting.IsCompleted);
+            await first.DisposeAsync();
+            Assert.True(await waiting.WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Chat_Abort_Does_Not_Release_Session_Lock_Until_Producer_Finishes()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var flow = new Flow("chat-abort-lock");
+        var prompt = flow.Input<Prompt>();
+        var answer = flow.Node<Answer>(
+            "answer",
+            async ctx =>
+            {
+                started.TrySetResult();
+                await release.Task.ConfigureAwait(false);
+                return new Answer(ctx.Value<Prompt>(prompt).Text);
+            },
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var chat = new Chat(flow.BuildApplication(), new ChatConfig
+        {
+            Store = new InMemorySessionStore(),
+            SeedFactory = (message, _) => new Prompt(message),
+            ReplyFactory = result => result.Require<Answer>().Data.Text,
+            StreamShutdownGrace = TimeSpan.FromMilliseconds(20),
+        });
+
+        var enumerator = chat.StreamAsync("first", "shared-session").GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync());
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await enumerator.DisposeAsync();
+
+        var second = chat.InvokeAsync("second", "shared-session");
+        await Task.Delay(100);
+        Assert.False(second.IsCompleted, "the aborted producer still owns the session lock");
+        release.TrySetResult();
+        var result = await second.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal("second", result.Reply);
+    }
+
+    [Fact]
+    public async Task RuntimeResources_Concurrent_Registration_And_Extras_Are_Safe()
+    {
+        var resources = new RuntimeResources();
+        await Task.WhenAll(Enumerable.Range(0, 64).Select(index => Task.Run(() =>
+        {
+            resources.Set($"extra-{index}", index);
+            var key = new ResourceKey<object>($"key-{index}");
+            resources.Register(key, key);
+            Assert.Same(key, resources.Get(key));
+            Assert.Equal(index, resources.Get($"extra-{index}"));
+            _ = resources.Values();
+            _ = resources.Registered;
+        }))).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(64, resources.Values().Count);
+    }
+
+    [Fact]
+    public async Task Trace_Delete_And_Knowledge_Async_Stores_Roundtrip()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "reactifact-async-stores", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var traceStore = new SqliteTraceStore(Path.Combine(directory, "traces.db"));
+            await traceStore.SaveAsync(new RunTrace
+            {
+                Id = "trace:delete",
+                Flow = "delete",
+                Outcome = RunOutcome.Completed,
+            });
+            Assert.True(await traceStore.DeleteAsync("trace:delete"));
+            Assert.Null(await traceStore.GetAsync("trace:delete"));
+            Assert.False(await traceStore.DeleteAsync("trace:delete"));
+
+            var docPath = Path.Combine(directory, "state.json");
+            var docs = await JsonDocStore.OpenAsync(docPath);
+            await docs.CommitAsync("docs", "sig", new Dictionary<string, DocEntry>
+            {
+                ["a.md"] = new DocEntry("hash-a", "listing-a"),
+            });
+            await docs.SaveAsync();
+            Assert.Equal("hash-a", (await docs.EntryAsync("docs", "sig", "a.md"))!.Content);
+            await docs.RecordRunAsync("docs", new RunRecord
+            {
+                At = DateTimeOffset.UtcNow.ToString("O"),
+                Ok = true,
+                Documents = 1,
+            });
+            var reopened = await JsonDocStore.OpenAsync(docPath);
+            Assert.Equal("hash-a", (await reopened.EntryAsync("docs", "sig", "a.md"))!.Content);
+            Assert.Single(reopened.Runs("docs"));
+
+            var cachePath = Path.Combine(directory, "embeddings.json");
+            var cache = new FileEmbeddingCache(cachePath);
+            await cache.SetAsync("key", new[] { 1f, 2f, 3f });
+            var reopenedCache = new FileEmbeddingCache(cachePath);
+            Assert.Equal(new[] { 1f, 2f, 3f }, (await reopenedCache.GetAsync("key"))!.ToArray());
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Budget_And_RunConfig_Validate_Invalid_Limits_Early()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Budget { MaxDuration = TimeSpan.FromMilliseconds(-1) }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new Budget { MaxCost = double.NaN }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RunConfig { MaxConcurrency = 0 }.Validate());
+        var flow = new Flow("validate");
+        var input = flow.Input<Prompt>();
+        flow.Output(flow.Node<Answer>("answer", ctx => new Answer(ctx.Value<Prompt>(input).Text),
+            Inputs.Of(("prompt", input))));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            flow.BuildApplication(new RunConfig { TraceSaveTimeout = TimeSpan.FromSeconds(-1) }));
+        var app = flow.BuildApplication();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            app.RunAsync(new Prompt("x"), new Budget { MaxTokens = -1 }));
     }
 }

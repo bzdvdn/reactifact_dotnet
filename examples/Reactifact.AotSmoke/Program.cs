@@ -1,11 +1,16 @@
 using Reactifact;
 
+ArtifactTypes.Register<Seed>();
+ArtifactTypes.Register<Answer>();
 var flow = new Flow("aot-smoke");
 var seed = flow.Input<Seed>();
-var answer = flow.Node<Answer>(
-    "answer",
-    (Delegate)(Func<Seed, Answer>)SmokeNode.Build,
-    Inputs.Of(("seed", seed)));
+Delegate compute = (Func<Seed, Answer>)SmokeNode.Build;
+if (!NodeMethodRegistry.HasGeneratedBinder(compute))
+{
+    Console.Error.WriteLine("source-generated binder was not registered");
+    return 1;
+}
+var answer = flow.Node<Answer>("answer", compute, Inputs.Of(("seed", seed)));
 flow.Output(answer);
 
 var result = await flow.BuildApplication().RunAsync(new Seed("aot"));
@@ -15,8 +20,6 @@ if (!string.Equals(text, "AOT", StringComparison.Ordinal))
     Console.Error.WriteLine($"unexpected answer: {text}");
     return 1;
 }
-ArtifactTypes.Register<Seed>();
-ArtifactTypes.Register<Answer>();
 Console.WriteLine($"aot-smoke ok: {text} ({result.Hash[..12]})");
 return 0;
 

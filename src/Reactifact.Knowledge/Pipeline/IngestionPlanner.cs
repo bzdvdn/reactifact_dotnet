@@ -45,7 +45,8 @@ internal sealed class IngestionPlanner(IConnector connector, string sourceId, IR
             foreach (var meta in metas)
             {
                 state.Documents++;
-                var stored = store.Entry(sourceId, state.Signature, meta.Uri);
+                var stored = await store.EntryAsync(sourceId, state.Signature, meta.Uri, cancellationToken)
+                    .ConfigureAwait(false);
                 if (stored is not null &&
                     !string.IsNullOrEmpty(stored.Listing) &&
                     !string.IsNullOrEmpty(meta.Fingerprint) &&
@@ -83,7 +84,10 @@ internal sealed class IngestionPlanner(IConnector connector, string sourceId, IR
         {
             var hash = ContentHash.Of(artifact);
             state.Documents++;
-            var stored = store?.Entry(sourceId, state.Signature, artifact.Uri);
+            var stored = store is null
+                ? null
+                : await store.EntryAsync(sourceId, state.Signature, artifact.Uri, cancellationToken)
+                    .ConfigureAwait(false);
             if (stored is not null && string.Equals(stored.Content, hash, StringComparison.Ordinal))
             {
                 state.Skipped++;

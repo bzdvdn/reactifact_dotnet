@@ -115,13 +115,14 @@ public static class ReactifactPagesEndpointExtensions
         {
             pageGroup.AddEndpointFilter(async (invocationContext, next) =>
             {
-                DashboardSecurityHeaders.Apply(invocationContext.HttpContext.Response);
+                DashboardSecurityHeaders.Apply(invocationContext.HttpContext);
                 return await next(invocationContext);
             });
         }
-        routes.MapGet("/contracts", () =>
+        routes.MapGet("/contracts", (HttpContext context) =>
             Results.Content(
-                ContractsPageHtml.Render(application, basePath, title, templateDirectory),
+                ContractsPageHtml.Render(
+                    application, basePath, title, templateDirectory, DashboardSecurityHeaders.EnsureNonce(context)),
                 "text/html; charset=utf-8"));
         routes.MapGet("/api/contracts", () =>
             Results.Json(application.Pipeline.Wiring(), JsonDefaults.Options));

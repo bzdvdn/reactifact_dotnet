@@ -6,89 +6,9 @@ namespace Reactifact;
 
 internal sealed partial class Runtime
 {
-    private static async Task DrainOutboxAsync(TurnState state, Context context)
-    {
-        var dispatcher = state.Dispatcher;
-        if (dispatcher is null)
-        {
-            return;
-        }
-        var logger = ReactifactLog.CreateLogger(state.Resources, "Reactifact.Outbox");
-        var retry = state.OutboxRetry ?? new OutboxRetryPolicy();
-        var maxAttempts = Math.Max(1, retry.MaxAttempts);
-        var pending = context.PendingActions();
-        foreach (var original in pending)
-        {
-            var action = original;
-            for (var attempt = 1; attempt <= maxAttempts; attempt++)
-            {
-                try
-                {
-                    await dispatcher.DispatchAsync(action, state.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (state.Token.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    if (attempt < maxAttempts)
-                    {
-                        logger.LogWarning(ex,
-                            "outbox dispatch failed action={ActionId} kind={Kind} attempt={Attempt} retrying=true",
-                            action.Id, action.Data.Kind, attempt);
-                        action = MarkAction(context, action, ActionStatus.Pending, ex.Message, incrementAttempt: true);
-                        var delay = retry.DelayBeforeRetry(attempt);
-                        if (delay > TimeSpan.Zero)
-                        {
-                            await Task.Delay(delay, state.Token).ConfigureAwait(false);
-                        }
-                        continue;
-                    }
-                    logger.LogError(ex,
-                        "outbox dispatch failed action={ActionId} kind={Kind} attempt={Attempt} retrying=false",
-                        action.Id, action.Data.Kind, attempt);
-                    action = MarkAction(context, action, ActionStatus.Failed, ex.Message, incrementAttempt: true);
-                    var callback = state.OnDispatchError;
-                    if (callback is not null)
-                    {
-                        try
-                        {
-                            callback(action, ex);
-                        }
-                        catch (Exception)
-                        {
-                            // Observability is best-effort and must never break the run.
-                        }
-                    }
-                    throw;
-                }
-                logger.LogDebug("outbox dispatched action={ActionId} kind={Kind}",
-                    action.Id, action.Data.Kind);
-                MarkAction(context, action, ActionStatus.Dispatched, null, incrementAttempt: false);
-                break;
-            }
-        }
-    }
-
-    private static Artifact<PendingAction> MarkAction(
-        Context context,
-        Artifact<PendingAction> action,
-        ActionStatus status,
-        string? error,
-        bool incrementAttempt)
-    {
-        var updated = action.Data with
-        {
-            Status = status,
-            Error = error,
-            Attempts = action.Data.Attempts + (incrementAttempt ? 1 : 0),
-        };
-        var patch = new Patch { Author = "outbox" };
-        patch.Operations.Add(new UpdateOperation(action.Id, updated, action.Version));
-        context.ApplyPatch(patch);
-        return context.Require<PendingAction>(action.Id);
-    }
+    private static Task DrainOutboxAsync(TurnState state, Context context) =>
+        OutboxDrainer.DrainAsync(
+            context, state.Dispatcher, state.OutboxRetry, state.OnDispatchError, state.Resources, state.Token);
 
     private static string ReturnId(ArtifactEvent? trigger, RuntimeResources resources, object data)
     {
@@ -144,5 +64,101 @@ internal sealed partial class Runtime
                 question with { Status = QuestionStatus.Answered }, questionArtifact.Version));
             context.ApplyPatch(patch);
         }
+    }
+}
+
+/// <summary>Shared outbox drain used by the runtime and explicit application flush.</summary>
+internal static class OutboxDrainer
+{
+    public static async Task<int> DrainAsync(
+        Context context,
+        IOutboxDispatcher? dispatcher,
+        OutboxRetryPolicy? retryPolicy,
+        Action<Artifact<PendingAction>, Exception>? onDispatchError,
+        RuntimeResources resources,
+        CancellationToken cancellationToken)
+    {
+        if (dispatcher is null)
+        {
+            return 0;
+        }
+        var logger = ReactifactLog.CreateLogger(resources, "Reactifact.Outbox");
+        var retry = retryPolicy ?? new OutboxRetryPolicy();
+        retry.Validate();
+        var maxAttempts = Math.Max(1, retry.MaxAttempts);
+        var pending = context.PendingActions();
+        var processed = 0;
+        foreach (var original in pending)
+        {
+            var action = original;
+            processed++;
+            for (var attempt = 1; attempt <= maxAttempts; attempt++)
+            {
+                try
+                {
+                    await dispatcher.DispatchAsync(action, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    if (attempt < maxAttempts)
+                    {
+                        logger.LogWarning(ex,
+                            "outbox dispatch failed action={ActionId} kind={Kind} attempt={Attempt} retrying=true",
+                            action.Id, action.Data.Kind, attempt);
+                        action = MarkAction(context, action, ActionStatus.Pending, ex.Message, incrementAttempt: true);
+                        var delay = retry.DelayBeforeRetry(attempt);
+                        if (delay > TimeSpan.Zero)
+                        {
+                            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                        }
+                        continue;
+                    }
+                    logger.LogError(ex,
+                        "outbox dispatch failed action={ActionId} kind={Kind} attempt={Attempt} retrying=false",
+                        action.Id, action.Data.Kind, attempt);
+                    action = MarkAction(context, action, ActionStatus.Failed, ex.Message, incrementAttempt: true);
+                    if (onDispatchError is not null)
+                    {
+                        try
+                        {
+                            onDispatchError(action, ex);
+                        }
+                        catch (Exception)
+                        {
+                            // Observability is best-effort and must never break the run.
+                        }
+                    }
+                    throw;
+                }
+                logger.LogDebug("outbox dispatched action={ActionId} kind={Kind}",
+                    action.Id, action.Data.Kind);
+                MarkAction(context, action, ActionStatus.Dispatched, null, incrementAttempt: false);
+                break;
+            }
+        }
+        return processed;
+    }
+
+    private static Artifact<PendingAction> MarkAction(
+        Context context,
+        Artifact<PendingAction> action,
+        ActionStatus status,
+        string? error,
+        bool incrementAttempt)
+    {
+        var updated = action.Data with
+        {
+            Status = status,
+            Error = error,
+            Attempts = action.Data.Attempts + (incrementAttempt ? 1 : 0),
+        };
+        var patch = new Patch { Author = "outbox" };
+        patch.Operations.Add(new UpdateOperation(action.Id, updated, action.Version));
+        context.ApplyPatch(patch);
+        return context.Require<PendingAction>(action.Id);
     }
 }

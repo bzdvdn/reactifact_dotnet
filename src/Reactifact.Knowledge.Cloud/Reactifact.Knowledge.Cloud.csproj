@@ -15,6 +15,6 @@
     <ProjectReference Include="..\Reactifact\Reactifact.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="AWSSDK.S3" Version="4.0.13.1" />
+    <PackageReference Include="AWSSDK.S3" />
   </ItemGroup>
 </Project>

@@ -18,6 +18,7 @@ public sealed class Application
     {
         _pipeline = pipeline;
         _config = config ?? new RunConfig();
+        _config.Validate();
         _resources = resources ?? _config.Resources ?? new RuntimeResources(_config.Services);
         _overrides = overrides?.ToArray() ?? [];
         _resourceContext = resourceContext ?? new ResourceContext();
@@ -96,6 +97,7 @@ public sealed class Application
             Dispatcher = dispatcher ?? source.Dispatcher,
             OutboxRetry = source.OutboxRetry,
             OnDispatchError = source.OnDispatchError,
+            TraceSaveTimeout = source.TraceSaveTimeout,
         };
 
     /// <summary>
@@ -194,6 +196,48 @@ public sealed class Application
             context.Create(manifest, id);
         }
     }
+
+    /// <summary>
+    /// Drains committed <see cref="PendingAction"/> artifacts without running flow
+    /// nodes (for startup/manual recovery or an application-owned timer/worker).
+    /// Returns the number of pending actions processed; the same at-least-once
+    /// and <see cref="IOutboxDispatcher"/> idempotency contract applies.
+    /// </summary>
+    public async Task<int> FlushPendingActionsAsync(
+        Context context,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (_config.Dispatcher is null)
+        {
+            return 0;
+        }
+        context.BeginRun();
+        try
+        {
+            var effective = context.Resources ?? _resources;
+            if (_overrides.Count > 0)
+            {
+                effective = effective.WithOverrides(_overrides.ToDictionary(pair => pair.Key, pair => pair.Value));
+            }
+            using var runScope = effective.BeginRun(_config.Budget, new UsageTracker());
+            return await OutboxDrainer.DrainAsync(
+                context,
+                _config.Dispatcher,
+                _config.OutboxRetry,
+                _config.OnDispatchError,
+                effective,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            context.EndRun();
+        }
+    }
+
+    /// <summary>Synchronously drains pending outbox actions; prefer <see cref="FlushPendingActionsAsync"/>.</summary>
+    public int FlushPendingActions(Context context) =>
+        FlushPendingActionsAsync(context).GetAwaiter().GetResult();
 
     /// <summary>Synchronously seeds one artifact and runs to quiescence.</summary>
     public RunResult Run<T>(T seed) where T : notnull => RunAsync(seed).GetAwaiter().GetResult();

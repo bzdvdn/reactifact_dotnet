@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Reactifact;
 
 /// <summary>
@@ -11,13 +13,19 @@ namespace Reactifact;
 /// typed registrations (including application/scenario overrides), then the
 /// fallback <see cref="IServiceProvider"/>. Custom resources can still be
 /// registered as typed resources without touching the service provider.
+/// Collection mutations are thread-safe, but registrations are resolved live:
+/// configure resources before starting concurrent runs (or use per-run
+/// <see cref="RunConfig.ResourcesFactory"/> / immutable overrides) so an
+/// in-flight run does not observe a mid-run registry change.
 /// </remarks>
 public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisposable
 {
-    private readonly Dictionary<object, object> _typed = new();
+    private readonly ConcurrentDictionary<object, object> _typed = new();
+    private readonly object _ownedGate = new();
     private readonly List<object> _owned = [];
+    private readonly object _extrasGate = new();
     private readonly Dictionary<string, object?> _extras = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ISource> _sources = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ISource> _sources = new(StringComparer.Ordinal);
     private readonly AsyncLocal<RunOverlay?> _run = new();
     private Budget? _budget;
     private UsageTracker? _usageTracker;
@@ -175,7 +183,10 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
         _typed[typeof(T)] = instance;
         if (owned)
         {
-            _owned.Add(instance);
+            lock (_ownedGate)
+            {
+                _owned.Add(instance);
+            }
         }
         return instance;
     }
@@ -191,7 +202,10 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
         _typed[key] = instance;
         if (owned)
         {
-            _owned.Add(instance);
+            lock (_ownedGate)
+            {
+                _owned.Add(instance);
+            }
         }
         return instance;
     }
@@ -260,14 +274,20 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     public void Set(string name, object? value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        _extras[name] = value;
+        lock (_extrasGate)
+        {
+            _extras[name] = value;
+        }
     }
 
     /// <summary>Reads a string-keyed extra value, or null when absent.</summary>
     public object? Get(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return _extras.TryGetValue(name, out var value) ? value : null;
+        lock (_extrasGate)
+        {
+            return _extras.TryGetValue(name, out var value) ? value : null;
+        }
     }
 
     /// <summary>Registered keys (CLR types and <see cref="ResourceKey{T}"/> instances) in registration order.</summary>
@@ -352,8 +372,12 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
 
     private async Task CloseAllAsync()
     {
-        var owned = _owned.ToArray();
-        _owned.Clear();
+        object[] owned;
+        lock (_ownedGate)
+        {
+            owned = _owned.ToArray();
+            _owned.Clear();
+        }
         var errors = new List<Exception>();
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         for (var index = owned.Length - 1; index >= 0; index--)
@@ -412,9 +436,12 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
         {
             copy._typed[pair.Key] = pair.Value;
         }
-        foreach (var pair in _extras)
+        lock (_extrasGate)
         {
-            copy._extras[pair.Key] = pair.Value;
+            foreach (var pair in _extras)
+            {
+                copy._extras[pair.Key] = pair.Value;
+            }
         }
         foreach (var pair in _sources)
         {

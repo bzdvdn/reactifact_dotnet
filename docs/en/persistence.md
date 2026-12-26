@@ -142,4 +142,6 @@ REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=p
 - `Context.At(version)` restores artifacts/versions but not the event queue or
   direct `Link` relations added outside patches.
 - SQLite/File stores are local-process stores; use PostgreSQL for shared
-  multi-worker deployments.
+  multi-worker deployments. `Microsoft.Data.Sqlite` has no true asynchronous
+  I/O, so SQLite async methods complete local DB work synchronously on the
+  calling thread while keeping the async contract/API shape stable.

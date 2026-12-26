@@ -8,7 +8,7 @@ attention for AOT publishing:
   source generator cannot lower (private nested types, generic methods/containing
   types, unsupported return shapes, etc.). Supported signatures are bound by
   `Reactifact.Generators` without per-call reflection. The generator reports
-  `REACTIFACT001` (Info) for every method that falls back.
+  `REACTIFACT001` (Warning) for every method that falls back.
 - `JsonDefaults` uses `DefaultJsonTypeInfoResolver` by default. AOT apps can
   prepend source-generated `JsonSerializerContext` metadata with
   `JsonDefaults.AddTypeInfoResolver(MyContext.Default)` during startup, and

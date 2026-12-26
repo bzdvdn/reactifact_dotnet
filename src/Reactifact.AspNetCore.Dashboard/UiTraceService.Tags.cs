@@ -129,7 +129,7 @@ internal sealed partial class UiTraceService
             }
             foreach (var pair in _annotations)
             {
-                if (_deleted.Contains(pair.Key) || !visible.Contains(pair.Key))
+                if (_deleted.ContainsKey(pair.Key) || !visible.Contains(pair.Key))
                 {
                     continue;
                 }
@@ -326,10 +326,11 @@ internal sealed partial class UiTraceService
         {
             return false;
         }
-        lock (_gate)
+        if (_deletion is not null)
         {
-            _deleted.Add(id);
+            return await _deletion.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
         }
+        _deleted[id] = 0;
         return true;
     }
 
@@ -340,13 +341,22 @@ internal sealed partial class UiTraceService
                 string.Equals(trace.SessionId, sessionId, StringComparison.Ordinal))
             .Select(trace => trace.Id)
             .ToArray();
-        lock (_gate)
+        var deleted = 0;
+        foreach (var id in ids)
         {
-            foreach (var id in ids)
+            if (_deletion is not null)
             {
-                _deleted.Add(id);
+                if (await _deletion.DeleteAsync(id, cancellationToken).ConfigureAwait(false))
+                {
+                    deleted++;
+                }
+            }
+            else
+            {
+                _deleted[id] = 0;
+                deleted++;
             }
         }
-        return ids.Length;
+        return deleted;
     }
 }

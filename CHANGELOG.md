@@ -63,6 +63,15 @@ feature line.
   (also on `ChromaIndex`), reports `SourceException.StatusCode`, and tolerates
   malformed collection metadata as unknown dimensions. Ported upstream Qdrant
   mock tests into `QdrantIndexTests`.
+- **Architecture hardening:** thread-safe `RuntimeResources`; per-session SQLite
+  turn locks; `Chat` keeps session locks owned by the turn producer across
+  stream aborts; explicit `Application.FlushPendingActionsAsync`/`FlushPendingActions`
+  for outbox recovery; configurable `RunConfig.TraceSaveTimeout` (default 2s);
+  early `Budget.Validate`/`RunConfig.Validate`; durable trace deletion via
+  `IAsyncTraceDeletionStore`; per-response nonce CSP without CDN or inline
+  handlers; async Knowledge state/cache (`IAsyncDocStore`, `IAsyncEmbeddingCache`,
+  `JsonDocStore.OpenAsync`, `SqliteDocStore` async path); central NuGet package
+  management (`Directory.Packages.props`); AOT smoke verifies the generated binder.
 - **Hardening:** secure-by-default authorization/body limits/task bounds on
   `MapA2A`; `Context` mutation guard during generation execution;
   `JsonDefaults.AddTypeInfoResolver` for AOT/source-generated JSON metadata;

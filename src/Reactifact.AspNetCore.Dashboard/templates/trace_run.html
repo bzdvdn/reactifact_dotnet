@@ -721,7 +721,7 @@ async function loadTree(){
       if(items.length){
         html+='<table><thead><tr><th>branch</th><th>run</th><th>outcome</th><th style="text-align:right">duration</th><th>started</th></tr></thead><tbody>';
         html+=items.map(function(c){
-          return '<tr onclick="location.href=\'__BASE__/traces/'+encodeURIComponent(c.id)+'\'" style="cursor:pointer">'+
+          return '<tr data-href="__BASE__/traces/'+encodeURIComponent(c.id)+'" style="cursor:pointer">'+
             '<td>'+escapeHtml(c.branch||'—')+'</td>'+
             '<td class="run-id">#'+escapeHtml(String(c.id).slice(0,8))+'</td>'+
             '<td>'+escapeHtml(c.outcome||'—')+'</td>'+
@@ -734,7 +734,11 @@ async function loadTree(){
   }catch(_){}
   if(!html){card.style.display='none';return;}
   card.style.display='block';
-  document.getElementById('tree').innerHTML=html;
+  const tree=document.getElementById('tree');
+  tree.innerHTML=html;
+  tree.querySelectorAll('tr[data-href]').forEach(function(row){
+    row.addEventListener('click',function(){location.href=row.dataset.href;});
+  });
 }
 function decisionTime(d){
   try{
@@ -1274,19 +1278,9 @@ function llmHtml(c){
 const DIAGRAMS=[];
 const ARTIFACTS={};
 let mermaidPromise=null;
-function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('offline'));document.head.appendChild(s);});}
 function loadMermaid(){
   if(window.mermaid&&typeof window.mermaid.initialize==='function')return Promise.resolve(window.mermaid);
-  if(mermaidPromise)return mermaidPromise;
-  mermaidPromise=(async()=>{
-    try{await loadScript('https://cdn.jsdelivr.net/npm/mermaid@11.6.0/dist/mermaid.min.js');
-      if(window.mermaid&&typeof window.mermaid.initialize==='function')return window.mermaid;}catch(_){}
-    const mod=await import('https://cdn.jsdelivr.net/npm/mermaid@11/+esm');
-    const m=mod.default||mod;
-    if(!m||typeof m.initialize!=='function')throw new Error('offline');
-    return m;
-  })().catch(err=>{mermaidPromise=null;throw err;});
-  return mermaidPromise;
+  return Promise.reject(new Error('offline'));
 }
 function mermaidConfig(){
   // Match the contracts artifact graph: the default Mermaid theme handles

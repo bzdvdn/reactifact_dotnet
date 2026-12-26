@@ -110,10 +110,11 @@ All connectors implement `IConnector`; listing connectors also implement
   `chunk_index`.
 - `HashEmbedder` — deterministic offline vectors; `ProviderEmbedder` — wraps
   `IEmbedder` with dimension validation; `CachingEmbedder` with
-  `InMemoryEmbeddingCache` / `FileEmbeddingCache`.
+  `InMemoryEmbeddingCache` / `FileEmbeddingCache` (`IAsyncEmbeddingCache` async path).
 - `PointIds.ChunkPointId` produces deterministic UUIDv5 ids so re-ingestion
   updates rather than duplicates.
-- `IDocStore`: `JsonDocStore`, `SqliteDocStore` (fingerprints + run history).
+- `IDocStore`: `JsonDocStore` (`OpenAsync`, `IAsyncDocStore`), `SqliteDocStore`
+  (`IAsyncDocStore`, fingerprints + run history).
 - `IDocumentArchive`: `InMemoryDocumentArchive`, `SqliteDocumentArchive`,
   `PostgresDocumentArchive`.
 - `RunRecord` history and `IDocStore.Snapshot` power status endpoints.

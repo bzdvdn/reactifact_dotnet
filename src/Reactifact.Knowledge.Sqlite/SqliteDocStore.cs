@@ -5,7 +5,7 @@ using Reactifact.Internal;
 namespace Reactifact.Knowledge;
 
 /// <summary>SQLite-backed incremental doc store with run history.</summary>
-public sealed class SqliteDocStore : IDocStore
+public sealed class SqliteDocStore : IAsyncDocStore
 {
     private const string MigrationComponent = "knowledge.docstore";
 
@@ -287,6 +287,40 @@ public sealed class SqliteDocStore : IDocStore
             }
             return result;
         }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<DocEntry?> EntryAsync(
+        string sourceId, string signature, string uri, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask<DocEntry?>(Task.Run(() => Entry(sourceId, signature, uri), cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> CommitAsync(
+        string sourceId,
+        string signature,
+        IReadOnlyDictionary<string, DocEntry> current,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask<int>(Task.Run(() => Commit(sourceId, signature, current), cancellationToken));
+    }
+
+    /// <inheritdoc />
+    public ValueTask SaveAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask RecordRunAsync(
+        string sourceId, RunRecord record, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask(Task.Run(() => RecordRun(sourceId, record), cancellationToken));
     }
 
     private static int CountDocuments(SqliteConnection connection, string source)

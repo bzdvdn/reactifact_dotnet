@@ -191,6 +191,9 @@ content-addressed (`ManifestSha256`) и предварительно засев�
 - `PendingAction` записывает внешний побочный эффект как состояние.
   Настроенный `IOutboxDispatcher` доставляет его после коммита;
   `OutboxRetryPolicy` повторяет с backoff, `OnDispatchError` получает ошибки.
+  `Application.FlushPendingActionsAsync` дренирует ожидающие действия без
+  запуска узлов для старта/ручного восстановления; доставка at-least-once,
+  диспетчер должен быть идемпотентным по ключу.
 
 ## Источники (`ISource`)
 

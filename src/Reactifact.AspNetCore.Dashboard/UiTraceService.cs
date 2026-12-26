@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -11,18 +12,20 @@ internal sealed partial class UiTraceService
     private readonly ITraceStore _store;
     private readonly ITraceQueryStore? _query;
     private readonly ITraceReviewStore? _review;
+    private readonly IAsyncTraceDeletionStore? _deletion;
     private readonly IReadOnlyList<TraceColumn> _columns;
     private readonly object _gate = new();
     private readonly Dictionary<string, string> _tagColors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Dictionary<string, object?>>> _annotations =
         new(StringComparer.Ordinal);
-    private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _deleted = new(StringComparer.Ordinal);
 
     public UiTraceService(ITraceStore store, IReadOnlyList<TraceColumn>? columns = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _query = store as ITraceQueryStore;
         _review = store as ITraceReviewStore;
+        _deletion = store as IAsyncTraceDeletionStore;
         _columns = columns ?? [];
     }
 

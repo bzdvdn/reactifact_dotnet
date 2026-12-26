@@ -79,9 +79,27 @@ public sealed class Chat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         var sid = string.IsNullOrWhiteSpace(sessionId) ? Guid.NewGuid().ToString("N") : sessionId;
-        using var lease = await _locks.AcquireAsync(sid, cancellationToken).ConfigureAwait(false);
-        await using var distributed = await AcquireDistributedAsync(sid, cancellationToken).ConfigureAwait(false);
-        await CheckAccessAsync(sid, ownerId, cancellationToken).ConfigureAwait(false);
+        var lease = await _locks.AcquireAsync(sid, cancellationToken).ConfigureAwait(false);
+        IAsyncDisposable distributed;
+        try
+        {
+            distributed = await AcquireDistributedAsync(sid, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+        try
+        {
+            await CheckAccessAsync(sid, ownerId, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await distributed.DisposeAsync().ConfigureAwait(false);
+            lease.Dispose();
+            throw;
+        }
         var channel = Channel.CreateBounded<ChatEvent>(new BoundedChannelOptions(_options.StreamBufferCapacity)
         {
             SingleReader = true,
@@ -90,7 +108,11 @@ public sealed class Chat
             FullMode = BoundedChannelFullMode.Wait,
         });
         using var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var producer = ProduceAsync(sid, message, ownerId, channel.Writer, producerCts.Token);
+        // The producer owns the session locks: if a step ignores cancellation and
+        // the enumerator gives up after StreamShutdownGrace, the session stays
+        // locked until that producer actually finishes instead of racing a new turn.
+        var producer = ProduceAsync(
+            sid, message, ownerId, channel.Writer, lease, distributed, producerCts.Token);
         try
         {
             yield return new ChatEvent { Kind = ChatEventKind.Session, SessionId = sid };
@@ -117,6 +139,7 @@ public sealed class Chat
             catch (TimeoutException)
             {
                 // A step ignored cancellation; detach rather than hanging the enumerator abort.
+                // The producer still owns and releases the session locks when it finishes.
                 _ = producer.ContinueWith(
                     static task => _ = task.Exception,
                     CancellationToken.None,
@@ -131,6 +154,8 @@ public sealed class Chat
         string message,
         string? ownerId,
         ChannelWriter<ChatEvent> writer,
+        IDisposable lease,
+        IAsyncDisposable distributed,
         CancellationToken cancellationToken)
     {
         try
@@ -153,6 +178,14 @@ public sealed class Chat
         finally
         {
             writer.TryComplete();
+            try
+            {
+                await distributed.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                lease.Dispose();
+            }
         }
     }
 

@@ -117,7 +117,20 @@ public class DashboardSecurityTests
             Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
             Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
             Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
-            Assert.Contains("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+            var csp = response.Headers.GetValues("Content-Security-Policy").Single();
+            Assert.Contains("frame-ancestors 'none'", csp);
+            Assert.DoesNotContain("cdn.jsdelivr.net", csp);
+            Assert.DoesNotContain("script-src 'self' 'unsafe-inline'", csp);
+            Assert.Contains("script-src 'self' 'nonce-", csp);
+            var nonceStart = csp.IndexOf("'nonce-", StringComparison.Ordinal);
+            var nonceEnd = csp.IndexOf('\'', nonceStart + 7);
+            var nonce = csp[(nonceStart + 7)..nonceEnd];
+            if (path is "/traces" or "/contracts")
+            {
+                var html = await response.Content.ReadAsStringAsync();
+                Assert.Contains($"nonce=\"{nonce}\"", html);
+                Assert.DoesNotContain("onclick=", html);
+            }
         }
     }
 

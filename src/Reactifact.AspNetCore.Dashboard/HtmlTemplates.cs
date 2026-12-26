@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 
 namespace Reactifact.AspNetCore;
@@ -13,14 +14,25 @@ internal static partial class HtmlTemplates
     [GeneratedRegex(@"__([A-Z][A-Z0-9_]*)__", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyPattern();
 
+    [GeneratedRegex(@"<(script|style)(?=[\s>])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NonceTagPattern();
+
     public static string Render(
         string name,
         IReadOnlyDictionary<string, string> values,
-        string? overrideDirectory = null)
+        string? overrideDirectory = null,
+        string? nonce = null)
     {
         var template = LoadRaw(name, overrideDirectory);
         template = MustachePattern().Replace(template, match => Resolve(name, values, match.Groups[1].Value));
-        return LegacyPattern().Replace(template, match => Resolve(name, values, match.Groups[1].Value));
+        template = LegacyPattern().Replace(template, match => Resolve(name, values, match.Groups[1].Value));
+        if (!string.IsNullOrEmpty(nonce))
+        {
+            var encoded = WebUtility.HtmlEncode(nonce);
+            template = NonceTagPattern().Replace(
+                template, match => $"<{match.Groups[1].Value} nonce=\"{encoded}\"");
+        }
+        return template;
     }
 
     public static string LoadRaw(string name, string? overrideDirectory = null)

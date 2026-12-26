@@ -54,9 +54,11 @@ services не зарегистрированы, а требование не з�
 анонимное развёртывание было заметно; `StarterApp` — явный локальный
 demo-opt-out с тем же предупреждением. Ответы дашборда отправляют
 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-`Referrer-Policy: no-referrer`, `Cache-Control: no-store` и ограничивающий
-`Content-Security-Policy`, а JSON-эндпоинты мутаций принимают не более 256 КиБ
-(HTTP 413). A2A также ограничивает тело запроса (`MaxRequestBodyBytes`, по
+`Referrer-Policy: no-referrer`, `Cache-Control: no-store` и
+`Content-Security-Policy` с per-response nonce (`script-src`/`style-src`
+разрешают только same-origin nonce-ресурсы; без CDN и inline-обработчиков;
+style-атрибуты ограничены через `style-src-attr`), а JSON-эндпоинты мутаций
+принимают не более 256 КиБ (HTTP 413). A2A также ограничивает тело запроса (`MaxRequestBodyBytes`, по
 умолчанию 1 МиБ, HTTP 413) и число задач (`MaxTasks`). Детали исключений в
 HTTP-ответах по умолчанию скрыты (`ExposeErrorDetails = false`).
 
@@ -164,12 +166,18 @@ retention при конкурентной записи трасс и конку�
 - `IOutboxDispatcher` получает закоммиченные действия; `OutboxRetryPolicy`
   управляет `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`;
   `OnDispatchError` наблюдает исчерпанные попытки.
+  `Application.FlushPendingActionsAsync` дренирует закоммиченные действия на
+  старте или по таймеру приложения без запуска узлов. Доставка at-least-once:
+  диспетчер должен быть идемпотентным по `PendingAction.IdempotencyKey`.
 - `ActionStatus` (`Pending`, `Dispatched`, `Failed`), `Attempts`, `Error` и
   типизированный payload хранятся в артефакте. `Context.RetryAction(id)`
   сбрасывает проваленное действие.
 
 ## Бюджеты, отмена и изоляция ошибок
 
+- `Budget.Validate()` и `RunConfig.Validate()` отклоняют отрицательные лимиты,
+  нефинитную стоимость, некорректную конкурентность/итерации и отрицательный
+  trace save timeout на границе приложения/запуска до начала работы.
 - `Budget { MaxRuns, MaxIterations, MaxDuration, MaxTokens, MaxCost }`
   останавливает зацикливание с явными исходами (`BudgetRunsExceeded`,
   `BudgetTimeExceeded`, `IterationsExhausted`, `BudgetTokensExceeded`,

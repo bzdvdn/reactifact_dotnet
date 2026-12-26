@@ -45,4 +45,29 @@ public sealed class RunConfig
 
     /// <summary>Optional best-effort callback invoked after an outbox action exhausts its attempts and is marked failed.</summary>
     public Action<Artifact<PendingAction>, Exception>? OnDispatchError { get; init; }
+
+    /// <summary>
+    /// Maximum time the runtime waits for the trace store save when finishing a
+    /// run (default 2 seconds). Saves are best-effort and never fail the run.
+    /// </summary>
+    public TimeSpan TraceSaveTimeout { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Validates run configuration values, throwing early on invalid settings.</summary>
+    public void Validate()
+    {
+        ArgumentNullException.ThrowIfNull(Budget);
+        Budget.Validate();
+        if (MaxIterations < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxIterations), "MaxIterations must be >= 1");
+        }
+        if (MaxConcurrency < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxConcurrency), "MaxConcurrency must be >= 1");
+        }
+        if (TraceSaveTimeout < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(TraceSaveTimeout), "TraceSaveTimeout must be >= zero");
+        }
+    }
 }

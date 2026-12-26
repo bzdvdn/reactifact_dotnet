@@ -43,6 +43,8 @@ type Reactifact.Application : System.Object
   prop Reactifact.CompiledFlow Pipeline { get; }
   prop Reactifact.ResourceContext ResourceContext { get; }
   prop Reactifact.RuntimeResources Resources { get; }
+  method System.Int32 FlushPendingActions(Reactifact.Context)
+  method System.Threading.Tasks.Task<System.Int32> FlushPendingActionsAsync(Reactifact.Context, System.Threading.CancellationToken)
   method Reactifact.Application Override<T>(T)
   method Reactifact.RunResult Run(Reactifact.Context)
   method Reactifact.RunResult Run<T>(T)
@@ -289,6 +291,7 @@ type Reactifact.Budget : System.Object | System.IEquatable<Reactifact.Budget>
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
   method virtual System.String ToString()
+  method System.Void Validate()
   method static System.Boolean op_Equality(Reactifact.Budget, Reactifact.Budget)
   method static System.Boolean op_Inequality(Reactifact.Budget, Reactifact.Budget)
 type Reactifact.Calibration : System.Object
@@ -1220,6 +1223,8 @@ type Reactifact.IAsyncSessionStore : void | Reactifact.ISessionStore
   method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.String>> ListAsync(System.Threading.CancellationToken)
   method abstract System.Threading.Tasks.ValueTask<Reactifact.Context> LoadAsync(System.String, System.Threading.CancellationToken)
   method abstract System.Threading.Tasks.ValueTask SaveAsync(System.String, Reactifact.Context, System.Threading.CancellationToken)
+type Reactifact.IAsyncTraceDeletionStore : void
+  method abstract System.Threading.Tasks.ValueTask<System.Boolean> DeleteAsync(System.String, System.Threading.CancellationToken)
 type Reactifact.IAsyncTraceQueryStore : void | Reactifact.ITraceQueryStore, Reactifact.ITraceStore
   method abstract System.Threading.Tasks.ValueTask<Reactifact.TracePage> QueryAsync(Reactifact.TraceQuery, System.Threading.CancellationToken)
 type Reactifact.IAsyncTraceReviewStore : void | Reactifact.ITraceReviewStore
@@ -1383,13 +1388,14 @@ type Reactifact.InMemorySessionStore : System.Object | Reactifact.IAsyncConcurre
   method System.Threading.Tasks.ValueTask<System.Boolean> TryClaimOwnerAsync(System.String, System.String, System.Threading.CancellationToken)
   method System.Boolean TrySave(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Int64&)
   method System.Threading.Tasks.ValueTask<System.ValueTuple<System.Boolean, System.Int64>> TrySaveAsync(System.String, Reactifact.Context, System.Nullable<System.Int64>, System.Threading.CancellationToken)
-type Reactifact.InMemoryTraceStore : System.Object | Reactifact.IAsyncTraceQueryStore, Reactifact.IAsyncTraceReviewStore, Reactifact.IAsyncTraceStore, Reactifact.ITraceQueryStore, Reactifact.ITraceReviewStore, Reactifact.ITraceStore
+type Reactifact.InMemoryTraceStore : System.Object | Reactifact.IAsyncTraceDeletionStore, Reactifact.IAsyncTraceQueryStore, Reactifact.IAsyncTraceReviewStore, Reactifact.IAsyncTraceStore, Reactifact.ITraceQueryStore, Reactifact.ITraceReviewStore, Reactifact.ITraceStore
   ctor (System.Nullable<System.Int32>)
   prop System.Nullable<System.Int32> MaxTraces { get; }
   method System.Collections.Generic.IReadOnlyList<Reactifact.TraceTagAssignment> Annotations(System.String)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.TraceTagAssignment>> AnnotationsAsync(System.String, System.Threading.CancellationToken)
   method System.Void Clear()
   method System.Threading.Tasks.ValueTask ClearAsync(System.Threading.CancellationToken)
+  method System.Threading.Tasks.ValueTask<System.Boolean> DeleteAsync(System.String, System.Threading.CancellationToken)
   method System.Void DeleteTag(System.String)
   method System.Threading.Tasks.ValueTask DeleteTagAsync(System.String, System.Threading.CancellationToken)
   method Reactifact.RunTrace Get(System.String)
@@ -2047,6 +2053,7 @@ type Reactifact.OutboxRetryPolicy : System.Object | System.IEquatable<Reactifact
   method virtual System.Boolean Equals(System.Object)
   method virtual System.Int32 GetHashCode()
   method virtual System.String ToString()
+  method System.Void Validate()
   method static System.Boolean op_Equality(Reactifact.OutboxRetryPolicy, Reactifact.OutboxRetryPolicy)
   method static System.Boolean op_Inequality(Reactifact.OutboxRetryPolicy, Reactifact.OutboxRetryPolicy)
 type Reactifact.OutputWiring : System.Object | System.IEquatable<Reactifact.OutputWiring>
@@ -2623,8 +2630,10 @@ type Reactifact.RunConfig : System.Object
   prop Reactifact.RuntimeResources Resources { get; set; }
   prop System.Func<Reactifact.ResourceContext, Reactifact.RuntimeResources> ResourcesFactory { get; set; }
   prop System.IServiceProvider Services { get; set; }
+  prop System.TimeSpan TraceSaveTimeout { get; set; }
   prop Reactifact.ITraceStore TraceStore { get; set; }
   prop System.Boolean Traces { get; set; }
+  method System.Void Validate()
 type Reactifact.RunOutcome : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   enum-value Completed
   enum-value IterationsExhausted

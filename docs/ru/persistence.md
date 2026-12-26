@@ -142,4 +142,6 @@ REACTIFACT_TEST_POSTGRES="Host=127.0.0.1;Port=55432;Username=postgres;Database=p
 - `Context.At(version)` восстанавливает артефакты/версии, но не очередь событий
   и не прямые `Link`, добавленные вне патчей.
 - SQLite/File хранилища локальны для процесса; для нескольких воркеров
-  используйте PostgreSQL.
+  используйте PostgreSQL. В `Microsoft.Data.Sqlite` нет настоящего async I/O,
+  поэтому async-методы SQLite выполняют локальную работу с БД синхронно в
+  вызывающем потоке, сохраняя стабильный async-контракт API.

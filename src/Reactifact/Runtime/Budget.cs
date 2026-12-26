@@ -24,4 +24,29 @@ public sealed record Budget
     /// pricer is configured.
     /// </summary>
     public double? MaxCost { get; init; }
+
+    /// <summary>Validates limit values, throwing early for negative or non-finite limits.</summary>
+    public void Validate()
+    {
+        if (MaxRuns is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxRuns), "MaxRuns must be >= 0");
+        }
+        if (MaxIterations is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxIterations), "MaxIterations must be >= 0");
+        }
+        if (MaxTokens is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxTokens), "MaxTokens must be >= 0");
+        }
+        if (MaxDuration is { } duration && duration < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxDuration), "MaxDuration must be >= zero");
+        }
+        if (MaxCost is { } cost && (double.IsNaN(cost) || double.IsInfinity(cost) || cost < 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxCost), "MaxCost must be finite and >= 0");
+        }
+    }
 }

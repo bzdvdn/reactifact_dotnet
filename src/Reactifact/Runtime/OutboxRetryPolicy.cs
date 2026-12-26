@@ -12,13 +12,9 @@ public sealed record OutboxRetryPolicy
     /// <summary>Exponential multiplier applied to the delay after each failed attempt (default 2).</summary>
     public double BackoffMultiplier { get; init; } = 2.0;
 
-    /// <summary>Computes the delay before retrying after the given failed attempt number (1-based).</summary>
-    public TimeSpan DelayBeforeRetry(int failedAttempt)
+    /// <summary>Validates the retry policy configuration.</summary>
+    public void Validate()
     {
-        if (failedAttempt < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(failedAttempt), "failedAttempt must be at least 1");
-        }
         if (MaxAttempts < 1)
         {
             throw new InvalidOperationException("MaxAttempts must be at least 1");
@@ -27,6 +23,16 @@ public sealed record OutboxRetryPolicy
         {
             throw new InvalidOperationException("invalid backoff configuration");
         }
+    }
+
+    /// <summary>Computes the delay before retrying after the given failed attempt number (1-based).</summary>
+    public TimeSpan DelayBeforeRetry(int failedAttempt)
+    {
+        if (failedAttempt < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(failedAttempt), "failedAttempt must be at least 1");
+        }
+        Validate();
         if (InitialDelay == TimeSpan.Zero || BackoffMultiplier == 0)
         {
             return TimeSpan.Zero;

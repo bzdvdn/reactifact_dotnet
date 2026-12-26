@@ -27,7 +27,7 @@ internal sealed partial class UiTraceService
         }
         foreach (var trace in source)
         {
-            if (!_deleted.Contains(trace.Id) && TraceAccessScope.CanSee(trace))
+            if (!_deleted.ContainsKey(trace.Id) && TraceAccessScope.CanSee(trace))
             {
                 byId[trace.Id] = trace;
             }
@@ -37,7 +37,7 @@ internal sealed partial class UiTraceService
 
     public async Task<RunTrace?> FindAsync(string id, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(id) || _deleted.Contains(id))
+        if (string.IsNullOrWhiteSpace(id) || _deleted.ContainsKey(id))
         {
             return null;
         }

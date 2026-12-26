@@ -6,7 +6,8 @@ public sealed class InMemoryTraceStore :
     ITraceQueryStore,
     IAsyncTraceQueryStore,
     ITraceReviewStore,
-    IAsyncTraceReviewStore
+    IAsyncTraceReviewStore,
+    IAsyncTraceDeletionStore
 {
     private readonly object _gate = new();
     private readonly List<RunTrace> _traces = [];
@@ -149,6 +150,22 @@ public sealed class InMemoryTraceStore :
         cancellationToken.ThrowIfCancellationRequested();
         DeleteTag(name);
         return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        lock (_gate)
+        {
+            var removed = _traces.RemoveAll(trace => string.Equals(trace.Id, id, StringComparison.Ordinal)) > 0;
+            if (removed)
+            {
+                _assignments.Remove(id);
+            }
+            return ValueTask.FromResult(removed);
+        }
     }
 
     /// <inheritdoc />

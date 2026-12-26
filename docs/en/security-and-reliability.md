@@ -59,9 +59,11 @@ is left unset, mapping logs a `Reactifact.AspNetCore.Security` warning so
 accidental anonymous exposure is visible; `StarterApp` is an explicit local-demo
 opt-out and logs the same warning. The dashboard responses send
 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-`Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a restrictive
-`Content-Security-Policy`, and its JSON mutation endpoints accept at most 256
-KiB (HTTP 413). A2A also enforces `MaxRequestBodyBytes` (default 1 MiB, HTTP
+`Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a per-response
+nonce-based `Content-Security-Policy` (`script-src`/`style-src` allow only
+same-origin nonce-tagged resources; no CDN and no inline event handlers; style
+attributes are limited through `style-src-attr`), and its JSON mutation
+endpoints accept at most 256 KiB (HTTP 413). A2A also enforces `MaxRequestBodyBytes` (default 1 MiB, HTTP
 413) and `MaxTasks` retention. Error responses hide exception details by default
 (`ExposeErrorDetails = false`).
 
@@ -161,13 +163,19 @@ commit:
   `idempotencyKey` (`action:{key}` id).
 - `IOutboxDispatcher` receives committed actions; `OutboxRetryPolicy` controls
   `MaxAttempts`, `InitialDelay` and `BackoffMultiplier`; `OnDispatchError`
-  observes exhausted actions.
+  observes exhausted actions. `Application.FlushPendingActionsAsync` drains
+  committed actions on startup or from an application-owned timer without
+  running nodes. Delivery is at-least-once: dispatchers must be idempotent on
+  `PendingAction.IdempotencyKey`.
 - `ActionStatus` (`Pending`, `Dispatched`, `Failed`), `Attempts`, `Error` and
   typed payload are stored on the artifact. `Context.RetryAction(id)` resets a
   failed action.
 
 ## Budgets, cancellation and error isolation
 
+- `Budget.Validate()` and `RunConfig.Validate()` reject negative limits,
+  non-finite costs, invalid concurrency/iteration counts and negative trace
+  save timeouts at application/run boundaries before work starts.
 - `Budget { MaxRuns, MaxIterations, MaxDuration, MaxTokens, MaxCost }` stops
   runaway loops with explicit outcomes (`BudgetRunsExceeded`,
   `BudgetTimeExceeded`, `IterationsExhausted`, `BudgetTokensExceeded`,

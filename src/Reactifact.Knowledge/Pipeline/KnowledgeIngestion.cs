@@ -58,7 +58,10 @@ internal sealed class KnowledgeIngestion
             throw new ConfigException("batchSize must be >= 1");
         }
         var logger = ReactifactLog.CreateLogger("Reactifact.Knowledge.Pipeline");
-        var store = docStore ?? (incremental ? new JsonDocStore(statePath ?? JsonDocStore.DefaultPath()) : null);
+        var store = docStore ?? (incremental
+            ? await JsonDocStore.OpenAsync(statePath ?? JsonDocStore.DefaultPath(), cancellationToken)
+                .ConfigureAwait(false)
+            : null);
         var started = Stopwatch.StartNew();
         logger.LogInformation(
             "knowledge ingest started source={SourceId} incremental={Incremental} batch_size={BatchSize} concurrency={Concurrency}",
@@ -108,8 +111,9 @@ internal sealed class KnowledgeIngestion
             }
             if (store is not null)
             {
-                state.Deleted = store.Commit(_sourceId, signature, state.Entries);
-                store.Save();
+                state.Deleted = await store.CommitAsync(_sourceId, signature, state.Entries, cancellationToken)
+                    .ConfigureAwait(false);
+                await store.SaveAsync(cancellationToken).ConfigureAwait(false);
             }
             state.DurationMs = started.Elapsed.TotalMilliseconds;
             var cacheHitsAfter = (_embedder as CachingEmbedder)?.CacheHits ?? 0;
@@ -117,7 +121,7 @@ internal sealed class KnowledgeIngestion
             var report = state.ToReport(cacheHitsAfter - cacheHitsBefore, cacheMissesAfter - cacheMissesBefore);
             if (store is not null)
             {
-                store.RecordRun(_sourceId, new RunRecord
+                await store.RecordRunAsync(_sourceId, new RunRecord
                 {
                     At = DateTimeOffset.UtcNow.ToString("O"),
                     Ok = true,
@@ -129,7 +133,7 @@ internal sealed class KnowledgeIngestion
                     Deleted = report.DocumentsDeleted,
                     EmbedCacheHits = report.EmbedCacheHits,
                     EmbedCacheMisses = report.EmbedCacheMisses,
-                });
+                }, cancellationToken).ConfigureAwait(false);
             }
             Progress("done", documents: state.Documents, chunks: state.Indexed, failed: state.Failed);
             if (report.DocumentsFailed > 0)
@@ -154,13 +158,13 @@ internal sealed class KnowledgeIngestion
             logger.LogError(ex, "knowledge ingest failed source={SourceId}", _sourceId);
             if (store is not null)
             {
-                store.RecordRun(_sourceId, new RunRecord
+                await store.RecordRunAsync(_sourceId, new RunRecord
                 {
                     At = DateTimeOffset.UtcNow.ToString("O"),
                     Ok = false,
                     Error = ex.Message,
                     DurationSeconds = started.Elapsed.TotalSeconds,
-                });
+                }, cancellationToken).ConfigureAwait(false);
             }
             throw;
         }

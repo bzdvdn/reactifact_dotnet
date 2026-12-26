@@ -8,7 +8,7 @@ Reactifact пока не полностью готов к NativeAOT/trimming. В
   смог понизить source generator (private nested types, generic methods/types,
   неподдерживаемые return-формы и т.п.). Поддерживаемые сигнатуры биндятся
   `Reactifact.Generators` без reflection на каждый вызов. Для каждого fallback
-  генератор выдаёт `REACTIFACT001` (Info).
+  генератор выдаёт `REACTIFACT001` (Warning).
 - `JsonDefaults` по умолчанию использует `DefaultJsonTypeInfoResolver`. AOT-приложения
   могут добавить source-generated `JsonSerializerContext`-метаданные в начало
   цепочки через `JsonDefaults.AddTypeInfoResolver(MyContext.Default)` на старте

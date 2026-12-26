@@ -190,7 +190,9 @@ available for direct use.
   the next run bridges it to a typed artifact and wakes dependent nodes.
 - `PendingAction` records an external side effect as state. A configured
   `IOutboxDispatcher` dispatches after commit; `OutboxRetryPolicy` retries with
-  backoff and marks failures with `OnDispatchError`.
+  backoff and marks failures with `OnDispatchError`. `Application.FlushPendingActionsAsync`
+  drains pending actions without running nodes for startup/manual recovery;
+  delivery is at-least-once and dispatchers must be idempotent per key.
 
 ## Sources
 

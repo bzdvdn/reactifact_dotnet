@@ -16,7 +16,8 @@ public sealed partial class PostgresTraceStore :
     ITraceQueryStore,
     IAsyncTraceQueryStore,
     ITraceReviewStore,
-    IAsyncTraceReviewStore
+    IAsyncTraceReviewStore,
+    IAsyncTraceDeletionStore
 {
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private readonly string _connectionString;

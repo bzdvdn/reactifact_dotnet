@@ -11,7 +11,8 @@ internal static class ContractsPageHtml
         Application application,
         string basePath,
         string title = "Reactifact contracts",
-        string? templateDirectory = null)
+        string? templateDirectory = null,
+        string? nonce = null)
     {
         _ = basePath;
         var wiring = application.Pipeline.Wiring();
@@ -43,7 +44,7 @@ internal static class ContractsPageHtml
             ["WIRING"] = wiringHtml,
             ["GROUPS"] = groups,
             ["MERMAID_SOURCES"] = sourcesJson,
-        }, templateDirectory);
+        }, templateDirectory, nonce);
     }
 
     private static string BuildSummary(WiringReport wiring)
@@ -138,7 +139,7 @@ internal static class ContractsPageHtml
             builder.Append($"<details class=\"tree-stage\" id=\"stage-{Slug(stage.Name)}\" open data-search=\"{search}\">")
                 .Append("<summary class=\"stage-row\">")
                 .Append($"<span class=\"stage-name\">{Escape(stage.Name)}</span>")
-                .Append($"<a class=\"anchor\" href=\"#stage-{Slug(stage.Name)}\" onclick=\"event.stopPropagation()\" title=\"link to stage\">#</a>")
+                .Append($"<a class=\"anchor\" href=\"#stage-{Slug(stage.Name)}\" title=\"link to stage\">#</a>")
                 .Append("<span class=\"badge stage\">stage</span>")
                 .Append($"<span class=\"pill\">wake {Escape(UiTraceProjection.Snake(stage.Wake.ToString()))}</span>")
                 .Append(stage.Reopen ? "<span class=\"pill reopen\">reopen</span>" : "")
@@ -177,7 +178,7 @@ internal static class ContractsPageHtml
         return $"<details class=\"group tree-group tree-node contract-node\" id=\"{id}\" open data-search=\"{search}\">" +
                "<summary class=\"tree-row group-row\">" +
                $"<span class=\"tree-name\"><code>{Escape(node.Name)}</code></span>" +
-               $"<a class=\"anchor\" href=\"#{id}\" onclick=\"event.stopPropagation()\" title=\"link to node\">#</a>" +
+               $"<a class=\"anchor\" href=\"#{id}\" title=\"link to node\">#</a>" +
                $"{stage}<span class=\"badge accent\">node</span><span class=\"spacer\"></span>" +
                $"<span class=\"count\">{node.Inputs.Count} input(s)</span></summary>" +
                "<div class=\"tree-children node-body tree-step\">" +

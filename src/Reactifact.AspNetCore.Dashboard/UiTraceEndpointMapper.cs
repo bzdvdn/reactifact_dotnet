@@ -29,7 +29,7 @@ internal static class UiTraceEndpointMapper
             routeGroup.AddEndpointFilter(async (invocationContext, next) =>
             {
                 var httpContext = invocationContext.HttpContext;
-                DashboardSecurityHeaders.Apply(httpContext.Response);
+                DashboardSecurityHeaders.Apply(httpContext);
                 var owner = PrincipalResolver.Resolve(httpContext, ownerResolver);
                 using var scope = TraceAccessScope.Enter(owner, allowUnownedTraces);
                 return await next(invocationContext);
@@ -41,16 +41,18 @@ internal static class UiTraceEndpointMapper
         routes.MapGet("/traces/assets/favicon.svg", () =>
             Results.Text(HtmlTemplates.LoadRaw("favicon.svg", templateDirectory), "image/svg+xml"));
 
-        routes.MapGet("/traces", () => Html(HtmlTemplates.Render("traces.html",
+        routes.MapGet("/traces", (HttpContext context) => Html(HtmlTemplates.Render("traces.html",
             new Dictionary<string, string>
             {
                 ["BASE"] = baseUrl,
                 ["DASHBOARD_ID"] = JsonSerializer.Serialize(dashboardId ?? ""),
-            }, templateDirectory)));
-        routes.MapGet("/sessions", () => Html(HtmlTemplates.Render("sessions.html",
-            new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory)));
-        routes.MapGet("/hitl", () => Html(HtmlTemplates.Render("hitl.html",
-            new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory)));
+            }, templateDirectory, DashboardSecurityHeaders.EnsureNonce(context))));
+        routes.MapGet("/sessions", (HttpContext context) => Html(HtmlTemplates.Render("sessions.html",
+            new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory,
+            DashboardSecurityHeaders.EnsureNonce(context))));
+        routes.MapGet("/hitl", (HttpContext context) => Html(HtmlTemplates.Render("hitl.html",
+            new Dictionary<string, string> { ["BASE"] = baseUrl }, templateDirectory,
+            DashboardSecurityHeaders.EnsureNonce(context))));
         routes.MapGet("/sessions/{id}", async (string id, HttpContext context) =>
         {
             if (await service.TimelineAsync(id, context.RequestAborted).ConfigureAwait(false) is null)
@@ -61,7 +63,7 @@ internal static class UiTraceEndpointMapper
             {
                 ["BASE"] = baseUrl,
                 ["SESSION_ID"] = JsonSerializer.Serialize(id),
-            }, templateDirectory));
+            }, templateDirectory, DashboardSecurityHeaders.EnsureNonce(context)));
         });
         routes.MapGet("/traces/{id}", async (string id, HttpContext context) =>
         {
@@ -73,7 +75,7 @@ internal static class UiTraceEndpointMapper
             {
                 ["BASE"] = baseUrl,
                 ["RUN_ID"] = JsonSerializer.Serialize(id),
-            }, templateDirectory));
+            }, templateDirectory, DashboardSecurityHeaders.EnsureNonce(context)));
         });
 
         routes.MapGet("/api/ui/columns", () => Json(service.ListColumns()));

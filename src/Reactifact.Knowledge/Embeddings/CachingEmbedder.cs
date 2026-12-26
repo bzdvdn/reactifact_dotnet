@@ -44,7 +44,7 @@ public sealed class CachingEmbedder : IKnowledgeEmbedder
         var missing = new List<int>();
         for (var index = 0; index < chunks.Count; index++)
         {
-            var cached = _cache.Get(keys[index]);
+            var cached = await _cache.GetAsync(keys[index], cancellationToken).ConfigureAwait(false);
             if (cached is null)
             {
                 Interlocked.Increment(ref _misses);
@@ -64,7 +64,7 @@ public sealed class CachingEmbedder : IKnowledgeEmbedder
             {
                 var position = missing[i];
                 vectors[position] = computed[i];
-                _cache.Set(keys[position], computed[i]);
+                await _cache.SetAsync(keys[position], computed[i], cancellationToken).ConfigureAwait(false);
             }
         }
         return vectors.Select(vector => vector ?? throw new InvalidOperationException("embedding cache returned null")).ToArray();

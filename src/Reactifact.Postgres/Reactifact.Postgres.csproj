@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Npgsql" Version="11.0.0" />
+    <PackageReference Include="Npgsql" />
     <InternalsVisibleTo Include="Reactifact.Tests" />
   </ItemGroup>
 

@@ -125,4 +125,29 @@ public class OutboxHardeningTests
         Assert.Throws<InvalidOperationException>(() =>
             new OutboxRetryPolicy { MaxAttempts = 0 }.DelayBeforeRetry(1));
     }
+
+    [Fact]
+    public async Task Application_Flushes_Pending_Actions_Without_Running_Flow()
+    {
+        var dispatcher = new Dispatcher(failuresBeforeSuccess: 0);
+        var app = BuildFlow().BuildApplication(new RunConfig { Dispatcher = dispatcher });
+        var context = new Context();
+        context.Create(new Seed("hi"), "seed");
+        context.ApplyPatch(new Patch().Create(new PendingAction
+        {
+            IdempotencyKey = "notify:flush",
+            Kind = "notification",
+            Payload = new Notification("hello"),
+            PayloadType = ArtifactTypes.IdOf(typeof(Notification)),
+        }, "action:notify:flush"));
+
+        var flushed = await app.FlushPendingActionsAsync(context);
+
+        Assert.Equal(1, flushed);
+        Assert.Equal(1, dispatcher.Calls);
+        Assert.Equal(ActionStatus.Dispatched,
+            context.Require<PendingAction>("action:notify:flush").Data.Status);
+        Assert.Equal(0, await app.FlushPendingActionsAsync(context));
+        Assert.Equal(1, dispatcher.Calls);
+    }
 }

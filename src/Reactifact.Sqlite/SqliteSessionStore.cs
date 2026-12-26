@@ -10,7 +10,7 @@ namespace Reactifact.Sqlite;
 public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionOwnerStore, ISessionLockProvider
 {
     private readonly string _connectionString;
-    private readonly string _lockPath;
+    private readonly string _lockPrefix;
 
     /// <summary>Opens (or creates) a SQLite database file for sessions.</summary>
     /// <param name="databasePath">Path to the SQLite database file.</param>
@@ -28,7 +28,7 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
             DataSource = fullPath,
             Pooling = true,
         }.ToString();
-        _lockPath = fullPath + ".turn.lock";
+        _lockPrefix = fullPath;
         EnsureSchema();
     }
 
@@ -301,12 +301,13 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        var lockPath = _lockPrefix + "." + EncodeSessionId(sessionId) + ".turn.lock";
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
         while (true)
         {
             try
             {
-                var stream = new FileStream(_lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 return new TurnLock(stream);
             }
             catch (IOException) when (DateTime.UtcNow < deadline)
@@ -315,6 +316,10 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
             }
         }
     }
+
+    private static string EncodeSessionId(string sessionId) =>
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(sessionId))
+            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
 
     private sealed class TurnLock(FileStream stream) : IAsyncDisposable
     {

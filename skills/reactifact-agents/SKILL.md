@@ -115,7 +115,9 @@ public static Linked<Receipt> Notify(Artifact<Order> order, Outbox outbox)
 Resolve a question with `context.ResolveQuestion(questionId, typedAnswer)`; the
 next run bridges the answer artifact (`answer:{questionId}`) and wakes dependent
 nodes. `RunConfig.Dispatcher` drains outbox actions after commit; use
-`OutboxRetryPolicy` for backoff and `ctx.RetryAction(id)` after exhaustion.
+`OutboxRetryPolicy` for backoff, `ctx.RetryAction(id)` after exhaustion, and
+`Application.FlushPendingActionsAsync(context)` for startup/manual drain without
+running nodes (delivery is at-least-once; make dispatchers idempotent per key).
 Approval examples should bind the decision to a content hash and TTL in
 `PendingQuestion.Notes` (see `Reactifact.Support`).
 

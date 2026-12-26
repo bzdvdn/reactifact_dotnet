@@ -14,7 +14,8 @@ public sealed class SqliteTraceStore :
     ITraceQueryStore,
     IAsyncTraceQueryStore,
     ITraceReviewStore,
-    IAsyncTraceReviewStore
+    IAsyncTraceReviewStore,
+    IAsyncTraceDeletionStore
 {
     private readonly string _connectionString;
     private readonly int? _maxTraces;
@@ -195,6 +196,32 @@ public sealed class SqliteTraceStore :
     {
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult(Annotations(traceId));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using (var tags = connection.CreateCommand())
+        {
+            tags.Transaction = transaction;
+            tags.CommandText = "DELETE FROM reactifact_run_tags WHERE trace_id = $id;";
+            tags.Parameters.AddWithValue("$id", id);
+            tags.ExecuteNonQuery();
+        }
+        int removed;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM reactifact_traces WHERE trace_id = $id;";
+            command.Parameters.AddWithValue("$id", id);
+            removed = command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return ValueTask.FromResult(removed > 0);
     }
 
     /// <inheritdoc />

@@ -74,6 +74,11 @@ type Reactifact.Knowledge.DocEntry : System.Object | System.IEquatable<Reactifac
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.Knowledge.DocEntry, Reactifact.Knowledge.DocEntry)
   method static System.Boolean op_Inequality(Reactifact.Knowledge.DocEntry, Reactifact.Knowledge.DocEntry)
+type Reactifact.Knowledge.DocStoreExtensions : System.Object
+  method static System.Threading.Tasks.ValueTask<System.Int32> CommitAsync(Reactifact.Knowledge.IDocStore, System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<Reactifact.Knowledge.DocEntry> EntryAsync(Reactifact.Knowledge.IDocStore, System.String, System.String, System.String, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask RecordRunAsync(Reactifact.Knowledge.IDocStore, System.String, Reactifact.Knowledge.RunRecord, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask SaveAsync(Reactifact.Knowledge.IDocStore, System.Threading.CancellationToken)
 type Reactifact.Knowledge.Document : System.Object | System.IEquatable<Reactifact.Knowledge.Document>
   field static System.Int32 SchemaVersion
   ctor ()
@@ -110,16 +115,21 @@ type Reactifact.Knowledge.DocumentTitle : System.Object
 type Reactifact.Knowledge.DocxExtractor : System.Object | Reactifact.Knowledge.IExtractor
   ctor ()
   method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
+type Reactifact.Knowledge.EmbeddingCacheExtensions : System.Object
+  method static System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> GetAsync(Reactifact.Knowledge.IEmbeddingCache, System.String, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask SetAsync(Reactifact.Knowledge.IEmbeddingCache, System.String, System.Collections.Generic.IReadOnlyList<System.Single>, System.Threading.CancellationToken)
 type Reactifact.Knowledge.EmbeddingCacheKey : System.Object
   method static System.String Create(System.String, System.String)
 type Reactifact.Knowledge.FailureKind : System.Enum | System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
   enum-value Transient
   enum-value Permanent
-type Reactifact.Knowledge.FileEmbeddingCache : System.Object | Reactifact.Knowledge.IEmbeddingCache
+type Reactifact.Knowledge.FileEmbeddingCache : System.Object | Reactifact.Knowledge.IAsyncEmbeddingCache, Reactifact.Knowledge.IEmbeddingCache
   ctor (System.String)
   prop System.String Path { get; }
   method System.Collections.Generic.IReadOnlyList<System.Single> Get(System.String)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> GetAsync(System.String, System.Threading.CancellationToken)
   method System.Void Set(System.String, System.Collections.Generic.IReadOnlyList<System.Single>)
+  method System.Threading.Tasks.ValueTask SetAsync(System.String, System.Collections.Generic.IReadOnlyList<System.Single>, System.Threading.CancellationToken)
 type Reactifact.Knowledge.FilesystemConnector : System.Object | Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IListingConnector
   ctor (System.String, System.String, System.Collections.Generic.IEnumerable<System.String>, System.Boolean, System.String)
   prop System.String ContentTypeValue { get; }
@@ -153,6 +163,14 @@ type Reactifact.Knowledge.HttpConnector : System.Object | Reactifact.Knowledge.I
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RawDocument>> FetchAsync(System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.DocumentMeta>> ListDocumentsAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.IAsyncDocStore : void | Reactifact.Knowledge.IDocStore
+  method abstract System.Threading.Tasks.ValueTask<System.Int32> CommitAsync(System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask<Reactifact.Knowledge.DocEntry> EntryAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask RecordRunAsync(System.String, Reactifact.Knowledge.RunRecord, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask SaveAsync(System.Threading.CancellationToken)
+type Reactifact.Knowledge.IAsyncEmbeddingCache : void | Reactifact.Knowledge.IEmbeddingCache
+  method abstract System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> GetAsync(System.String, System.Threading.CancellationToken)
+  method abstract System.Threading.Tasks.ValueTask SetAsync(System.String, System.Collections.Generic.IReadOnlyList<System.Single>, System.Threading.CancellationToken)
 type Reactifact.Knowledge.IBatchIndexer : void
   method abstract System.Threading.Tasks.ValueTask UpsertBatchAsync(System.Collections.Generic.IReadOnlyList<System.ValueTuple<Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String>>, System.String, System.Threading.CancellationToken)
 type Reactifact.Knowledge.IChunker : void
@@ -223,10 +241,12 @@ type Reactifact.Knowledge.InMemoryDocumentArchive : System.Object | Reactifact.K
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Document>> ListDocumentsAsync(System.String, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask PutAsync(System.String, Reactifact.Knowledge.Document, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask ReconcileAsync(System.String, System.Collections.Generic.IReadOnlySet<System.String>, System.Threading.CancellationToken)
-type Reactifact.Knowledge.InMemoryEmbeddingCache : System.Object | Reactifact.Knowledge.IEmbeddingCache
+type Reactifact.Knowledge.InMemoryEmbeddingCache : System.Object | Reactifact.Knowledge.IAsyncEmbeddingCache, Reactifact.Knowledge.IEmbeddingCache
   ctor ()
   method System.Collections.Generic.IReadOnlyList<System.Single> Get(System.String)
+  method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> GetAsync(System.String, System.Threading.CancellationToken)
   method System.Void Set(System.String, System.Collections.Generic.IReadOnlyList<System.Single>)
+  method System.Threading.Tasks.ValueTask SetAsync(System.String, System.Collections.Generic.IReadOnlyList<System.Single>, System.Threading.CancellationToken)
 type Reactifact.Knowledge.IndexQuery : System.Object | System.IEquatable<Reactifact.Knowledge.IndexQuery>
   ctor ()
   prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Filters { get; set; }
@@ -412,16 +432,21 @@ type Reactifact.Knowledge.JobStatus : System.Enum | System.IComparable, System.I
 type Reactifact.Knowledge.JobStatusExtensions : System.Object
   method static Reactifact.Knowledge.JobStatus ParseJobStatus(System.String)
   method static System.String ToWireValue(Reactifact.Knowledge.JobStatus)
-type Reactifact.Knowledge.JsonDocStore : System.Object | Reactifact.Knowledge.IDocStore
+type Reactifact.Knowledge.JsonDocStore : System.Object | Reactifact.Knowledge.IAsyncDocStore, Reactifact.Knowledge.IDocStore
   ctor (System.String)
   prop System.String Path { get; }
   method System.Int32 Commit(System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>)
+  method System.Threading.Tasks.ValueTask<System.Int32> CommitAsync(System.String, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, Reactifact.Knowledge.DocEntry>, System.Threading.CancellationToken)
   method static System.String DefaultPath()
   method Reactifact.Knowledge.DocEntry Entry(System.String, System.String, System.String)
+  method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.DocEntry> EntryAsync(System.String, System.String, System.String, System.Threading.CancellationToken)
   method Reactifact.Knowledge.RunRecord LastRun(System.String)
+  method static System.Threading.Tasks.ValueTask<Reactifact.Knowledge.JsonDocStore> OpenAsync(System.String, System.Threading.CancellationToken)
   method System.Void RecordRun(System.String, Reactifact.Knowledge.RunRecord)
+  method System.Threading.Tasks.ValueTask RecordRunAsync(System.String, Reactifact.Knowledge.RunRecord, System.Threading.CancellationToken)
   method System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.RunRecord> Runs(System.String)
   method System.Void Save()
+  method System.Threading.Tasks.ValueTask SaveAsync(System.Threading.CancellationToken)
   method System.Collections.Generic.IReadOnlyList<System.Collections.Generic.Dictionary<System.String, System.Object>> Snapshot(System.Int32)
   method System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Sources()
 type Reactifact.Knowledge.JsonExtractor : System.Object | Reactifact.Knowledge.IExtractor

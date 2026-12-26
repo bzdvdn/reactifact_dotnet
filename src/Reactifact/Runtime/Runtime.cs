@@ -39,13 +39,17 @@ internal sealed partial class Runtime(
     ResourceContext? resourceContext = null)
 {
     // A slow or wedged trace store must not keep a completed run from returning.
-    private static readonly TimeSpan TraceSaveTimeout = TimeSpan.FromSeconds(30);
 
     public async Task<RunStats> RunAsync(Context context, Budget? budget = null, int? maxIterations = null,
         CancellationToken cancellationToken = default, IProgress<ProgressEvent>? progress = null)
     {
         budget ??= config.Budget;
+        budget.Validate();
         var limit = maxIterations ?? budget.MaxIterations ?? config.MaxIterations;
+        if (limit < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxIterations), "maxIterations must be >= 0");
+        }
         var clock = Stopwatch.StartNew();
         var duration = budget.MaxDuration;
         using var timeout = duration is not null
@@ -163,7 +167,7 @@ internal sealed partial class Runtime(
                 stats.Trace = trace;
                 if (config.TraceStore is { } store)
                 {
-                    using var saveTimeout = new CancellationTokenSource(TraceSaveTimeout);
+                    using var saveTimeout = new CancellationTokenSource(config.TraceSaveTimeout);
                     await TrySaveTraceAsync(store, trace, runLogger, saveTimeout.Token).ConfigureAwait(false);
                 }
             }

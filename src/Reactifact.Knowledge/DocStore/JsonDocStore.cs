@@ -1,9 +1,10 @@
+using System.Text;
 using System.Text.Json;
 
 namespace Reactifact.Knowledge;
 
 /// <summary>JSON-file incremental state store (zero infrastructure default).</summary>
-public sealed class JsonDocStore : IDocStore
+public sealed class JsonDocStore : IAsyncDocStore
 {
     private sealed class State
     {
@@ -24,16 +25,48 @@ public sealed class JsonDocStore : IDocStore
         public string? Listing { get; set; }
     }
 
-    private readonly object _gate = new();
+    private static readonly JsonSerializerOptions WriteOptions = new(JsonDefaults.Options)
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly State _state;
     private const int RunHistory = 10;
 
     /// <summary>Creates a JSON doc store at the given path, loading existing state when present.</summary>
-    public JsonDocStore(string path)
+    public JsonDocStore(string path) : this(NormalizePath(path), LoadSync(NormalizePath(path)))
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        Path = System.IO.Path.GetFullPath(path);
-        _state = Load();
+    }
+
+    private JsonDocStore(string path, State state)
+    {
+        Path = path;
+        _state = state;
+    }
+
+    /// <summary>Opens a JSON doc store asynchronously, reading existing state without blocking.</summary>
+    public static async ValueTask<JsonDocStore> OpenAsync(
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        var fullPath = NormalizePath(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!File.Exists(fullPath))
+        {
+            return new JsonDocStore(fullPath, new State());
+        }
+        string json;
+        try
+        {
+            json = await File.ReadAllTextAsync(fullPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new PipelineException($"cannot read docstore state '{fullPath}': {ex.Message}", ex);
+        }
+        return new JsonDocStore(fullPath, ParseState(json, fullPath));
     }
 
     /// <summary>Default JSON state path (<c>.reactifact/knowledge/state.json</c>).</summary>
@@ -45,72 +78,138 @@ public sealed class JsonDocStore : IDocStore
     /// <inheritdoc />
     public DocEntry? Entry(string sourceId, string signature, string uri)
     {
-        var entry = EntryOf(sourceId, signature, uri);
-        return entry;
+        _gate.Wait();
+        try
+        {
+            return EntryCore(sourceId, signature, uri);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<DocEntry?> EntryAsync(
+        string sourceId, string signature, string uri, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return EntryCore(sourceId, signature, uri);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
     public int Commit(string sourceId, string signature, IReadOnlyDictionary<string, DocEntry> current)
     {
-        lock (_gate)
+        _gate.Wait();
+        try
         {
-            var deleted = 0;
-            if (_state.Sources.TryGetValue(sourceId, out var previous))
-            {
-                deleted = previous.Documents.Keys.Count(uri => !current.ContainsKey(uri));
-            }
-            var state = new SourceState { Signature = signature };
-            foreach (var pair in current)
-            {
-                state.Documents[pair.Key] = new StoredEntry { Content = pair.Value.Content, Listing = pair.Value.Listing };
-            }
-            _state.Sources[sourceId] = state;
-            return deleted;
+            return CommitCore(sourceId, signature, current);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> CommitAsync(
+        string sourceId,
+        string signature,
+        IReadOnlyDictionary<string, DocEntry> current,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return CommitCore(sourceId, signature, current);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
     public void Save()
     {
-        lock (_gate)
+        _gate.Wait();
+        try
         {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            var json = JsonSerializer.Serialize(_state, new JsonSerializerOptions(JsonDefaults.Options)
-            {
-                WriteIndented = true,
-                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            });
-            var temporary = Path + ".tmp";
-            File.WriteAllText(temporary, json + "\n");
-            File.Move(temporary, Path, overwrite: true);
+            SaveCore();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask SaveAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await SaveCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
     public void RecordRun(string sourceId, RunRecord record)
     {
-        lock (_gate)
+        _gate.Wait();
+        try
         {
-            if (!_state.Runs.TryGetValue(sourceId, out var history))
-            {
-                history = [];
-                _state.Runs[sourceId] = history;
-            }
-            history.Insert(0, record);
-            if (history.Count > RunHistory)
-            {
-                history.RemoveRange(RunHistory, history.Count - RunHistory);
-            }
+            AppendRunCore(sourceId, record);
+            SaveCore();
         }
-        Save();
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask RecordRunAsync(
+        string sourceId, RunRecord record, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            AppendRunCore(sourceId, record);
+            await SaveCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
     public IReadOnlyList<RunRecord> Runs(string sourceId)
     {
-        lock (_gate)
+        _gate.Wait();
+        try
         {
-            return _state.Runs.TryGetValue(sourceId, out var history) ? history.ToArray() : [];
+            return RunsCore(sourceId);
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -120,17 +219,23 @@ public sealed class JsonDocStore : IDocStore
     /// <inheritdoc />
     public IReadOnlyList<(string SourceId, int Documents)> Sources()
     {
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             return _state.Sources.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => (pair.Key, pair.Value.Documents.Count)).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
     /// <inheritdoc />
     public IReadOnlyList<Dictionary<string, object?>> Snapshot(int history = 10)
     {
-        lock (_gate)
+        _gate.Wait();
+        try
         {
             return _state.Sources.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new Dictionary<string, object?>
             {
@@ -143,38 +248,134 @@ public sealed class JsonDocStore : IDocStore
                     .ToArray(),
             }).ToArray();
         }
-    }
-
-    private DocEntry? EntryOf(string sourceId, string signature, string uri)
-    {
-        lock (_gate)
+        finally
         {
-            if (!_state.Sources.TryGetValue(sourceId, out var source) ||
-                !string.Equals(source.Signature, signature, StringComparison.Ordinal) ||
-                !source.Documents.TryGetValue(uri, out var entry))
-            {
-                return null;
-            }
-            return new DocEntry(entry.Content, entry.Listing);
+            _gate.Release();
         }
     }
 
-    private State Load()
+    private DocEntry? EntryCore(string sourceId, string signature, string uri)
     {
-        if (!File.Exists(Path))
+        if (!_state.Sources.TryGetValue(sourceId, out var source) ||
+            !string.Equals(source.Signature, signature, StringComparison.Ordinal) ||
+            !source.Documents.TryGetValue(uri, out var entry))
+        {
+            return null;
+        }
+        return new DocEntry(entry.Content, entry.Listing);
+    }
+
+    private int CommitCore(
+        string sourceId, string signature, IReadOnlyDictionary<string, DocEntry> current)
+    {
+        var deleted = 0;
+        if (_state.Sources.TryGetValue(sourceId, out var previous))
+        {
+            deleted = previous.Documents.Keys.Count(uri => !current.ContainsKey(uri));
+        }
+        var state = new SourceState { Signature = signature };
+        foreach (var pair in current)
+        {
+            state.Documents[pair.Key] = new StoredEntry
+            {
+                Content = pair.Value.Content,
+                Listing = pair.Value.Listing,
+            };
+        }
+        _state.Sources[sourceId] = state;
+        return deleted;
+    }
+
+    private void AppendRunCore(string sourceId, RunRecord record)
+    {
+        if (!_state.Runs.TryGetValue(sourceId, out var history))
+        {
+            history = [];
+            _state.Runs[sourceId] = history;
+        }
+        history.Insert(0, record);
+        if (history.Count > RunHistory)
+        {
+            history.RemoveRange(RunHistory, history.Count - RunHistory);
+        }
+    }
+
+    private IReadOnlyList<RunRecord> RunsCore(string sourceId) =>
+        _state.Runs.TryGetValue(sourceId, out var history) ? history.ToArray() : [];
+
+    private void SaveCore()
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+        var json = JsonSerializer.Serialize(_state, WriteOptions);
+        var temporary = Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, json + "\n", new UTF8Encoding(false));
+            File.Move(temporary, Path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    private async ValueTask SaveCoreAsync(CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+        var json = JsonSerializer.Serialize(_state, WriteOptions);
+        var temporary = Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temporary, json + "\n", new UTF8Encoding(false), cancellationToken)
+                .ConfigureAwait(false);
+            File.Move(temporary, Path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    private static string NormalizePath(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return System.IO.Path.GetFullPath(path);
+    }
+
+    private static State LoadSync(string path)
+    {
+        if (!File.Exists(path))
         {
             return new State();
         }
         try
         {
-            var state = JsonSerializer.Deserialize<State>(File.ReadAllText(Path), JsonDefaults.Options) ?? new State();
+            return ParseState(File.ReadAllText(path, Encoding.UTF8), path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new PipelineException($"cannot read docstore state '{path}': {ex.Message}", ex);
+        }
+    }
+
+    private static State ParseState(string json, string path)
+    {
+        try
+        {
+            var state = JsonSerializer.Deserialize<State>(json, JsonDefaults.Options) ?? new State();
             state.Sources = new Dictionary<string, SourceState>(state.Sources, StringComparer.Ordinal);
             state.Runs = new Dictionary<string, List<RunRecord>>(state.Runs, StringComparer.Ordinal);
             return state;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-            throw new PipelineException($"invalid docstore state '{Path}': {ex.Message}", ex);
+            throw new PipelineException($"invalid docstore state '{path}': {ex.Message}", ex);
         }
     }
 
