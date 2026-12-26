@@ -40,6 +40,8 @@ internal static class UiTraceEndpointMapper
             Results.Text(HtmlTemplates.LoadRaw("app.css", templateDirectory), "text/css; charset=utf-8"));
         routes.MapGet("/traces/assets/favicon.svg", () =>
             Results.Text(HtmlTemplates.LoadRaw("favicon.svg", templateDirectory), "image/svg+xml"));
+        routes.MapGet("/traces/assets/mermaid.min.js", () =>
+            Results.Text(HtmlTemplates.LoadRaw("mermaid.min.js", templateDirectory), "text/javascript; charset=utf-8"));
 
         routes.MapGet("/traces", (HttpContext context) => Html(HtmlTemplates.Render("traces.html",
             new Dictionary<string, string>
@@ -122,7 +124,7 @@ internal static class UiTraceEndpointMapper
             {
                 return Results.NotFound();
             }
-            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            if (DashboardRequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
             {
                 return tooLarge;
             }
@@ -153,7 +155,7 @@ internal static class UiTraceEndpointMapper
         });
         routes.MapPost("/api/ui/traces/tags", async (HttpContext context) =>
         {
-            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            if (DashboardRequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
             {
                 return tooLarge;
             }
@@ -178,7 +180,7 @@ internal static class UiTraceEndpointMapper
         });
         routes.MapPost("/api/ui/traces/tags/remove", async (HttpContext context) =>
         {
-            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            if (DashboardRequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
             {
                 return tooLarge;
             }
@@ -199,7 +201,7 @@ internal static class UiTraceEndpointMapper
         });
         routes.MapPost("/api/ui/traces/delete", async (HttpContext context) =>
         {
-            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            if (DashboardRequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
             {
                 return tooLarge;
             }
@@ -250,7 +252,7 @@ internal static class UiTraceEndpointMapper
         });
         routes.MapPost("/api/ui/tags", async (HttpContext context) =>
         {
-            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            if (DashboardRequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
             {
                 return tooLarge;
             }
@@ -270,7 +272,7 @@ internal static class UiTraceEndpointMapper
         });
         routes.MapMethods("/api/ui/tags/{name}", ["PATCH"], async (string name, HttpContext context) =>
         {
-            if (RequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
+            if (DashboardRequestSizeLimit.Enforce(context, MaxUiRequestBodyBytes) is { } tooLarge)
             {
                 return tooLarge;
             }

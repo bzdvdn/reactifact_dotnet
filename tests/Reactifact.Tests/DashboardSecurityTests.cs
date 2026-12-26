@@ -109,7 +109,7 @@ public class DashboardSecurityTests
         await web.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
 
-        foreach (var path in new[] { "/traces", "/api/ui/traces", "/traces/assets/app.css", "/contracts" })
+        foreach (var path in new[] { "/traces", "/api/ui/traces", "/traces/assets/app.css", "/traces/assets/mermaid.min.js", "/contracts" })
         {
             using var response = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -130,6 +130,11 @@ public class DashboardSecurityTests
                 var html = await response.Content.ReadAsStringAsync();
                 Assert.Contains($"nonce=\"{nonce}\"", html);
                 Assert.DoesNotContain("onclick=", html);
+                if (path == "/contracts")
+                {
+                    Assert.Contains("traces/assets/mermaid.min.js", html);
+                }
+                Assert.DoesNotContain("cdn.jsdelivr.net", html);
             }
         }
     }

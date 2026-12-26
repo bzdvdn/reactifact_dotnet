@@ -58,14 +58,16 @@ internal static class ReactifactApplicationFactory
             ?? throw new InvalidOperationException(
                 "ReactifactOptions is not configured: set ReactifactOptions.Flow or FlowFactory before resolving Application.");
         var config = options.RunConfig ?? new RunConfig();
+        var resources = config.Resources ?? new RuntimeResources(services);
+        resources.LoggerFactory ??= services.GetService<ILoggerFactory>();
+        options.ConfigureResources?.Invoke(resources, services);
         var application = flow.BuildApplication(config);
         if (options.TraceStore is { } traceStore)
         {
             application = application.WithTraceStore(traceStore);
         }
-        var resources = config.Resources ?? new RuntimeResources(services);
-        resources.LoggerFactory ??= services.GetService<ILoggerFactory>();
-        options.ConfigureResources?.Invoke(resources, services);
-        return application.WithResources(resources);
+        return ReferenceEquals(application.Resources, resources)
+            ? application
+            : application.WithResources(resources);
     }
 }

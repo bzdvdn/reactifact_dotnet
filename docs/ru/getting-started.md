@@ -81,6 +81,7 @@ builder.Services.AddReactifact(options =>
     options.RunConfig = new RunConfig { Traces = true };
 });
 // [FromService]-параметры [Node]-методов резолвятся из IServiceProvider хоста.
+// Опциональный hosted outbox relay: builder.Services.AddReactifactOutboxWorker(store);
 var reactifact = app.Services.GetRequiredService<Application>();
 app.MapReactifactChat(reactifact, new ReactifactChatOptions { /* seed/reply hooks */ });
 ```

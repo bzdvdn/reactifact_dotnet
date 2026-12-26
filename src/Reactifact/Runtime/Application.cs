@@ -20,6 +20,7 @@ public sealed class Application
         _config = config ?? new RunConfig();
         _config.Validate();
         _resources = resources ?? _config.Resources ?? new RuntimeResources(_config.Services);
+        _resources.Freeze();
         _overrides = overrides?.ToArray() ?? [];
         _resourceContext = resourceContext ?? new ResourceContext();
     }
@@ -213,9 +214,20 @@ public sealed class Application
             return 0;
         }
         context.BeginRun();
+        RuntimeResources? perRun = null;
         try
         {
-            var effective = context.Resources ?? _resources;
+            RuntimeResources effective;
+            if (_config.ResourcesFactory is { } factory)
+            {
+                perRun = factory(_resourceContext)
+                        ?? throw new InvalidOperationException("resources factory returned null");
+                effective = perRun;
+            }
+            else
+            {
+                effective = context.Resources ?? _resources;
+            }
             if (_overrides.Count > 0)
             {
                 effective = effective.WithOverrides(_overrides.ToDictionary(pair => pair.Key, pair => pair.Value));
@@ -231,7 +243,17 @@ public sealed class Application
         }
         finally
         {
-            context.EndRun();
+            try
+            {
+                if (perRun is not null)
+                {
+                    await perRun.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                context.EndRun();
+            }
         }
     }
 

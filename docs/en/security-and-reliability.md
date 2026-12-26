@@ -61,7 +61,8 @@ opt-out and logs the same warning. The dashboard responses send
 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a per-response
 nonce-based `Content-Security-Policy` (`script-src`/`style-src` allow only
-same-origin nonce-tagged resources; no CDN and no inline event handlers; style
+same-origin nonce-tagged resources; Mermaid is served locally from
+`/traces/assets/mermaid.min.js`; no CDN and no inline event handlers; style
 attributes are limited through `style-src-attr`), and its JSON mutation
 endpoints accept at most 256 KiB (HTTP 413). A2A also enforces `MaxRequestBodyBytes` (default 1 MiB, HTTP
 413) and `MaxTasks` retention. Error responses hide exception details by default
@@ -165,7 +166,11 @@ commit:
   `MaxAttempts`, `InitialDelay` and `BackoffMultiplier`; `OnDispatchError`
   observes exhausted actions. `Application.FlushPendingActionsAsync` drains
   committed actions on startup or from an application-owned timer without
-  running nodes. Delivery is at-least-once: dispatchers must be idempotent on
+  running nodes. `Reactifact.Hosting` also provides an optional
+  `AddReactifactOutboxWorker(store, ...)` hosted relay that periodically scans
+  sessions, takes per-session locks when supported, flushes pending actions and
+  saves with optimistic concurrency (Failed statuses are persisted too).
+  Delivery is at-least-once: dispatchers must be idempotent on
   `PendingAction.IdempotencyKey`.
 - `ActionStatus` (`Pending`, `Dispatched`, `Failed`), `Attempts`, `Error` and
   typed payload are stored on the artifact. `Context.RetryAction(id)` resets a

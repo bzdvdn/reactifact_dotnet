@@ -2697,6 +2697,7 @@ type Reactifact.RuntimeResources : System.Object | System.IAsyncDisposable, Syst
   prop Reactifact.Budget Budget { get; set; }
   prop Reactifact.GuardrailPolicy Guardrails { get; set; }
   prop System.Func<System.String, System.String> IdFactory { get; }
+  prop System.Boolean IsFrozen { get; }
   prop Microsoft.Extensions.Logging.ILoggerFactory LoggerFactory { get; set; }
   prop Reactifact.Pricer Pricer { get; set; }
   prop Reactifact.Principal Principal { get; set; }
@@ -2712,6 +2713,7 @@ type Reactifact.RuntimeResources : System.Object | System.IAsyncDisposable, Syst
   method Reactifact.Access CreateAccess()
   method System.Void Dispose()
   method System.Threading.Tasks.ValueTask DisposeAsync()
+  method System.Void Freeze()
   method T Get<T>()
   method T Get<T>(Reactifact.ResourceKey<T>)
   method System.Object Get(System.String)

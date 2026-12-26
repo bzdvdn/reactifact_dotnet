@@ -14,7 +14,6 @@ internal static class ContractsPageHtml
         string? templateDirectory = null,
         string? nonce = null)
     {
-        _ = basePath;
         var wiring = application.Pipeline.Wiring();
         var favicon = Convert.ToBase64String(Encoding.UTF8.GetBytes(
             HtmlTemplates.LoadRaw("favicon.svg", templateDirectory)));
@@ -37,6 +36,7 @@ internal static class ContractsPageHtml
             .Replace("\u2029", "\\u2029", StringComparison.Ordinal);
         return HtmlTemplates.Render("contracts.html", new Dictionary<string, string>
         {
+            ["BASE"] = Escape(basePath),
             ["TITLE"] = Escape(title),
             ["FAVICON"] = favicon,
             ["SUMMARY"] = summary,

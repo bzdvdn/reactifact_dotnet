@@ -3,7 +3,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-v0.1.0--rc.1-4f46e5)](https://github.com/bzdvdn/reactifact_dotnet/releases)
-[![Tests](https://img.shields.io/badge/tests-583%20passing-15803d)](tests/Reactifact.Tests)
+[![Tests](https://img.shields.io/badge/tests-588%20passing-15803d)](tests/Reactifact.Tests)
 
 **Typed, reactive agent graphs for .NET 10** — an idiomatic C#/.NET port of the
 Python framework [Reactifact](https://github.com/bzdvdn/reactifact) (`bzdvdn/reactifact`).
@@ -58,7 +58,7 @@ AI dependency.
 | `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario`, `skills list/show/install` (core + SQLite + logging only). |
 | `Reactifact.Knowledge.Cli` | `reactifact-knowledge` .NET tool: `sync`, `jobs` with SQLite/PostgreSQL job ledgers. |
 | `Reactifact.Generators` | Roslyn source generator binding `[Node]` methods without reflection. |
-| `Reactifact.Hosting` | `Microsoft.Extensions.DependencyInjection`/Options integration: `AddReactifact(...)` registers `Application` and `RuntimeResources`, uses the host `IServiceProvider` for `[FromService]`, optional trace store and resource callback. |
+| `Reactifact.Hosting` | `Microsoft.Extensions.DependencyInjection`/Options integration: `AddReactifact(...)` registers `Application` and frozen `RuntimeResources`, uses the host `IServiceProvider` for `[FromService]`, optional trace store/resource callback, and `AddReactifactOutboxWorker(...)` hosted outbox relay. |
 | `Reactifact.Templates` | `dotnet new` templates: `reactifact-agent` (typed console agent) and `reactifact-web` (ASP.NET Core chat + dashboard via `AddReactifact`). |
 
 ### Package maturity
@@ -277,7 +277,7 @@ python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60
 dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500 --check
 ```
 
-The test suite covers 583 tests including public API approval for all published
+The test suite covers 588 tests including public API approval for all published
 runtime packages, trace UI, CLI,
 examples, knowledge/SQLite/Postgres integration hooks, parallel/online eval,
 LLM judge, token/cost/quota accounting, audit/capture/replay receipts,

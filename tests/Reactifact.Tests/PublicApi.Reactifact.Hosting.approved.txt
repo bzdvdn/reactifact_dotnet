@@ -1,3 +1,6 @@
+type Microsoft.Extensions.DependencyInjection.ReactifactOutboxServiceCollectionExtensions : System.Object
+  method static Microsoft.Extensions.DependencyInjection.IServiceCollection AddReactifactOutboxWorker(Microsoft.Extensions.DependencyInjection.IServiceCollection, Reactifact.ISessionStore, System.Action<Reactifact.Hosting.ReactifactOutboxWorkerOptions>)
+  method static Microsoft.Extensions.DependencyInjection.IServiceCollection AddReactifactOutboxWorker(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Action<Reactifact.Hosting.ReactifactOutboxWorkerOptions>)
 type Microsoft.Extensions.DependencyInjection.ReactifactServiceCollectionExtensions : System.Object
   method static Microsoft.Extensions.DependencyInjection.IServiceCollection AddReactifact(Microsoft.Extensions.DependencyInjection.IServiceCollection, Reactifact.Flow, System.Action<Reactifact.Hosting.ReactifactOptions>)
   method static Microsoft.Extensions.DependencyInjection.IServiceCollection AddReactifact(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Action<Reactifact.Hosting.ReactifactOptions>)
@@ -8,3 +11,13 @@ type Reactifact.Hosting.ReactifactOptions : System.Object
   prop System.Func<System.IServiceProvider, Reactifact.Flow> FlowFactory { get; set; }
   prop Reactifact.RunConfig RunConfig { get; set; }
   prop Reactifact.ITraceStore TraceStore { get; set; }
+type Reactifact.Hosting.ReactifactOutboxWorker : Microsoft.Extensions.Hosting.BackgroundService | Microsoft.Extensions.Hosting.IHostedService
+  ctor (Reactifact.Application, Microsoft.Extensions.Options.IOptions<Reactifact.Hosting.ReactifactOutboxWorkerOptions>, System.IServiceProvider)
+  method System.Threading.Tasks.Task<System.Int32> PollOnceAsync(System.Threading.CancellationToken)
+type Reactifact.Hosting.ReactifactOutboxWorkerOptions : System.Object
+  ctor ()
+  prop System.Int32 MaxConcurrentSessions { get; set; }
+  prop System.TimeSpan PollInterval { get; set; }
+  prop System.TimeSpan SessionTimeout { get; set; }
+  prop Reactifact.ISessionStore Store { get; set; }
+  method System.Void Validate()

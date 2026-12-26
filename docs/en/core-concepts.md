@@ -192,6 +192,7 @@ available for direct use.
   `IOutboxDispatcher` dispatches after commit; `OutboxRetryPolicy` retries with
   backoff and marks failures with `OnDispatchError`. `Application.FlushPendingActionsAsync`
   drains pending actions without running nodes for startup/manual recovery;
+  `Reactifact.Hosting` adds an optional `AddReactifactOutboxWorker` relay;
   delivery is at-least-once and dispatchers must be idempotent per key.
 
 ## Sources

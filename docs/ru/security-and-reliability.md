@@ -56,8 +56,9 @@ demo-opt-out с тем же предупреждением. Ответы даш�
 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: no-referrer`, `Cache-Control: no-store` и
 `Content-Security-Policy` с per-response nonce (`script-src`/`style-src`
-разрешают только same-origin nonce-ресурсы; без CDN и inline-обработчиков;
-style-атрибуты ограничены через `style-src-attr`), а JSON-эндпоинты мутаций
+разрешают только same-origin nonce-ресурсы; Mermaid отдаётся локально из
+`/traces/assets/mermaid.min.js`; без CDN и inline-обработчиков; style-атрибуты
+ограничены через `style-src-attr`), а JSON-эндпоинты мутаций
 принимают не более 256 КиБ (HTTP 413). A2A также ограничивает тело запроса (`MaxRequestBodyBytes`, по
 умолчанию 1 МиБ, HTTP 413) и число задач (`MaxTasks`). Детали исключений в
 HTTP-ответах по умолчанию скрыты (`ExposeErrorDetails = false`).
@@ -167,8 +168,12 @@ retention при конкурентной записи трасс и конку�
   управляет `MaxAttempts`, `InitialDelay`, `BackoffMultiplier`;
   `OnDispatchError` наблюдает исчерпанные попытки.
   `Application.FlushPendingActionsAsync` дренирует закоммиченные действия на
-  старте или по таймеру приложения без запуска узлов. Доставка at-least-once:
-  диспетчер должен быть идемпотентным по `PendingAction.IdempotencyKey`.
+  старте или по таймеру приложения без запуска узлов. В `Reactifact.Hosting`
+  есть опциональный `AddReactifactOutboxWorker(store, ...)` hosted-relay:
+  периодически сканирует сессии, берёт per-session lock при поддержке store,
+  дренирует pending-действия и сохраняет через optimistic concurrency (статус
+  Failed тоже персистится). Доставка at-least-once: диспетчер должен быть
+  идемпотентным по `PendingAction.IdempotencyKey`.
 - `ActionStatus` (`Pending`, `Dispatched`, `Failed`), `Attempts`, `Error` и
   типизированный payload хранятся в артефакте. `Context.RetryAction(id)`
   сбрасывает проваленное действие.

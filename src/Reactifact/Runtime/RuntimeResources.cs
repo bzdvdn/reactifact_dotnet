@@ -27,40 +27,109 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     private readonly Dictionary<string, object?> _extras = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ISource> _sources = new(StringComparer.Ordinal);
     private readonly AsyncLocal<RunOverlay?> _run = new();
+    private IServiceProvider? _services;
+    private IRedactor? _redactor;
+    private GuardrailPolicy? _guardrails;
+    private Microsoft.Extensions.Logging.ILoggerFactory? _loggerFactory;
+    private Principal? _principal;
+    private IAuthorizer? _authorizer;
     private Budget? _budget;
     private UsageTracker? _usageTracker;
     private Pricer? _pricer;
     private QuotaTracker? _quota;
+    private volatile bool _frozen;
     private bool _disposed;
 
     /// <summary>Creates an empty registry with an optional fallback service provider and id factory.</summary>
     public RuntimeResources(IServiceProvider? services = null, Func<string, string>? idFactory = null)
     {
-        Services = services;
+        _services = services;
         IdFactory = idFactory;
     }
 
+    /// <summary>True after <see cref="Freeze"/>; further configuration mutations throw.</summary>
+    public bool IsFrozen => _frozen;
+
+    /// <summary>Freezes this registry against further configuration mutations (idempotent).</summary>
+    public void Freeze() => _frozen = true;
+
+    private void EnsureMutable()
+    {
+        if (_frozen)
+        {
+            throw new InvalidOperationException(
+                "RuntimeResources is frozen after being attached to an Application; " +
+                "configure it before building the application or use WithOverrides/ResourcesFactory per run.");
+        }
+    }
+
     /// <summary>Optional fallback service provider consulted after typed registrations.</summary>
-    public IServiceProvider? Services { get; private set; }
+    public IServiceProvider? Services
+    {
+        get => _services;
+        private set
+        {
+            EnsureMutable();
+            _services = value;
+        }
+    }
 
     /// <summary>Optional redactor applied to trace text (never to live context state).</summary>
-    public IRedactor? Redactor { get; set; }
+    public IRedactor? Redactor
+    {
+        get => _redactor;
+        set
+        {
+            EnsureMutable();
+            _redactor = value;
+        }
+    }
 
     /// <summary>Optional guardrail policy applied to agent-produced artifacts before commit.</summary>
-    public GuardrailPolicy? Guardrails { get; set; }
+    public GuardrailPolicy? Guardrails
+    {
+        get => _guardrails;
+        set
+        {
+            EnsureMutable();
+            _guardrails = value;
+        }
+    }
 
     /// <summary>Optional injectable cost model for token usage accounting.</summary>
     public Pricer? Pricer
     {
         get => _run.Value?.Pricer ?? _pricer;
-        set => _pricer = value;
+        set
+        {
+            if (_run.Value is { } active)
+            {
+                active.Pricer = value;
+            }
+            else
+            {
+                EnsureMutable();
+                _pricer = value;
+            }
+        }
     }
 
     /// <summary>Optional cross-turn quota tracker checked at turn start and recorded by LLM calls.</summary>
     public QuotaTracker? Quota
     {
         get => _run.Value?.Quota ?? _quota;
-        set => _quota = value;
+        set
+        {
+            if (_run.Value is { } active)
+            {
+                active.Quota = value;
+            }
+            else
+            {
+                EnsureMutable();
+                _quota = value;
+            }
+        }
     }
 
     /// <summary>
@@ -79,6 +148,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
             }
             else
             {
+                EnsureMutable();
                 _budget = value;
             }
         }
@@ -99,6 +169,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
             }
             else
             {
+                EnsureMutable();
                 _usageTracker = value;
             }
         }
@@ -126,17 +197,41 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     public string QuotaKey() => Principal?.Id ?? "default";
 
     /// <summary>Optional logger factory used by framework components during a run.</summary>
-    public Microsoft.Extensions.Logging.ILoggerFactory? LoggerFactory { get; set; }
+    public Microsoft.Extensions.Logging.ILoggerFactory? LoggerFactory
+    {
+        get => _loggerFactory;
+        set
+        {
+            EnsureMutable();
+            _loggerFactory = value;
+        }
+    }
 
     /// <summary>Registered query-time sources in registration order.</summary>
     public IReadOnlyList<ISource> Sources =>
         _sources.Values.OrderByDescending(source => source.Preferred).ToArray();
 
     /// <summary>Principal the run acts for (used with <see cref="Authorizer"/>).</summary>
-    public Principal? Principal { get; set; }
+    public Principal? Principal
+    {
+        get => _principal;
+        set
+        {
+            EnsureMutable();
+            _principal = value;
+        }
+    }
 
     /// <summary>Optional authorization policy enforced for run/create/update/delete/execute.</summary>
-    public IAuthorizer? Authorizer { get; set; }
+    public IAuthorizer? Authorizer
+    {
+        get => _authorizer;
+        set
+        {
+            EnsureMutable();
+            _authorizer = value;
+        }
+    }
 
     /// <summary>Whether the current principal may perform the action on the resource; always true without a policy.</summary>
     public bool Can(string action, string resource)
@@ -179,6 +274,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <param name="owned">When true, <see cref="DisposeAsync"/> closes the instance.</param>
     public T Register<T>(T instance, bool owned = false) where T : class
     {
+        EnsureMutable();
         ArgumentNullException.ThrowIfNull(instance);
         _typed[typeof(T)] = instance;
         if (owned)
@@ -197,6 +293,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <param name="owned">When true, <see cref="DisposeAsync"/> closes the instance.</param>
     public T Register<T>(ResourceKey<T> key, T instance, bool owned = false) where T : class
     {
+        EnsureMutable();
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(instance);
         _typed[key] = instance;
@@ -248,6 +345,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <summary>Registers a query-time source by its <see cref="ISource.SourceId"/> (overwrites duplicates).</summary>
     public T RegisterSource<T>(T source) where T : class, ISource
     {
+        EnsureMutable();
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(source.SourceId);
         _sources[source.SourceId] = source;
@@ -257,6 +355,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <summary>Registers a query-time source by its source id.</summary>
     public ISource RegisterSource(ISource source)
     {
+        EnsureMutable();
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(source.SourceId);
         _sources[source.SourceId] = source;
@@ -273,6 +372,7 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
     /// <summary>Stores a string-keyed extra value.</summary>
     public void Set(string name, object? value)
     {
+        EnsureMutable();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         lock (_extrasGate)
         {
@@ -420,13 +520,13 @@ public sealed class RuntimeResources : IServiceProvider, IAsyncDisposable, IDisp
 
     private RuntimeResources Clone()
     {
-        var copy = new RuntimeResources(Services, IdFactory)
+        var copy = new RuntimeResources(_services, IdFactory)
         {
-            Redactor = Redactor,
-            Guardrails = Guardrails,
-            Principal = Principal,
-            Authorizer = Authorizer,
-            LoggerFactory = LoggerFactory,
+            _redactor = _redactor,
+            _guardrails = _guardrails,
+            _principal = _principal,
+            _authorizer = _authorizer,
+            _loggerFactory = _loggerFactory,
             _pricer = _pricer,
             _quota = _quota,
             _budget = _budget,

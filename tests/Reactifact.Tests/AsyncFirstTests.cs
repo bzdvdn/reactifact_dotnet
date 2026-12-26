@@ -543,4 +543,26 @@ public class AsyncFirstTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             app.RunAsync(new Prompt("x"), new Budget { MaxTokens = -1 }));
     }
+
+    [Fact]
+    public void RuntimeResources_Freeze_Prevents_Late_Mutations()
+    {
+        var resources = new RuntimeResources();
+        var flow = new Flow("freeze");
+        var input = flow.Input<Prompt>();
+        flow.Output(flow.Node<Answer>("answer", ctx => new Answer(ctx.Value<Prompt>(input).Text),
+            Inputs.Of(("prompt", input))));
+        var app = flow.BuildApplication(new RunConfig { Resources = resources });
+
+        Assert.True(resources.IsFrozen);
+        Assert.Throws<InvalidOperationException>(() => resources.Register<Prompt>(new Prompt("late")));
+        Assert.Throws<InvalidOperationException>(() => resources.Set("late", 1));
+        Assert.Throws<InvalidOperationException>(() => resources.Redactor = new RegexRedactor());
+        Assert.Throws<InvalidOperationException>(() => resources.Principal = new Principal("late"));
+
+        var copy = resources.WithOverride<Prompt>(new Prompt("override"));
+        Assert.False(copy.IsFrozen);
+        copy.Register<Prompt>(new Prompt("copy"));
+        Assert.True(app.Run(new Prompt("ok")).Require<Answer>().Data.Text == "ok");
+    }
 }

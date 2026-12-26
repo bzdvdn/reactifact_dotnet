@@ -71,7 +71,12 @@ feature line.
   `IAsyncTraceDeletionStore`; per-response nonce CSP without CDN or inline
   handlers; async Knowledge state/cache (`IAsyncDocStore`, `IAsyncEmbeddingCache`,
   `JsonDocStore.OpenAsync`, `SqliteDocStore` async path); central NuGet package
-  management (`Directory.Packages.props`); AOT smoke verifies the generated binder.
+  management (`Directory.Packages.props`); AOT smoke verifies the generated binder
+  and a source-generated JSON snapshot round-trip. `RuntimeResources` freezes
+  when attached to an `Application`; `AddReactifactOutboxWorker` adds an optional
+  hosted relay over `ISessionStore` with per-session locking, conflict-safe CAS
+  saves and persisted failed attempts; dashboard Mermaid is vendored locally
+  (`/traces/assets/mermaid.min.js`) with no CDN hop.
 - **Hardening:** secure-by-default authorization/body limits/task bounds on
   `MapA2A`; `Context` mutation guard during generation execution;
   `JsonDefaults.AddTypeInfoResolver` for AOT/source-generated JSON metadata;

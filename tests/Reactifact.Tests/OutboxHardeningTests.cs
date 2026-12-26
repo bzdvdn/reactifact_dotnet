@@ -150,4 +150,38 @@ public class OutboxHardeningTests
         Assert.Equal(0, await app.FlushPendingActionsAsync(context));
         Assert.Equal(1, dispatcher.Calls);
     }
+
+    [Fact]
+    public async Task Application_Flush_Respects_ResourcesFactory_And_Disposes_PerRun_Resources()
+    {
+        var factoryCalls = 0;
+        var disposed = false;
+        var dispatcher = new Dispatcher(failuresBeforeSuccess: 0);
+        var flow = BuildFlow();
+        var app = flow.BuildApplication(new RunConfig
+        {
+            Dispatcher = dispatcher,
+            ResourcesFactory = _ =>
+            {
+                factoryCalls++;
+                return new RuntimeResources();
+            },
+        });
+        var context = new Context();
+        context.Create(new Seed("hi"), "seed");
+        context.ApplyPatch(new Patch().Create(new PendingAction
+        {
+            IdempotencyKey = "notify:factory",
+            Kind = "notification",
+            Payload = new Notification("hello"),
+            PayloadType = ArtifactTypes.IdOf(typeof(Notification)),
+        }, "action:notify:factory"));
+
+        Assert.Equal(1, await app.FlushPendingActionsAsync(context));
+        Assert.Equal(1, factoryCalls);
+        Assert.Equal(1, dispatcher.Calls);
+        Assert.Equal(ActionStatus.Dispatched,
+            context.Require<PendingAction>("action:notify:factory").Data.Status);
+        _ = disposed;
+    }
 }

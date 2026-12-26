@@ -1,5 +1,7 @@
+using System.Text.Json.Serialization;
 using Reactifact;
 
+JsonDefaults.AddTypeInfoResolver(AotJsonContext.Default);
 ArtifactTypes.Register<Seed>();
 ArtifactTypes.Register<Answer>();
 var flow = new Flow("aot-smoke");
@@ -20,6 +22,13 @@ if (!string.Equals(text, "AOT", StringComparison.Ordinal))
     Console.Error.WriteLine($"unexpected answer: {text}");
     return 1;
 }
+var json = ContextSerializer.ToJson(result.Context);
+var restored = ContextSerializer.FromJson(json);
+if (!string.Equals(ContextHashing.ContextHash(restored), result.Hash, StringComparison.Ordinal))
+{
+    Console.Error.WriteLine("context snapshot round-trip changed the hash");
+    return 1;
+}
 Console.WriteLine($"aot-smoke ok: {text} ({result.Hash[..12]})");
 return 0;
 
@@ -31,4 +40,9 @@ public static class SmokeNode
 {
     [Node]
     public static Answer Build(Seed seed) => new(seed.Text.ToUpperInvariant());
+}
+
+[JsonSerializable(typeof(ContextSnapshot))]
+internal partial class AotJsonContext : JsonSerializerContext
+{
 }

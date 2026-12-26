@@ -143,8 +143,21 @@ html.dark .wiring-table .warn{color:#f5b84d}
 <script type="module">
 const mermaidSources = __MERMAID_SOURCES__;
 const themeButton = document.getElementById('contracts-theme');
+let mermaidPromise = null;
 async function loadMermaid(){
-  throw new Error('offline');
+  if (window.mermaid && typeof window.mermaid.initialize === 'function') return window.mermaid;
+  if (mermaidPromise) return mermaidPromise;
+  mermaidPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '__BASE__/traces/assets/mermaid.min.js';
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('offline'));
+    document.head.appendChild(script);
+  }).then(() => {
+    if (!window.mermaid || typeof window.mermaid.initialize !== 'function') throw new Error('offline');
+    return window.mermaid;
+  }).catch((error) => { mermaidPromise = null; throw error; });
+  return mermaidPromise;
 }
 function setupGraph({sourceId, stageId, viewportId, zoomId, svgId, rootId}){
   const source = document.getElementById(sourceId);
