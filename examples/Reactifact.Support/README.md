@@ -32,17 +32,24 @@ The web host mounts the shared Reactifact ASP.NET Core adapter and chat engine:
 
 ## Layout
 
-| File | Role |
+The example follows the Python upstream split: models, flow assembly, steps,
+services, domain rules, receipts and transports live in separate folders (all
+keep the `Reactifact.Support` namespace for simple imports).
+
+| Path | Role |
 | --- | --- |
-| `Models.cs` | Typed request/order/policy/refund/reply artifacts, `ApprovalState` and `ApprovalDecision`. |
-| `Services.cs` | Fake order/policy clients and data loading. |
-| `SupportFlow.cs` | Flow assembly: lookup, retrieve, join, decide, approval HITL, reply, finalize. |
-| `SupportChat.cs` | Chat reply/state/history adaptation. |
-| `SupportReceipt.cs` | Audit receipt (`Audit.BuildReport`) builder and CLI summary. |
-| `SupportServer.cs` | ASP.NET Core host and trace configuration. |
-| `Program.cs` | CLI demo and web entry point. |
+| `Models/Models.cs` | Typed request/order/policy/refund/reply artifacts, `ApprovalState` and `ApprovalDecision`. |
+| `Services/Services.cs` | Fake order/policy clients and data loading. |
+| `Flow/Flow.cs` | Flow assembly: lookup, retrieve, join, decide, approval HITL, reply, finalize. |
+| `Steps/Steps.cs` | Typed `[Node]` step methods (`LookupOrder`, `RetrievePolicy`, `Decide`, `Reply`, `Finalize`). |
+| `Steps/ReplyComposer.cs` | Deterministic reply composition and LLM prose validation (takes `ILLMProvider?`, not `NodeContext`). |
+| `Domain/RefundDomain.cs`, `Domain/Approval.cs` | Pure refund rules/money formatting and decision-hash/TTL approval checks. |
+| `Chat/Chat.cs` | Chat reply/state/history adaptation. |
+| `Receipts/Receipt.cs` | Audit receipt (`Audit.BuildReport`) builder and CLI summary. |
+| `Web/Server.cs` + partials | ASP.NET Core host, trace configuration and appsettings/LLM configuration. |
+| `Console/Cli.cs` | CLI demo and web entry point (minimal `Program.cs`). |
 | `data/` | `orders.json`, `policy.json`, `policy.md` fixtures. |
-| `web/index.html` | Static chat UI. |
+| `Web/templates/index.html` | Static chat UI. |
 
 ## Audit and integrity
 

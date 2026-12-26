@@ -24,7 +24,7 @@ public static partial class CodeReviewExample
              return user_input
         """;
 
-    private const string ReviewSystem =
+    internal const string ReviewSystem =
         "You are a careful code reviewer. Review only the added lines in the provided unified diff. " +
         "Report concrete, actionable findings; do not invent issues. Prefer severity=error for security/data-loss bugs, " +
         "warning for likely defects, info for maintainability notes.";
@@ -135,80 +135,16 @@ public static partial class CodeReviewExample
         var request = flow.Input<ReviewRequest>();
         var parsed = flow.Node<ChangedFile>(
             "parse_diff",
-            ctx =>
-            {
-                var reviewRequest = ctx.Get<ReviewRequest>("request");
-                var index = 0;
-                foreach (var (path, patch) in SplitDiff(reviewRequest.Data.Diff))
-                {
-                    ctx.Changes.Create(new ChangedFile(reviewRequest.Id, path, patch),
-                        $"file:{reviewRequest.Id}:{index++}");
-                }
-                return NodeOutput<ChangedFile>.None;
-            },
+            CodeReviewSteps.ParseDiff,
             Inputs.Of(("request", request)));
         var review = flow.Node<FileReview>(
             "review_file",
-            async ctx =>
-            {
-                var file = ctx.Get<ChangedFile>("file");
-                var requestArtifact = ctx.Get<ReviewRequest>("request");
-                var findings = DeterministicFindings(file.Data.Path, file.Data.Patch).ToList();
-                if (ctx.Resources.TryGet<ILLMProvider>() is { } llm)
-                {
-                    try
-                    {
-                        var body = await StructuredLLM.CompleteAsync<ReviewBody>(
-                            llm,
-                            new LLMRequest
-                            {
-                                SystemPrompt = ReviewSystem,
-                                Messages =
-                                [
-                                    LLMMessage.User(
-                                        $"File: {file.Data.Path}\n\n{file.Data.Patch}\n\n" +
-                                        $"Instructions: {(string.IsNullOrWhiteSpace(requestArtifact.Data.Instructions) ? "(none)" : requestArtifact.Data.Instructions)}"),
-                                ],
-                            },
-                            cancellationToken: ctx.CancellationToken).ConfigureAwait(false);
-                        findings.AddRange(body.Findings.Select(item => item with
-                        {
-                            File = file.Data.Path,
-                            Rule = string.IsNullOrWhiteSpace(item.Rule) ? "llm" : item.Rule,
-                            Severity = string.IsNullOrWhiteSpace(item.Severity) ? "warning" : item.Severity.ToLowerInvariant(),
-                        }));
-                    }
-                    catch (Exception ex) when (ex is LLMStructuredOutputException or LLMProviderException or HttpRequestException or InvalidOperationException)
-                    {
-                        // Deterministic findings remain authoritative when optional LLM review fails.
-                    }
-                }
-                var deduped = Deduplicate(findings);
-                return NodeOutput.Create(
-                    new FileReview(file.Data.RequestId, file.Data.Path, deduped),
-                    $"review:{file.Id}",
-                    new ProvenanceLink(Relations.DerivedFrom, file.Id));
-            },
+            CodeReviewSteps.ReviewFile,
             Inputs.Of(("file", parsed.Created), ("request", request.Readonly())));
         var allReviews = review.Created.Many().Readonly();
         var report = flow.Node<ReviewReport>(
             "build_report",
-            ctx =>
-            {
-                var current = ctx.Get<FileReview>("review");
-                var reviews = ctx.GetAll<FileReview>("reviews")
-                    .Where(item => item.Data.RequestId == current.Data.RequestId)
-                    .OrderBy(item => item.Data.Path, StringComparer.Ordinal)
-                    .ThenBy(item => item.Id, StringComparer.Ordinal)
-                    .ToArray();
-                if (reviews.Length == 0)
-                {
-                    reviews = [current];
-                }
-                var rendered = RenderReport(current.Data.RequestId, reviews.Select(item => item.Data).ToArray());
-                var links = reviews.Select(item => new ProvenanceLink("reviewed", item.Id)).ToArray();
-                return NodeOutput.Create(rendered, $"review-report:{current.Data.RequestId}", links);
-            },
+            CodeReviewSteps.BuildReport,
             Inputs.Of(("review", review.Created), ("reviews", allReviews)));
         flow.Output(report);
         return flow;
@@ -341,7 +277,7 @@ public static partial class CodeReviewExample
         return new ReviewReport(requestId, reviews.Count, findings.Length, string.Join("\n", lines));
     }
 
-    private static IReadOnlyList<Finding> Deduplicate(IEnumerable<Finding> findings)
+    internal static IReadOnlyList<Finding> Deduplicate(IEnumerable<Finding> findings)
     {
         var seen = new HashSet<(int?, string, string)>();
         var result = new List<Finding>();

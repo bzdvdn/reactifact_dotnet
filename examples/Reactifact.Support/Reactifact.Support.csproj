@@ -14,7 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="data\*" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="web\index.html" Link="support-web\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Web\templates\index.html" Link="support-web\index.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

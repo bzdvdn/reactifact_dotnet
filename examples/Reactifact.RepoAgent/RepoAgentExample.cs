@@ -72,11 +72,10 @@ public static class RepoAgentExample
                 SystemPrompt = "You are a coding agent. Read files and run tests freely; commit only when the ticket asks you to.",
                 Hitl = true,
             });
+        var steps = new RepoAgentSteps(tools);
         var report = flow.Node<ChangeReport>(
             "report",
-            ctx => new ChangeReport(
-                ctx.Get<ToolAgentReply>("reply").Data.Text,
-                tools.Commits.ToArray()),
+            steps.Report,
             Inputs.Of(("reply", agent)));
         flow.Output(report);
         return flow;

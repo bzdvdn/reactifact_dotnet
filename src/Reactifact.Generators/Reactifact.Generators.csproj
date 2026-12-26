@@ -7,6 +7,7 @@
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
     <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
     <PackageId>Reactifact.Generators</PackageId>
     <Description>Compile-time [Node] binder source generator for Reactifact.</Description>
     <PackageTags>agents;flow;source-generators;roslyn</PackageTags>

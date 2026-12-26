@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactifact\Reactifact.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Generators\Reactifact.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Reactifact.AI\Reactifact.AI.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AspNetCore.Dashboard\Reactifact.AspNetCore.Dashboard.csproj" />
@@ -16,7 +17,7 @@
   <ItemGroup>
     <Content Include="docs\**\*" Link="knowledge-docs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="skills\**\*" Link="knowledge-skills\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="index.html" Link="knowledge-web\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Web\templates\index.html" Link="knowledge-web\index.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

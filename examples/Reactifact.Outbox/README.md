@@ -27,6 +27,7 @@ The deterministic walkthrough covers all seven cases:
 | --- | --- |
 | `Models.cs` | `Order`, `Receipt` and `NotifyPayload` artifacts. |
 | `OutboxExample.cs` | Flow (`ProcessOrder` injects `Outbox`), fake dispatchers and seven scenarios. |
+| `Steps/Steps.cs` | Typed `[Node]` order steps enqueueing idempotent outbox intents. |
 | `Program.cs` | Entry point. |
 
 ## See also

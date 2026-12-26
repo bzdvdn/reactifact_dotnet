@@ -23,4 +23,5 @@ or refuted — no LLM or network calls are required.
 | --- | --- |
 | `Models.cs` | `Question`, `Hypothesis`, `Evidence`, `Claim`, `HypothesisRank`, `ResearchReport`. |
 | `MedicLabExample.cs` | Reactive generator → investigator → reporter flow, deterministic scoring and CLI. |
+| `Steps/Steps.cs` | Typed `[Node]` generator, investigator and reporter steps. |
 | `pages/` | Local evidence fixtures. |

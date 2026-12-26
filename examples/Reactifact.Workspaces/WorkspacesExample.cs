@@ -85,29 +85,7 @@ public static class WorkspacesExample
         var question = flow.Input<ResearchQuestion>();
         var answer = flow.Node<ResearchReply>(
             "research_answer",
-            async ctx =>
-            {
-                var prompt = ctx.Get<ResearchQuestion>("question").Data.Text;
-                var provider = ctx.Resources.TryGet<ILLMProvider>();
-                if (provider is null)
-                {
-                    return new ResearchReply(OfflineReply);
-                }
-                try
-                {
-                    var response = await provider.CompleteAsync(new LLMRequest
-                    {
-                        SystemPrompt = ResearchSystem,
-                        Messages = [LLMMessage.User(prompt)],
-                    }, ctx.CancellationToken).ConfigureAwait(false);
-                    var text = response.Message.Content;
-                    return new ResearchReply(string.IsNullOrWhiteSpace(text) ? OfflineReply : text);
-                }
-                catch (Exception ex) when (ex is LLMProviderException or HttpRequestException or InvalidOperationException)
-                {
-                    return new ResearchReply($"{OfflineReply} ({ex.Message})");
-                }
-            },
+            WorkspacesSteps.ResearchAnswer,
             Inputs.Of(("question", question)));
         flow.Output(answer);
         return flow;

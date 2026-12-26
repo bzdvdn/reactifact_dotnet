@@ -54,23 +54,28 @@ Options: `--user=<admin1|admin2>`, `--data=<dir>`, `--url=<url>`.
 
 ## Layout
 
-| File | Role |
+The example follows the Python upstream split: models, flow assembly, step
+functions, domain helpers, guardrails and transports live in separate folders
+(all keep the `Reactifact.DevOps` namespace for simple imports).
+
+| Path | Role |
 | --- | --- |
-| `Models.cs` | Domain records for messages, problems, reports, tool results and branch notes. |
-| `Clients.cs` | Client interfaces and in-memory fakes. |
-| `DevOpsDomain.cs` | Pure domain helpers and deterministic investigation fallbacks. |
-| `DevOpsFlow.cs` | Flow assembly (`BuildApplication`, `BuildRouteFlow`, agent/fallback flows). |
-| `DevOpsRouter.cs`, `Prompts.cs` | Routing and prompt text. |
-| `DevOpsK8sTools.cs`, `DevOpsGitLabTools.cs`, `DevOpsAnsibleTools.cs` | `[Tool]` adapters. |
-| `DevOpsGuardrails.cs`, `ProductionChangeGuardrail.cs`, `SecretRedactionGuardrail.cs` | Guardrail policy and examples. |
-| `DevOpsPolicy.cs`, `DevOpsResources.cs` | Principals, permissions, resources/DI wiring. |
-| `DevOpsChat.cs` | Chat seeding, replies, state and history. |
-| `DevOpsServer.cs` | ASP.NET Core host, per-user app/chat cache, trace columns/UI, eval endpoints. |
-| `DevOpsBranchesDemo.cs` | Branch/merge walkthrough and scenarios. |
-| `DevOpsOnlineEval.cs` | Online evaluators, config and demo. |
-| `DevOpsSafetyDemo.cs`, `DevOpsCatalogDemo.cs` | Focused guardrail and tool-catalog demos. |
-| `Program.cs` | CLI modes and web entry point. |
-| `web/index.html` | Static chat UI. |
+| `Models/` | Chat/routing records (`ChatModels.cs`), tool payloads (`ToolModels.cs`), specialist reports (`ReportModels.cs`), demo records (`DemoModels.cs`). |
+| `Flow/Flow.cs` | Flow assembly (`BuildApplication`, `BuildAgentFlow`, `BuildFallbackFlow`, `BuildRouteFlow`, routing/finish wiring) and artifact registration. |
+| `Steps/` | `[Node]` step functions: `RouteStep`, `ReportSteps`, `InvestigationSteps`, `RenderStep`, `MemoryStep`, plus shared tool-agent options/goals. |
+| `Domain/Domain.cs` | Pure report builders and deterministic investigation fallbacks. |
+| `Routing/Router.cs` | Keyword routing and structured LLM routing with fallback. |
+| `Prompts/Prompts.cs` | Router and specialist system prompts. |
+| `Tools/` | Client interfaces and simulated clients (`Clients.cs`) plus `[Tool]` adapters for k8s, GitLab and Ansible (`K8sTools.cs`, `GitLabTools.cs`, `AnsibleTools.cs`). |
+| `Guardrails/` | Guardrail policy, `ProductionChangeGuardrail`, `SecretRedactionGuardrail` and payload helper. |
+| `Policy/Policy.cs` | Demo principals and `PermissionPolicy`. |
+| `Resources/Resources.cs` | Per-user resource composition. |
+| `Chat/Chat.cs`, `Chat/Assistant.cs` | Chat hooks (seed/reply/state/pending answers) and shared assistant/chat wiring. |
+| `Web/Server.cs` + partials | ASP.NET Core host, HTTP/SSE handlers and appsettings/LLM configuration. |
+| `Console/Cli.cs` | CLI modes and terminal chat loop (called by minimal `Program.cs`). |
+| `Eval/OnlineEval.cs` | Online evaluators, config and demo. |
+| `Demos/` | Branch/merge, guardrail-safety and tool-catalog walkthroughs. |
+| `Web/templates/index.html` | Static chat UI. |
 
 ## Configuration
 

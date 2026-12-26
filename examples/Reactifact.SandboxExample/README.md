@@ -27,3 +27,4 @@ argv and verify non-JSON / failing exit-code paths. Docker mode exits `2` with
 | --- | --- |
 | `Models.cs` | `CodeTask`, `CodeResult`. |
 | `SandboxExample.cs` | Flow (`run_code`), `BuildApplication`/`RunTaskAsync`, fake/docker CLI. |
+| `Steps/Steps.cs` | Typed `[Node]` sandbox execution step. |

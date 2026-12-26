@@ -15,55 +15,15 @@ public static class CrewExample
         var ticket = flow.Input<Ticket>();
         var check = flow.Node<PolicyCheck>(
             "check_policy",
-            ctx =>
-            {
-                var topic = ctx.Get<Ticket>("ticket").Data.Text.Contains("refund", StringComparison.OrdinalIgnoreCase)
-                    ? "refund"
-                    : "other";
-                return new PolicyCheck(topic, topic == "refund");
-            },
+            CrewSteps.Check,
             Inputs.Of(("ticket", ticket)));
         var decision = flow.Node<Decision>(
             "decide",
-            ctx =>
-            {
-                var result = ctx.Get<PolicyCheck>("check").Data;
-                return result.Covered
-                    ? new Decision("approve", "refund policy covers this request")
-                    : new Decision("escalate", "needs a human review");
-            },
+            CrewSteps.Decide,
             Inputs.Of(("check", check)));
         var reply = flow.Node<Reply>(
             "draft_reply",
-            async ctx =>
-            {
-                var decisionData = ctx.Get<Decision>("decision").Data;
-                var ticketData = ctx.Get<Ticket>("ticket").Data;
-                var llm = ctx.Resources.TryGet<ILLMProvider>();
-                string? text = null;
-                if (llm is not null)
-                {
-                    try
-                    {
-                        var response = await llm.CompleteAsync(new LLMRequest
-                        {
-                            SystemPrompt = "You are a concise support agent. Explain the decision politely.",
-                            Messages =
-                            [
-                                LLMMessage.User($"Ticket: {ticketData.Text}\nDecision: {decisionData.Verdict} — {decisionData.Reason}"),
-                            ],
-                        }, ctx.CancellationToken).ConfigureAwait(false);
-                        text = response.Message.Content;
-                    }
-                    catch (Exception ex) when (ex is LLMProviderException or HttpRequestException or InvalidOperationException)
-                    {
-                        // Deterministic fallback below is authoritative.
-                    }
-                }
-                return new Reply(string.IsNullOrWhiteSpace(text)
-                    ? $"Decision: {decisionData.Verdict}. Reason: {decisionData.Reason}."
-                    : text);
-            },
+            CrewSteps.DraftReply,
             Inputs.Of(("decision", decision), ("ticket", ticket.Readonly())));
         flow.Output(reply);
         return flow;

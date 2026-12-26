@@ -18,108 +18,35 @@ public static class RepairExample
     public static Flow BuildFlow(string? catalogPath = null, double? budgetOverride = null)
     {
         var catalog = RepairServices.LoadCatalog(catalogPath ?? FindDataFile("price.csv"));
+        var steps = new RepairSteps(catalog, budgetOverride);
         var flow = new Flow("repair");
         var message = flow.Input<UserMsg>();
 
-        var collect = flow.Node<Project>(
+        flow.Node<Project>(
             "collect",
-            ctx =>
-            {
-                var info = RepairServices.ParseFacts(ctx.Get<UserMsg>("message").Data.Text);
-                if (budgetOverride is not null)
-                {
-                    info = info with { Budget = budgetOverride };
-                }
-                if (info.RoomType is null || info.Area is null || info.Budget is null)
-                {
-                    ctx.Changes.Create(new ChatReply("Уточните тип помещения, площадь и бюджет."), "reply:collect");
-                    return NodeOutput<Project>.None;
-                }
-                var project = new Project
-                {
-                    Stage = "design_choice",
-                    Info = info,
-                    DesignOptions = RepairServices.FallbackDesignOptions(info.Style),
-                };
-                ctx.Changes.Create(project, "project:1");
-                return NodeOutput<Project>.None;
-            },
+            steps.Collect,
             Inputs.Of(("message", message)),
             provenance: null);
-
-        var chooseDesign = flow.Node<Project>(
+        flow.Node<Project>(
             "choose_design",
-            ctx =>
-            {
-                var project = ctx.Get<Project>("project");
-                var option = project.Data.DesignOptions[0];
-                ctx.Changes.Update(project.Id, project.Data with
-                {
-                    Stage = "plan",
-                    DesignChoice = option.Name,
-                    Palette = option.Palette,
-                });
-                return NodeOutput<Project>.None;
-            },
+            steps.ChooseDesign,
             Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "design_choice"))),
             provenance: null);
-
-        var plan = flow.Node<Project>(
+        flow.Node<Project>(
             "plan",
-            ctx =>
-            {
-                var project = ctx.Get<Project>("project");
-                var steps = RepairServices.BuildPlan(project.Data.Info);
-                ctx.Changes.Update(project.Id, project.Data with { Stage = "estimate", Plan = steps });
-                return NodeOutput<Project>.None;
-            },
+            steps.Plan,
             Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "plan"))),
             provenance: null);
-
-        var estimate = flow.Node<Project>(
+        flow.Node<Project>(
             "estimate",
-            ctx =>
-            {
-                var project = ctx.Get<Project>("project");
-                var data = project.Data;
-                var estimateData = RepairServices.BuildEstimate(data.Plan, catalog, data.Info.Budget);
-                if (data.Estimate is null &&
-                    data.Info.Budget is { } budget && estimateData.Total > budget * 1.1 && !data.Replanned)
-                {
-                    ctx.Changes.Update(project.Id, data with
-                    {
-                        Stage = "estimate",
-                        Plan = RepairServices.BuildPlan(data.Info, budgetAware: true),
-                        Replanned = true,
-                    });
-                    return NodeOutput<Project>.None;
-                }
-                ctx.Changes.Update(project.Id, data with
-                {
-                    Stage = "final_approval",
-                    Estimate = estimateData,
-                });
-                return NodeOutput<Project>.None;
-            },
+            steps.Estimate,
             Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "estimate"))),
             provenance: null);
-
         var approval = flow.Node<Project>(
             "approval",
-            ctx =>
-            {
-                var project = ctx.Get<Project>("project");
-                var approved = project.Data with { Stage = "assistant", Approved = true };
-                ctx.Changes.Update(project.Id, approved);
-                ctx.Changes.Create(new ChatReply($"План из {approved.Plan.Count} этапов согласован. Итого: {approved.Estimate?.Total:0.##} ₽."), "reply:done");
-                return NodeOutput<Project>.None;
-            },
+            steps.Approval,
             Inputs.Of(("project", flow.Watch<Project>().Where(project => project.Stage == "final_approval"))),
             provenance: null);
-        _ = collect;
-        _ = chooseDesign;
-        _ = plan;
-        _ = estimate;
 
         flow.Output(approval.Created);
         return flow;

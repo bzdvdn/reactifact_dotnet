@@ -83,19 +83,47 @@ in the web UI.
   stage node registration.
 - Use `Inputs.Of(("a", portA), ("b", portB))` to bind ports by name.
 
-### Node helpers
+### Node authoring
+
+**Canonical style: typed `[Node]` methods.** The C# equivalent of Python's
+annotation-driven injection is an explicit method signature lowered by
+`Reactifact.Generators` (reflection binder as fallback). Parameters are typed
+inputs (`Artifact<T>`, payload `T`, lists, or `[FromInput("...")]`) and special
+collaborators (`Progress`, `Changes`, `Outbox`, `Human<TOut>`, `Access`,
+`IReadOnlyContext`, `RuntimeResources`, `ArtifactEvent`, `IProgress<string>`,
+`CancellationToken`); services use `[FromService]`. Results are domain values
+(`T`, nullable `T`, `Linked<T>`, `Updated<T>`, `NodeOutput<T>`) in sync,
+`Task` or `ValueTask` form:
+
+```csharp
+[Node]
+public static Linked<Answer> Build(Artifact<Question> question, Changes changes, Progress progress)
+{
+    progress.Report("Building answer…");
+    changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
+    return new Linked<Answer>(new Answer(question.Data.Text), id: $"answer:{question.Id}");
+}
+```
+
+Keep steps thin: call a pure domain function/service that does not accept
+`NodeContext`. `NodeContext<TOut>` is the low-level escape hatch for
+dynamic/imperative nodes, recipes/adapters and inline lambdas — not the default
+for domain steps.
+
+**Low-level helpers (`NodeContext<TOut>`):**
 
 - `NodeContext<TOut>` exposes `Get/Value/GetAll/TryGet`, `Ask<TAnswer>`,
   `Outbox(...)`, `Create/Update/Delete/Link/Unlink`, `Progress`, `Changes`,
   `Resources`, `CancellationToken` and `Context`.
-- `Changes` (auto-injected) is the high-level effect facade:
-  `Create/CreateOnce/Update/Delete/Link/Unlink`. Side artifacts may have a
-  different type from the node’s declared output.
+- `Changes` (auto-injected and also available on `NodeContext`) is the
+  high-level effect facade: `Create/CreateOnce/Update/Delete/Link/Unlink`.
+  Side artifacts may have a different type from the node’s declared output.
 - `Linked<T>` = create with explicit id and provenance links;
   `Updated<T>` = update with explicit id and optional expected version.
 - `NodeOutput<T>.None` is a typed no-op; `NodeOutput.None` is untyped.
-- `ctx.Ask<TAnswer>(question, kind)` creates a `PendingQuestion` artifact and
-  pauses; resolving it and re-running continues the flow.
+- `ctx.Ask<TAnswer>(question, kind)` / `Human<TOut>.Ask<TAnswer>(...)` creates
+  a `PendingQuestion` artifact and pauses; resolving it and re-running
+  continues the flow.
 
 ### Typed expectations
 

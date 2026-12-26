@@ -36,23 +36,7 @@ public static class SandboxExample
         var task = flow.Input<CodeTask>();
         var result = flow.Node<CodeResult>(
             "run_code",
-            async ctx =>
-            {
-                var data = ctx.Get<CodeTask>("task").Data;
-                var backend = ctx.Resources.Require<ISandboxBackend>();
-                await using var sandbox = await backend.OpenAsync(cancellationToken: ctx.CancellationToken).ConfigureAwait(false);
-                await sandbox.WriteFileAsync("/workspace/task.py", data.Code, ctx.CancellationToken).ConfigureAwait(false);
-                var run = await sandbox.RunAsync(
-                    new[] { "python", "/workspace/task.py" },
-                    timeout: 30.0,
-                    cancellationToken: ctx.CancellationToken).ConfigureAwait(false);
-                return new CodeResult(
-                    data.Title,
-                    run.ExitCode,
-                    run.Stdout,
-                    run.Stderr,
-                    run.ExitCode == 0 ? ParseOutput(run.Stdout) : null);
-            },
+            SandboxSteps.RunCode,
             Inputs.Of(("task", task)));
         flow.Output(result);
         return flow;
@@ -171,24 +155,6 @@ public static class SandboxExample
         {
             await error.WriteLineAsync($"Sandbox failed: {sandboxError.Message}").ConfigureAwait(false);
             return 1;
-        }
-    }
-
-    private static IReadOnlyDictionary<string, object?>? ParseOutput(string stdout)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(stdout);
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                ? document.RootElement.EnumerateObject().ToDictionary(
-                    property => property.Name,
-                    property => (object?)property.Value.Clone(),
-                    StringComparer.Ordinal)
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
         }
     }
 

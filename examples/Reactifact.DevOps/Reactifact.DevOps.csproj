@@ -16,7 +16,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="web\index.html" Link="devops-web\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Web\templates\index.html" Link="devops-web\index.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

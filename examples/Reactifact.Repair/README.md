@@ -25,4 +25,5 @@ Options: `--text "<запрос>"`, `--budget <руб>`, `--csv <file>`, `--json
 | `Models.cs` | `Project`, `ProjectInfo`, `DesignOption`, `PlanStep`, `Estimate`, `ChatReply`. |
 | `RepairServices.cs` | Fact parsing, geometry, catalog search, plan/estimate building, budget warning, CSV export, rollback target. |
 | `RepairExample.cs` | Stage-driven reactive flow (`collect → design_choice → plan → estimate → replan/final_approval → assistant`) and CLI. |
+| `Steps/Steps.cs` | Typed `[Node]` stages driving the project state machine. |
 | `data/price.csv` | Local price catalog. |

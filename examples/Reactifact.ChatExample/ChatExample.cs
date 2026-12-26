@@ -23,15 +23,7 @@ public static class ChatExample
         var message = flow.Input<ConversationMessage>();
         var echo = flow.Node<ConversationMessage>(
             "echo",
-            ctx =>
-            {
-                var data = ctx.Get<ConversationMessage>("message").Data;
-                return data.Role != "user"
-                    ? NodeOutput<ConversationMessage>.None
-                    : NodeOutput.Create(
-                        new ConversationMessage("assistant", $"[echo] {data.Text}", data.Turn),
-                        id: $"assistant:{data.Turn}:{data.Text.Length}");
-            },
+            ChatExampleSteps.Echo,
             Inputs.Of(("message", message)),
             provenance: null);
         flow.Output(echo);

@@ -93,30 +93,6 @@ public static class TourExample
         return 0;
     }
 
-    private sealed record Seed(string Text);
-    private sealed record Draft(string Text, int Revision = 0);
-    private sealed record Topic(string Name);
-    private sealed record Policy(int MaxFacts);
-    private sealed record Fact(string Topic, string Text);
-    private sealed record Digest(string Topic, IReadOnlyList<string> Facts, int MaxFacts);
-    private sealed record Job(string Text);
-    private sealed record Done(string Text);
-    private sealed record Question(string Text);
-    private sealed record Answer(string Text);
-    private sealed record Facts(IReadOnlyList<string> Lines);
-    private sealed record Brief(string Text);
-    private sealed record Note(string Text);
-    private sealed record Trigger(string Text);
-    private sealed record RefundRequest(string OrderId, int Amount);
-    private sealed record Approval(bool Approved, string Note = "");
-    private sealed record Decision(string Text);
-    private sealed record ChildQuestion(string Text);
-    private sealed record ChildAnswer(string Text);
-    private sealed record SubflowFinal(string Text, string ChildRunId, int ChildOutputs, int Relations);
-    private sealed record MemoryValue(string Value);
-    private sealed record FailureModel(bool TimedOut, string Answer, int ArtifactsAfterTimeout);
-    private sealed record CatalogArgs(string Command);
-
     private static async Task<Dictionary<string, object?>> RunSceneAsync(string name, ILLMProvider? provider, string? dbPath)
     {
         return name switch
@@ -150,22 +126,13 @@ public static class TourExample
         var seed = flow.Input<Seed>();
         var start = flow.Node<Draft>(
             "state-start",
-            ctx =>
-            {
-                var value = ctx.Get<Seed>("seed").Data.Text;
-                ctx.Changes.Create(new Draft(value, 0), "draft:1");
-                return NodeOutput<Draft>.None;
-            },
+            TourSteps.StateStart,
             Inputs.Of(("seed", seed)),
             provenance: null);
         var watch = flow.Watch<Draft>().Where(draft => draft.Revision < 2);
         var polish = flow.Node<Draft>(
             "state-polish",
-            ctx =>
-            {
-                var draft = ctx.Get<Draft>("draft").Data;
-                return NodeOutput.Updated("draft:1", new Draft(draft.Text + "!", draft.Revision + 1));
-            },
+            TourSteps.StatePolish,
             Inputs.Of(("draft", watch)),
             provenance: null);
         flow.Output(polish);
@@ -193,29 +160,12 @@ public static class TourExample
         var policy = flow.Input<Policy>();
         var fanOut = flow.Node<Fact>(
             "reactive-fanout",
-            ctx =>
-            {
-                var topicName = ctx.Get<Topic>("topic").Data.Name;
-                foreach (var (id, text) in new[]
-                {
-                    ("fact:1", "typed inputs"), ("fact:2", "debounced fan-out"), ("fact:3", "scoped history"),
-                })
-                {
-                    ctx.Changes.Create(new Fact(topicName, text), id);
-                }
-                return NodeOutput<Fact>.None;
-            },
+            TourSteps.ReactiveFanOut,
             Inputs.Of(("topic", topic)),
             provenance: null);
         var collect = flow.Node<Digest>(
             "reactive-collect",
-            ctx =>
-            {
-                var facts = ctx.GetAll<Fact>("facts").Select(fact => fact.Data.Text).ToArray();
-                var topicData = ctx.Get<Topic>("topic").Data;
-                var policyData = ctx.Get<Policy>("policy").Data;
-                return new Digest(topicData.Name, facts, policyData.MaxFacts);
-            },
+            TourSteps.ReactiveCollect,
             Inputs.Of(("facts", fanOut.Created.Debounce().Many()), ("policy", policy.Readonly()), ("topic", topic.Readonly())),
             provenance: null);
         flow.Output(collect);
@@ -243,7 +193,7 @@ public static class TourExample
         var job = flow.Input<Job>();
         var done = flow.Node<Done>(
             "durable-done",
-            ctx => new Done(ctx.Get<Job>("job").Data.Text.ToUpperInvariant()),
+            TourSteps.DurableDone,
             Inputs.Of(("job", job)),
             provenance: null);
         flow.Output(done);
@@ -285,30 +235,7 @@ public static class TourExample
         var facts = flow.Input<Facts>();
         var brief = flow.Node<Brief>(
             "model-brief",
-            async ctx =>
-            {
-                var lines = ctx.Get<Facts>("facts").Data.Lines;
-                var llm = ctx.Resources.TryGet<ILLMProvider>();
-                if (llm is not null)
-                {
-                    try
-                    {
-                        var response = await llm.CompleteAsync(new LLMRequest
-                        {
-                            SystemPrompt = "You are a precise technical writer. Reply with one sentence.",
-                            Messages = [LLMMessage.User("Summarize:\n" + string.Join("\n", lines.Select(line => "- " + line)))],
-                        }, ctx.CancellationToken).ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(response.Message.Content))
-                        {
-                            return new Brief(response.Message.Content.Trim());
-                        }
-                    }
-                    catch (Exception ex) when (ex is LLMProviderException or HttpRequestException or InvalidOperationException)
-                    {
-                    }
-                }
-                return new Brief("Offline tour: " + string.Join("; ", lines));
-            },
+            TourSteps.ModelBrief,
             Inputs.Of(("facts", facts)),
             provenance: null);
         flow.Output(brief);
@@ -359,11 +286,7 @@ public static class TourExample
         var slowJob = slowFlow.Input<Job>();
         var slow = slowFlow.Node<Done>(
             "slow",
-            async ctx =>
-            {
-                await Task.Delay(200, ctx.CancellationToken).ConfigureAwait(false);
-                return new Done(ctx.Get<Job>("job").Data.Text);
-            },
+            TourSteps.SlowDone,
             Inputs.Of(("job", slowJob)),
             provenance: null);
         slowFlow.Output(slow);
@@ -384,25 +307,13 @@ public static class TourExample
         var request = flow.Input<RefundRequest>();
         var asked = flow.Node<Approval>(
             "ask",
-            ctx =>
-            {
-                var data = ctx.Get<RefundRequest>("request").Data;
-                return ctx.Ask<Approval>(
-                    $"Approve refund of {data.Amount} for {data.OrderId}?",
-                    QuestionKind.Approval,
-                    notes: new Dictionary<string, object?> { ["order_id"] = data.OrderId },
-                    id: "approval:refund");
-            },
+            TourSteps.HitlAsk,
             Inputs.Of(("request", request)),
             provenance: null);
         var answerWatch = flow.Watch<Approval>();
         var publish = flow.Node<Decision>(
             "publish",
-            ctx =>
-            {
-                var approval = ctx.Get<Approval>("approval").Data;
-                return new Decision($"{(approval.Approved ? "approved" : "rejected")}: {approval.Note}".Trim());
-            },
+            TourSteps.HitlPublish,
             Inputs.Of(("approval", answerWatch)),
             provenance: null);
         flow.Output(publish);
@@ -422,8 +333,6 @@ public static class TourExample
         };
     }
 
-    private sealed record SeedFinal(string Text);
-
     private static async Task<Dictionary<string, object?>> RunKeyedResourcesAsync()
     {
         var primary = new ResourceKey<string>("primary");
@@ -435,13 +344,7 @@ public static class TourExample
         var seed = flow.Input<Seed>();
         var answer = flow.Node<SeedFinal>(
             "keyed",
-            ctx =>
-            {
-                var p = ctx.Resources.Get(primary);
-                var a = ctx.Resources.Get(archive);
-                var runbook = ctx.Resources.Get("runbook") as string;
-                return new SeedFinal($"{ctx.Get<Seed>("seed").Data.Text} {p} => {runbook} [{a}]");
-            },
+            TourSteps.Keyed,
             Inputs.Of(("seed", seed)),
             provenance: null);
         flow.Output(answer);
@@ -486,7 +389,7 @@ public static class TourExample
         var job = flow.Input<Job>();
         var done = flow.Node<Done>(
             "finish",
-            ctx => new Done(ctx.Get<Job>("job").Data.Text.ToUpperInvariant()),
+            TourSteps.TimeTravelDone,
             Inputs.Of(("job", job)),
             provenance: null);
         flow.Output(done);
@@ -522,11 +425,7 @@ public static class TourExample
         var question = flow.Input<ChildQuestion>();
         var answer = flow.Node<ChildAnswer>(
             "events",
-            ctx =>
-            {
-                ctx.Progress("calling the model…", ProgressKind.Status, new Dictionary<string, object?> { ["source"] = "tour" });
-                return new ChildAnswer(ctx.Get<ChildQuestion>("question").Data.Text.ToUpperInvariant());
-            },
+            TourSteps.EventsAnswer,
             Inputs.Of(("question", question)),
             provenance: null);
         flow.Output(answer);
@@ -591,30 +490,11 @@ public static class TourExample
 
     private static async Task<Dictionary<string, object?>> RunSubflowAsync()
     {
-        var childFlow = new Flow("child");
-        var childQuestion = childFlow.Input<ChildQuestion>();
-        var childAnswer = childFlow.Node<ChildAnswer>(
-            "child",
-            ctx => new ChildAnswer(ctx.Get<ChildQuestion>("question").Data.Text.ToUpperInvariant()),
-            Inputs.Of(("question", childQuestion)),
-            provenance: null);
-        childFlow.Output(childAnswer);
         var parentFlow = new Flow("parent");
         var question = parentFlow.Input<ChildQuestion>();
         var final = parentFlow.Node<SubflowFinal>(
             "parent",
-            async ctx =>
-            {
-                var input = ctx.Get<ChildQuestion>("question");
-                var child = await childFlow.BuildApplication(new RunConfig { Resources = ctx.Resources, Traces = true })
-                    .RunAsync(new ChildQuestion(input.Data.Text)).ConfigureAwait(false);
-                var answer = child.Require<ChildAnswer>().Data;
-                return new SubflowFinal(
-                    answer.Text,
-                    child.Trace?.Id ?? "",
-                    child.Context.List<ChildAnswer>().Count,
-                    1);
-            },
+            TourSteps.SubflowParent,
             Inputs.Of(("question", question)),
             provenance: null);
         parentFlow.Output(final);
@@ -703,7 +583,7 @@ public static class TourExample
         var question = flow.Input<Question>();
         var answer = flow.Node<Answer>(
             "agent",
-            ctx => new Answer(ctx.Get<Question>("question").Data.Text),
+            TourSteps.ReplayAnswer,
             Inputs.Of(("question", question)),
             provenance: null);
         flow.Output(answer);
@@ -727,13 +607,10 @@ public static class TourExample
         {
             var flow = new Flow("experiment-" + variant);
             var input = flow.Input<Question>();
+            var steps = new VariantSteps(variant);
             var answer = flow.Node<Answer>(
                 "answer",
-                ctx =>
-                {
-                    var text = ctx.Get<Question>("input").Data.Text;
-                    return new Answer(variant == "upper" ? text.ToUpperInvariant() : text.ToLowerInvariant());
-                },
+                steps.Run,
                 Inputs.Of(("input", input)),
                 provenance: null);
             flow.Output(answer);
@@ -761,7 +638,7 @@ public static class TourExample
     {
         var good = new Flow("good");
         var input = good.Input<Question>();
-        good.Output(good.Node<Answer>("answer", ctx => new Answer(ctx.Get<Question>("input").Data.Text), Inputs.Of(("input", input))));
+        good.Output(good.Node<Answer>("answer", TourSteps.ValidateAnswer, Inputs.Of(("input", input))));
         var goodErrors = good.Validate();
         var bad = new Flow("bad");
         _ = bad.Input<Question>();

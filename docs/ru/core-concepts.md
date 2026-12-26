@@ -83,20 +83,47 @@ flow.Output(enriched);
   `scope:` при регистрации узла/стадии.
 - `Inputs.Of(("a", portA), ("b", portB))` привязывает порты по именам.
 
-### Helper-ы узлов
+### Авторинг узлов
+
+**Канонический стиль — типизированные `[Node]`-методы.** C#-аналог
+Python-инъекций по аннотациям — явная сигнатура метода, которую понижает
+`Reactifact.Generators` (reflection binder — fallback). Параметры — типизированные
+входы (`Artifact<T>`, payload `T`, списки или `[FromInput("...")]`) и специальные
+коллабораторы (`Progress`, `Changes`, `Outbox`, `Human<TOut>`, `Access`,
+`IReadOnlyContext`, `RuntimeResources`, `ArtifactEvent`, `IProgress<string>`,
+`CancellationToken`); сервисы — через `[FromService]`. Возврат — доменные
+значения (`T`, nullable `T`, `Linked<T>`, `Updated<T>`, `NodeOutput<T>`) в
+sync/`Task`/`ValueTask`-форме:
+
+```csharp
+[Node]
+public static Linked<Answer> Build(Artifact<Question> question, Changes changes, Progress progress)
+{
+    progress.Report("Building answer…");
+    changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
+    return new Linked<Answer>(new Answer(question.Data.Text), id: $"answer:{question.Id}");
+}
+```
+
+Шаги остаются тонкими: вызывайте чистую доменную функцию/сервис, не
+принимающие `NodeContext`. `NodeContext<TOut>` — низкоуровневый escape hatch для
+динамических/императивных узлов, рецептов/адаптеров и inline-лямбд, а не
+основной способ описания доменных шагов.
+
+**Низкоуровневые helper-ы (`NodeContext<TOut>`):**
 
 - `NodeContext<TOut>`: `Get/Value/GetAll/TryGet`, `Ask<TAnswer>`,
   `Outbox(...)`, `Create/Update/Delete/Link/Unlink`, `Progress`, `Changes`,
   `Resources`, `CancellationToken`, `Context`.
-- `Changes` (внедряется автоматически) — высокоуровневый фасад эффектов:
-  `Create/CreateOnce/Update/Delete/Link/Unlink`. Побочные артефакты могут
-  отличаться по типу от объявленного выхода узла.
+- `Changes` (внедряется автоматически и доступен в `NodeContext`) —
+  высокоуровневый фасад эффектов: `Create/CreateOnce/Update/Delete/Link/Unlink`.
+  Побочные артефакты могут отличаться по типу от объявленного выхода узла.
 - `Linked<T>` = create с явным id и provenance-ссылками; `Updated<T>` =
   update по id с опциональной ожидаемой версией.
 - `NodeOutput<T>.None` — типизированный no-op; `NodeOutput.None` — без типа.
-- `ctx.Ask<TAnswer>(question, kind)` создаёт артефакт `PendingQuestion` и
-  ставит flow на паузу; после `ResolveQuestion` и повторного запуска flow
-  продолжает работу.
+- `ctx.Ask<TAnswer>(question, kind)` / `Human<TOut>.Ask<TAnswer>(...)` создаёт
+  артефакт `PendingQuestion` и ставит flow на паузу; после `ResolveQuestion` и
+  повторного запуска flow продолжает работу.
 
 ### Типизированные ожидания (expectations)
 

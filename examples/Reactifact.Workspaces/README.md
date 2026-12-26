@@ -56,6 +56,7 @@ ops). Configure `OPENROUTER_API_KEY` or `OPENAI_BASE_URL` + `OPENAI_API_KEY`
 | --- | --- |
 | `Models.cs` | `ResearchQuestion`, `ResearchReply`. |
 | `WorkspacesExample.cs` | Research/ops applications, scoped trace columns, chat wiring, web host and CLI demo. |
+| `Steps/Steps.cs` | Typed `[Node]` research answer step. |
 | `ScopedTraceStore.cs` | `ITraceStore` view restricted to a workspace scope. |
 | `Program.cs` | Entry point. |
 

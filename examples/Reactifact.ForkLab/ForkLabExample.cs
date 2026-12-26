@@ -11,14 +11,6 @@ namespace Reactifact.ForkLabExample;
 /// </summary>
 public static class ForkLabExample
 {
-    private static readonly (string Source, string Snippet, double Quality)[] Catalog =
-    [
-        ("doc:overview", "The system reaches ~38% thermal efficiency at steady load.", 0.90),
-        ("doc:design", "Heat recovery is coupled to the exhaust loop by design.", 0.80),
-        ("doc:field-trial", "Field trials saw a 12% efficiency drop in cold climates.", 0.70),
-        ("doc:spec", "The unit is rated 3.2 kW with a 5-minute ramp to full power.", 0.60),
-    ];
-
     /// <summary>Runs the fork → investigate → merge → evaluate demo.</summary>
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
     {
@@ -193,28 +185,7 @@ public static class ForkLabExample
         var strategy = flow.Input<Strategy>();
         var evidence = flow.Node<Evidence>(
             "investigate",
-            async ctx =>
-            {
-                var strategyData = ctx.Value<Strategy>("strategy");
-                var questionData = ctx.Get<Question>("question").Data;
-                var llm = ctx.Resources.TryGet<ILLMProvider>();
-                var items = strategyData.Kind == "depth"
-                    ? new[] { (Index: 0, Index1: 1) }
-                    : Enumerable.Range(1, Math.Min(3, Catalog.Length - 1)).Select(index => (Index: index, Index1: index + 1));
-                var position = 0;
-                foreach (var (index, total) in items)
-                {
-                    ctx.Progress(strategyData.Kind == "depth"
-                        ? "depth: wording 1 finding…"
-                        : $"breadth: wording finding {++position}/{total}…", ProgressKind.Agent);
-                    var (source, snippet, quality) = Catalog[index];
-                    var text = await WordingAsync(llm, questionData, snippet, ctx.CancellationToken).ConfigureAwait(false);
-                    ctx.Changes.Create(
-                        new Evidence(strategyData.Branch, source, text, quality),
-                        $"evidence:{strategyData.Branch}:{source}");
-                }
-                return NodeOutput<Evidence>.None;
-            },
+            ForkLabSteps.Investigate,
             Inputs.Of(("strategy", strategy), ("question", question)),
             provenance: null);
         flow.Output(evidence);
@@ -229,63 +200,14 @@ public static class ForkLabExample
         var evidences = flow.Input<Evidence>().Many().Readonly();
         var answer = flow.Node<Answer>(
             "evaluate",
-            async ctx =>
-            {
-                var items = ctx.GetAll<Evidence>("evidences")
-                    .OrderByDescending(item => item.Data.Score)
-                    .ThenBy(item => item.Data.Source, StringComparer.Ordinal)
-                    .ToArray();
-                if (items.Length == 0)
-                {
-                    return NodeOutput<Answer>.None;
-                }
-                var top = items.Take(3).ToArray();
-                var questionData = ctx.Get<Question>("question").Data;
-                var llm = ctx.Resources.TryGet<ILLMProvider>();
-                ctx.Progress("synthesizing the answer over the merged evidence…", ProgressKind.Agent);
-                string text;
-                if (llm is null)
-                {
-                    text = string.Join("\n", top.Select(item => $"[{item.Data.Branch}] {item.Data.Text}"));
-                }
-                else
-                {
-                    var facts = string.Join("\n", items.Select(item =>
-                        $"- [{item.Data.Branch} / score {item.Data.Score.ToString("0.##", CultureInfo.InvariantCulture)}] {item.Data.Text}"));
-                    try
-                    {
-                        var body = await StructuredLLM.CompleteAsync<AnswerBody>(
-                            llm,
-                            new LLMRequest
-                            {
-                                SystemPrompt = "You are a careful research assistant. Synthesize only from the supplied facts; keep branch and source attribution accurate.",
-                                Messages =
-                                [
-                                    LLMMessage.User(
-                                        $"Topic: {questionData.Topic}\nQuestion: {questionData.Text}\nFacts:\n{facts}\n\nReturn JSON with a concise answer."),
-                                ],
-                            },
-                            cancellationToken: ctx.CancellationToken).ConfigureAwait(false);
-                        text = string.IsNullOrWhiteSpace(body.Text)
-                            ? facts
-                            : body.Text;
-                    }
-                    catch (Exception ex) when (ex is LLMStructuredOutputException or LLMProviderException or HttpRequestException or InvalidOperationException)
-                    {
-                        text = facts;
-                    }
-                }
-                var links = items.Select(item => new ProvenanceLink(Relations.SupportedBy, item.Id)).ToArray();
-                var answer = new Answer(text, top.Select(item => item.Data.Source).ToArray());
-                return NodeOutput.Create(answer, "answer:merged", links);
-            },
+            ForkLabSteps.Evaluate,
             Inputs.Of(("review", review), ("question", question), ("evidences", evidences)),
             provenance: null);
         flow.Output(answer);
         return flow;
     }
 
-    private static async Task<string> WordingAsync(
+    internal static async Task<string> WordingAsync(
         ILLMProvider? llm,
         Question question,
         string snippet,

@@ -11,30 +11,12 @@ public static class ApprovalGateExample
         var request = flow.Input<Request>();
         var ask = flow.Node<Deployment>(
             "ask",
-            ctx =>
-            {
-                var data = ctx.Get<Request>("request").Data;
-                return ctx.Ask<Approval>(
-                    $"Deploy '{data.Text}' to production?",
-                    QuestionKind.Approval,
-                    id: $"ask:{data.Text}");
-            },
+            ApprovalGateSteps.Ask,
             Inputs.Of(("request", request)),
             provenance: null);
         var deploy = flow.Node<Deployment>(
             "decide",
-            ctx =>
-            {
-                var approval = ctx.Get<Approval>("approval").Data;
-                if (!approval.Allows)
-                {
-                    return NodeOutput<Deployment>.None;
-                }
-                var text = ctx.Get<Request>("request").Data.Text;
-                return NodeOutput.Create(
-                    new Deployment($"deployed '{text}'"),
-                    id: $"deployment:{text}");
-            },
+            ApprovalGateSteps.Decide,
             Inputs.Of(("approval", flow.Watch<Approval>()), ("request", request.Readonly())),
             provenance: null);
         flow.Output(deploy);

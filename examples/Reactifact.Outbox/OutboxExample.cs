@@ -172,7 +172,7 @@ public static class OutboxExample
     {
         var flow = new Flow("outbox");
         var order = flow.Input<Order>();
-        var receipt = flow.Node<Receipt>("process_order", ProcessOrder, Inputs.Of(("order", order)));
+        var receipt = flow.Node<Receipt>("process_order", OutboxSteps.ProcessOrder, Inputs.Of(("order", order)));
         flow.Output(receipt);
         return flow;
     }
@@ -181,30 +181,9 @@ public static class OutboxExample
     {
         var flow = new Flow("outbox:duplicate");
         var order = flow.Input<Order>();
-        flow.Output(flow.Node<Receipt>("process_order", ProcessOrder, Inputs.Of(("order", order))));
-        flow.Output(flow.Node<Receipt>("process_order_mirror", ProcessOrderMirror, Inputs.Of(("order", order))));
+        flow.Output(flow.Node<Receipt>("process_order", OutboxSteps.ProcessOrder, Inputs.Of(("order", order))));
+        flow.Output(flow.Node<Receipt>("process_order_mirror", OutboxSteps.ProcessOrderMirror, Inputs.Of(("order", order))));
         return flow;
-    }
-
-    private static Linked<Receipt> ProcessOrder(Artifact<Order> order, Outbox outbox)
-    {
-        Enqueue(order, outbox);
-        return new Linked<Receipt>(new Receipt(order.Data.Id, $"order {order.Data.Id} confirmed"), $"receipt:{order.Data.Id}");
-    }
-
-    private static Linked<Receipt> ProcessOrderMirror(Artifact<Order> order, Outbox outbox)
-    {
-        Enqueue(order, outbox);
-        return new Linked<Receipt>(new Receipt(order.Data.Id, $"order {order.Data.Id} confirmed"), $"receipt:{order.Data.Id}");
-    }
-
-    private static void Enqueue(Artifact<Order> order, Outbox outbox)
-    {
-        outbox.Enqueue(
-            new NotifyPayload(order.Data.Customer, order.Data.Id, order.Data.Total),
-            $"notify:{order.Data.Id}",
-            kind: "notify",
-            id: $"action:notify:{order.Data.Id}");
     }
 
     private static Application BuildApp(Flow flow, IOutboxDispatcher dispatcher) =>

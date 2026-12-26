@@ -28,6 +28,7 @@ trace          3 spans · 4 generations · … ms
 | File | Role |
 | --- | --- |
 | `DemoPipeline.cs` | Domain records (`Question`, `Spend`, `Variance`, `Answer`), source text and `Flow` assembly. |
+| `Steps/Steps.cs` | Typed `[Node]` steps: spend aggregation, variance and cited answer. |
 | `Program.cs` | Runs the flow twice and prints answer, computed values, citations, provenance and trace summary. |
 | `Properties/launchSettings.json` | `Demo` launch profile. |
 

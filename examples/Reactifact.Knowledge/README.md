@@ -41,18 +41,26 @@ Trace list columns show `Question`, `Answer` and `Sources` (full JSON array).
 
 ## Layout
 
-| File | Role |
+The example follows the Python upstream split: models, flow assembly, step
+functions (`agents/` in Python), backend/indexing, chat wiring, eval and web
+transport live in separate folders (all keep the `Reactifact.KnowledgeExample`
+namespace for simple imports).
+
+| Path | Role |
 | --- | --- |
-| `Models.cs` | `UserQuery`, `ResearchTurn`, `SourceRef`, `TypedDoc`, `Evidence`, `Claim`, `Calculation`, `Answer`, … |
-| `KnowledgeFlow.cs` | `[Node]` flow using `Changes`, `Linked<T>`/`Updated<T>` and owner-aware `Scope`. |
-| `KnowledgeBackend.cs` | SQLite index/archive/docstore/job ledger backend and lazy `IndexSource`. |
-| `KnowledgeAssistant.cs` | Terminal replies, chat seed/state/history and chat builder. |
-| `KnowledgeEvalDemo.cs` | Offline retrieval evaluation. |
-| `KnowledgeServer.cs` | ASP.NET Core minimal host, SSE chat, knowledge status/jobs, traces and contracts. |
-| `Program.cs` | `demo` / `chat` / `eval` / `web` entry point. |
+| `Models/Models.cs` | `UserQuery`, `ResearchTurn`, `SourceRef`, `TypedDoc`, `Evidence`, `Claim`, `Calculation`, `Answer`, … |
+| `Flow/Flow.cs` | Graph assembly with `Changes`, `Linked<T>`/`Updated<T>` and owner-aware `Scope`. |
+| `Steps/` | `[Node]` step functions (`PlanStep`, `SearchStep`, `ResolveSteps`, `EvidenceStep`, `ClaimStep`, `CalculateStep`, `EvaluateTurnStep`, `AnswerSteps`), `Common.cs` helpers and `StructuredCompletion.cs`. |
+| `Backend/LazyKnowledgeSource.cs`, `Backend/Backend.cs` | SQLite index/archive/docstore/job-ledger backend and lazy `IndexSource`. |
+| `Resources/Resources.cs` | Per-turn resource composition (knowledge + CSV sources, skills, LLM). |
+| `Chat/Assistant.cs` | Terminal replies, chat seed/state/history and chat builder. |
+| `Eval/EvalDemo.cs` | Offline retrieval evaluation. |
+| `Web/Server.cs` + partials | ASP.NET Core minimal host, SSE/handlers, assets, config, knowledge status/jobs, traces and contracts. |
+| `Console/Cli.cs` | `demo` / `chat` / `eval` / `web` entry modes (minimal `Program.cs`). |
 | `docs/` | Sample corpus (guides, pricing, `costs/gpu_usage.csv`). |
 | `skills/` | Markdown skills loaded by `SkillLibrary`. |
-| `index.html`, `knowledge.html` | Web UI assets. |
+| `Web/templates/index.html` | Static chat UI. |
+| `knowledge.html` | Status page template embedded by `Reactifact.Knowledge.AspNetCore`. |
 
 ## Configuration
 

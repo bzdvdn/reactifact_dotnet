@@ -35,31 +35,7 @@ public static class StarterAppExample
         var question = flow.Input<Question>();
         var answer = flow.Node<AnswerBody>(
             "answer",
-            async ctx =>
-            {
-                var q = ctx.Get<Question>("question").Data.Text;
-                var provider = ctx.Resources.TryGet<ILLMProvider>();
-                if (provider is null)
-                {
-                    return new AnswerBody(OfflineReply);
-                }
-                try
-                {
-                    var body = await StructuredLLM.CompleteAsync<AnswerBody>(
-                        provider,
-                        new LLMRequest
-                        {
-                            SystemPrompt = "Answer the user's question in one short sentence.",
-                            Messages = [LLMMessage.User(q)],
-                        },
-                        cancellationToken: ctx.CancellationToken).ConfigureAwait(false);
-                    return body;
-                }
-                catch (Exception ex) when (ex is LLMStructuredOutputException or LLMProviderException or HttpRequestException or InvalidOperationException)
-                {
-                    return new AnswerBody(OfflineReply);
-                }
-            },
+            StarterAppSteps.StructuredAnswer,
             Inputs.Of(("question", question)),
             provenance: null);
         flow.Output(answer);
@@ -81,45 +57,7 @@ public static class StarterAppExample
             name: "resolve");
         var answer = flow.Node<RagAnswer>(
             "answer",
-            async ctx =>
-            {
-                var q = ctx.Get<Question>("question").Data.Text;
-                var materialized = ctx.GetAll<Doc>("docs");
-                if (materialized.Count == 0)
-                {
-                    return new RagAnswer(OfflineReply, []);
-                }
-                var sources = materialized.Select(doc => doc.Data.Locator)
-                    .Where(locator => !string.IsNullOrWhiteSpace(locator))
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray();
-                var fallback = string.Join("\n\n", materialized.Take(3).Select(doc => doc.Data.Text.Trim()));
-                var provider = ctx.Resources.TryGet<ILLMProvider>();
-                var text = fallback;
-                if (provider is not null)
-                {
-                    try
-                    {
-                        var prompt = string.Join("\n\n", materialized.Select(doc => $"[{doc.Data.Locator}]\n{doc.Data.Text}"));
-                        var response = await provider.CompleteAsync(new LLMRequest
-                        {
-                            SystemPrompt = RagSystem,
-                            Messages = [LLMMessage.User($"Question: {q}\n\nSources:\n{prompt}")],
-                        }, ctx.CancellationToken).ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(response.Message.Content))
-                        {
-                            text = response.Message.Content.Trim();
-                        }
-                    }
-                    catch (Exception ex) when (ex is LLMProviderException or HttpRequestException or InvalidOperationException)
-                    {
-                        // Deterministic passage fallback.
-                    }
-                }
-                return NodeOutput.Create(
-                    new RagAnswer(text, sources),
-                    links: materialized.Select(doc => new ProvenanceLink(Relations.SupportedBy, doc.Id)).ToArray());
-            },
+            StarterAppSteps.RagAnswer,
             Inputs.Of(("question", question.Readonly()), ("docs", docs.Debounce().Many())),
             provenance: null);
         flow.Output(answer);
@@ -158,31 +96,7 @@ public static class StarterAppExample
         var question = flow.Input<Question>();
         var reply = flow.Node<ChatReply>(
             "chat_reply",
-            async ctx =>
-            {
-                var text = ctx.Get<Question>("question").Data.Text;
-                var provider = ctx.Resources.TryGet<ILLMProvider>();
-                if (provider is not null)
-                {
-                    try
-                    {
-                        var response = await provider.CompleteAsync(new LLMRequest
-                        {
-                            SystemPrompt = "You are a concise, friendly assistant.",
-                            Messages = [LLMMessage.User(text)],
-                        }, ctx.CancellationToken).ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(response.Message.Content))
-                        {
-                            return new ChatReply(response.Message.Content);
-                        }
-                    }
-                    catch (Exception ex) when (ex is LLMProviderException or HttpRequestException or InvalidOperationException)
-                    {
-                        // Offline fallback below.
-                    }
-                }
-                return new ChatReply(OfflineReply);
-            },
+            StarterAppSteps.Reply,
             Inputs.Of(("question", question)),
             provenance: null);
         flow.Output(reply);

@@ -32,6 +32,7 @@ back to deterministic text if a call fails or returns invalid JSON.
 | --- | --- |
 | `Models.cs` | `Question`, `SharedBudget`, `Strategy`, `Evidence`, `Review`, `Answer`. |
 | `ForkLabExample.cs` | Branch investigation flows, merge/conflict policy, evaluate flow, CLI and result payload. |
+| `Steps/Steps.cs` | Typed `[Node]` investigation and synthesis steps. |
 | `Program.cs` | Entry point. |
 
 ## Configuration

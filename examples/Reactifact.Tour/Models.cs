@@ -1,0 +1,26 @@
+namespace Reactifact.TourExample;
+
+internal sealed record Seed(string Text);
+internal sealed record Draft(string Text, int Revision = 0);
+internal sealed record Topic(string Name);
+internal sealed record Policy(int MaxFacts);
+internal sealed record Fact(string Topic, string Text);
+internal sealed record Digest(string Topic, IReadOnlyList<string> Facts, int MaxFacts);
+internal sealed record Job(string Text);
+internal sealed record Done(string Text);
+internal sealed record Question(string Text);
+internal sealed record Answer(string Text);
+internal sealed record Facts(IReadOnlyList<string> Lines);
+internal sealed record Brief(string Text);
+internal sealed record Note(string Text);
+internal sealed record Trigger(string Text);
+internal sealed record RefundRequest(string OrderId, int Amount);
+internal sealed record Approval(bool Approved, string Note = "");
+internal sealed record Decision(string Text);
+internal sealed record ChildQuestion(string Text);
+internal sealed record ChildAnswer(string Text);
+internal sealed record SubflowFinal(string Text, string ChildRunId, int ChildOutputs, int Relations);
+internal sealed record MemoryValue(string Value);
+internal sealed record FailureModel(bool TimedOut, string Answer, int ArtifactsAfterTimeout);
+internal sealed record CatalogArgs(string Command);
+internal sealed record SeedFinal(string Text);

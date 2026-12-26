@@ -13,7 +13,7 @@ public sealed class NodeMethodGenerator : IIncrementalGenerator
         title: "[Node] method falls back to reflection binding",
         messageFormat: "Method '{0}' is not lowered by the Reactifact source generator and will use the reflection NodeMethodBinder; this fallback is not trimming/AOT friendly",
         category: "Reactifact",
-        defaultSeverity: DiagnosticSeverity.Info,
+        defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)

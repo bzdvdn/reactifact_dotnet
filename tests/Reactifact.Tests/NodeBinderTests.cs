@@ -1,6 +1,7 @@
 using Reactifact;
 using Reactifact.AI;
 
+#pragma warning disable REACTIFACT001 // tests intentionally cover the reflection fallback binder
 namespace Reactifact.Tests;
 
 public class NodeBinderTests
