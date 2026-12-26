@@ -253,6 +253,7 @@ public sealed partial class Context
                 _owner._staleDependents.Add(commit);
             }
             _owner._version += _commits.Count;
+            _owner.InvalidateTypeIndex();
         }
     }
 }

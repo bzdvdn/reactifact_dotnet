@@ -30,6 +30,8 @@ public sealed partial class Context : IReadOnlyContext
     private Dictionary<string, LinkedListNode<string>> _orderNodes = new(StringComparer.Ordinal);
     private Dictionary<string, List<ArtifactVersion>> _versions = new(StringComparer.Ordinal);
     private Dictionary<string, IArtifact> _deletedSnapshots = new(StringComparer.Ordinal);
+    private Dictionary<Type, IReadOnlyList<IArtifact>>? _typeIndex;
+    private readonly object _typeIndexGate = new();
     private List<Relation> _relations = [];
     private HashSet<Relation> _relationSet = [];
     private Dictionary<string, List<Relation>>? _relationsBySource;
@@ -107,6 +109,10 @@ public sealed partial class Context : IReadOnlyContext
     public IReadOnlyList<IArtifact> List(Type type, bool includeSubclasses = false)
     {
         ArgumentNullException.ThrowIfNull(type);
+        if (!includeSubclasses)
+        {
+            return TypeIndex().TryGetValue(type, out var exact) ? exact : [];
+        }
         var result = new List<IArtifact>();
         foreach (var id in _order)
         {
@@ -118,6 +124,43 @@ public sealed partial class Context : IReadOnlyContext
         }
         return result;
     }
+
+    private Dictionary<Type, IReadOnlyList<IArtifact>> TypeIndex()
+    {
+        var index = Volatile.Read(ref _typeIndex);
+        if (index is not null)
+        {
+            return index;
+        }
+        lock (_typeIndexGate)
+        {
+            index = _typeIndex;
+            if (index is not null)
+            {
+                return index;
+            }
+            var grouped = new Dictionary<Type, List<IArtifact>>();
+            foreach (var id in _order)
+            {
+                var artifact = _artifacts[id];
+                if (!grouped.TryGetValue(artifact.DataType, out var list))
+                {
+                    list = [];
+                    grouped[artifact.DataType] = list;
+                }
+                list.Add(artifact);
+            }
+            index = new Dictionary<Type, IReadOnlyList<IArtifact>>(grouped.Count);
+            foreach (var pair in grouped)
+            {
+                index[pair.Key] = Array.AsReadOnly(pair.Value.ToArray());
+            }
+            Volatile.Write(ref _typeIndex, index);
+            return index;
+        }
+    }
+
+    private void InvalidateTypeIndex() => Volatile.Write(ref _typeIndex, null);
 
     /// <inheritdoc />
     public IReadOnlyList<Artifact<T>> List<T>(bool includeSubclasses = false) =>
@@ -255,6 +298,7 @@ public sealed partial class Context : IReadOnlyContext
         var now = _time.GetUtcNow();
         var artifact = ArtifactFactory.Create(type, id, data, 1, hash, now, null);
         _artifacts[id] = artifact;
+        InvalidateTypeIndex();
         AppendOrder(id);
         _deletedSnapshots.Remove(id);
         _versions[id] = [new ArtifactVersion(id, 1, type, data, hash, null, now)];
@@ -298,6 +342,7 @@ public sealed partial class Context : IReadOnlyContext
         var version = existing.Version + 1;
         var updated = (Artifact<T>)ArtifactFactory.Create(typeof(T), id, data!, version, hash, now, null);
         _artifacts[id] = updated;
+        InvalidateTypeIndex();
         _versions[id].Add(new ArtifactVersion(id, version, typeof(T), data!, hash, null, now));
         _events.Add(new ArtifactEvent(EventType.ArtifactUpdated, typeof(T), id));
         EmitStaleEvents(id);
@@ -316,9 +361,11 @@ public sealed partial class Context : IReadOnlyContext
             return false;
         }
         _artifacts.Remove(id);
+        InvalidateTypeIndex();
         RemoveOrder(id);
         _deletedSnapshots[id] = existing;
         _events.Add(new ArtifactEvent(EventType.ArtifactDeleted, existing.DataType, id));
+        EmitStaleEvents(id);
         return true;
     }
 

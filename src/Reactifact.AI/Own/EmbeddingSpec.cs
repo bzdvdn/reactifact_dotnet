@@ -203,7 +203,7 @@ public sealed record EmbeddingSpec
                     return null;
                 }
                 var embedder = new OpenAICompatibleEmbedder(
-                    http ?? new HttpClient(),
+                    http ?? ProviderSupport.SharedHttpClient,
                     Model ?? EmbeddingProviderProfiles.CompatibleDefaultModel,
                     BaseUrl,
                     options: CreateHttpOptions(key));

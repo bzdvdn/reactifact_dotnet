@@ -434,6 +434,7 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     {
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
+        ConfigureConnection(connection);
         return connection;
     }
 
@@ -441,7 +442,15 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     {
         var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        ConfigureConnection(connection);
         return connection;
+    }
+
+    private static void ConfigureConnection(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA busy_timeout = 5000;";
+        command.ExecuteNonQuery();
     }
 
     private const string MigrationComponent = "sessions";
@@ -488,6 +497,11 @@ public sealed class SqliteSessionStore : IAsyncConcurrentSessionStore, ISessionO
     private void EnsureSchema()
     {
         using var connection = Open();
+        using (var wal = connection.CreateCommand())
+        {
+            wal.CommandText = "PRAGMA journal_mode=WAL;";
+            wal.ExecuteNonQuery();
+        }
         SqliteSchemaMigrations.Apply(connection, MigrationComponent, SchemaMigrations);
     }
 }

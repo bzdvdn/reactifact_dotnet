@@ -289,7 +289,7 @@ public sealed record LLMSpec
             onError?.Invoke(new ProviderBuildError(ProviderErrorReasons.MissingKey));
             return null;
         }
-        var client = http ?? new HttpClient();
+        var client = http ?? ProviderSupport.SharedHttpClient;
         var options = CreateHttpOptions(key, extraBody: true, extraHeaders: true);
         var provider = new OpenAICompatibleLLMProvider(
             client,
@@ -305,10 +305,6 @@ public sealed record LLMSpec
         LLMProviderProfile profile,
         Action<ProviderBuildError>? onError)
     {
-        if (!profile.RequiresKey && !AllowAnonymous)
-        {
-            AllowAnonymousCheck();
-        }
         var key = ResolveKey(getEnv, profile);
         if (key is null && profile.RequiresKey && !AllowAnonymous)
         {
@@ -331,7 +327,7 @@ public sealed record LLMSpec
             defaultAuthHeader: profile.AuthHeader,
             defaultAuthScheme: profile.AuthScheme,
             defaultExtraBody: profile.DefaultExtraBody);
-        var client = http ?? new HttpClient();
+        var client = http ?? ProviderSupport.SharedHttpClient;
         ILLMProvider provider = profile.Kind switch
         {
             LLMProviderKind.Anthropic => new AnthropicLLMProvider(
@@ -344,11 +340,6 @@ public sealed record LLMSpec
                 client, model, baseUrl, options: httpOptions),
         };
         return Wrap(provider, profile.Name);
-    }
-
-    private void AllowAnonymousCheck()
-    {
-        // Explicit no-op hook kept for readability of profile branches.
     }
 
     private ILLMProvider Wrap(ILLMProvider provider, string providerName)

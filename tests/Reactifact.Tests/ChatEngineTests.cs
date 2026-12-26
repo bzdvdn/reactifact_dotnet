@@ -8,6 +8,24 @@ public class ChatEngineTests
     private sealed record Prompt(string Text);
     private sealed record Answer(string Text);
 
+    private sealed class RecordingLockProvider : ISessionLockProvider
+    {
+        public int Acquisitions;
+
+        public ValueTask<IAsyncDisposable> AcquireLockAsync(string sessionId,
+            CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Acquisitions);
+            return ValueTask.FromResult<IAsyncDisposable>(NoopAsyncDisposable.Instance);
+        }
+    }
+
+    private sealed class NoopAsyncDisposable : IAsyncDisposable
+    {
+        public static readonly NoopAsyncDisposable Instance = new();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private static Chat BuildChat(Application app, ISessionStore? store = null) => new(app, new ChatConfig
     {
         Store = store ?? new InMemorySessionStore(),
@@ -63,6 +81,31 @@ public class ChatEngineTests
         Assert.True(await chat.DeleteSessionAsync(sid));
         var gone = Assert.IsType<Dictionary<string, object?>>(await chat.HistoryAsync(sid));
         Assert.Empty((Array)gone["messages"]!);
+    }
+
+    [Fact]
+    public async Task Chat_Sync_DeleteSession_Acquires_Distributed_Lock()
+    {
+        var flow = new Flow("chat-sync-delete-lock");
+        var prompt = flow.Input<Prompt>();
+        var answer = flow.Node<Answer>(
+            "answer",
+            ctx => new Answer(ctx.Value<Prompt>(prompt).Text),
+            Inputs.Of(("prompt", prompt)));
+        flow.Output(answer);
+        var locks = new RecordingLockProvider();
+        var chat = new Chat(flow.BuildApplication(), new ChatConfig
+        {
+            Store = new InMemorySessionStore(),
+            LockProvider = locks,
+            SeedFactory = (message, _) => new Prompt(message),
+            ReplyFactory = result => result.Latest<Answer>()?.Data.Text ?? "",
+        });
+        await chat.InvokeAsync("hello", "sid");
+        var before = Volatile.Read(ref locks.Acquisitions);
+
+        Assert.True(chat.DeleteSession("sid"));
+        Assert.True(Volatile.Read(ref locks.Acquisitions) > before);
     }
 
     [Fact]

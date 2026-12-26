@@ -328,6 +328,7 @@ public sealed partial class Context
             _events = [.. _events],
             _commits = [.. _commits],
             _version = _version,
+            _typeIndex = _typeIndex,
         };
         foreach (var id in _order)
         {

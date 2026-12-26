@@ -253,7 +253,15 @@ public sealed class Chat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         using var lease = _locks.AcquireAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        return _options.Store.Delete(sessionId);
+        var distributed = AcquireDistributedAsync(sessionId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        try
+        {
+            return _options.Store.Delete(sessionId);
+        }
+        finally
+        {
+            distributed.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>Deletes an owner-scoped session synchronously.</summary>

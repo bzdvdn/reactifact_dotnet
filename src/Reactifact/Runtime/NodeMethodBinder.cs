@@ -55,10 +55,6 @@ internal static class NodeMethodBinder
             throw new InvalidOperationException(
                 $"node '{nodeName}': parameter '{parameter.Name}' of '{method.Name}' cannot be by-ref or a pointer");
         }
-        if (!parameter.HasDefaultValue && parameter.IsOptional)
-        {
-            // Optional parameters without an explicit default still allow missing values.
-        }
         var allowsNull = AllowsNull(parameter, nullability);
         var defaultValue = parameter.HasDefaultValue ? parameter.DefaultValue : null;
         if (defaultValue is DBNull)

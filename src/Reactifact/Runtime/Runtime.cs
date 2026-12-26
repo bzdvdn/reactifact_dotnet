@@ -38,6 +38,9 @@ internal sealed partial class Runtime(
     RuntimeResources? resources = null,
     ResourceContext? resourceContext = null)
 {
+    // A slow or wedged trace store must not keep a completed run from returning.
+    private static readonly TimeSpan TraceSaveTimeout = TimeSpan.FromSeconds(30);
+
     public async Task<RunStats> RunAsync(Context context, Budget? budget = null, int? maxIterations = null,
         CancellationToken cancellationToken = default, IProgress<ProgressEvent>? progress = null)
     {
@@ -160,7 +163,8 @@ internal sealed partial class Runtime(
                 stats.Trace = trace;
                 if (config.TraceStore is { } store)
                 {
-                    await TrySaveTraceAsync(store, trace, runLogger, CancellationToken.None).ConfigureAwait(false);
+                    using var saveTimeout = new CancellationTokenSource(TraceSaveTimeout);
+                    await TrySaveTraceAsync(store, trace, runLogger, saveTimeout.Token).ConfigureAwait(false);
                 }
             }
             var hash = stats.Trace?.Hash ?? ContextHashing.ContextHash(context);

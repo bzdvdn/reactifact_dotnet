@@ -6,6 +6,25 @@ namespace Reactifact.AI;
 
 internal static class ProviderSupport
 {
+    /// <summary>
+    /// Shared fallback client for providers built without an injected
+    /// <see cref="HttpClient"/>. Reusing one handler avoids socket exhaustion
+    /// and lets pooled connections rotate via <see cref="SocketsHttpHandler.PooledConnectionLifetime"/>.
+    /// </summary>
+    public static HttpClient SharedHttpClient { get; } = CreateSharedHttpClient();
+
+    private static HttpClient CreateSharedHttpClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        };
+        return new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(100),
+        };
+    }
+
     public static StringContent JsonContent(object payload) =>
         new(JsonSerializer.Serialize(payload, JsonDefaults.Options), Encoding.UTF8, "application/json");
 

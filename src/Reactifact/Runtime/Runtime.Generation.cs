@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
+using System.Buffers;
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 
 namespace Reactifact;
@@ -212,14 +214,84 @@ internal sealed partial class Runtime
     private static string PreviewData(IArtifact artifact)
     {
         const int maxChars = 4000;
+        var writer = new PreviewBufferWriter(maxChars * 4 + 1024);
+        var truncated = false;
         try
         {
-            var json = JsonSerializer.Serialize(artifact.Data, artifact.DataType, JsonDefaults.Options);
-            return json.Length <= maxChars ? json : json[..maxChars] + "…";
+            using var jsonWriter = new Utf8JsonWriter(writer, new JsonWriterOptions
+            {
+                Encoder = JsonDefaults.Options.Encoder,
+            });
+            JsonSerializer.Serialize(jsonWriter, artifact.Data, artifact.DataType, JsonDefaults.Options);
+            jsonWriter.Flush();
+        }
+        catch (PreviewLimitExceededException)
+        {
+            truncated = true;
         }
         catch (Exception)
         {
             return "";
+        }
+        var json = Encoding.UTF8.GetString(writer.WrittenSpan).TrimEnd('\uFFFD');
+        if (json.Length > maxChars)
+        {
+            json = json[..maxChars];
+            truncated = true;
+        }
+        return truncated ? json + "…" : json;
+    }
+
+    private sealed class PreviewLimitExceededException : Exception;
+
+    private sealed class PreviewBufferWriter(int limit) : IBufferWriter<byte>
+    {
+        private byte[] _buffer = new byte[Math.Min(limit, 1024)];
+        private int _written;
+
+        public ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _written);
+
+        public void Advance(int count)
+        {
+            if (count < 0 || _written + count > _buffer.Length)
+            {
+                throw new PreviewLimitExceededException();
+            }
+            _written += count;
+        }
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            Ensure(sizeHint);
+            return _buffer.AsMemory(_written);
+        }
+
+        public Span<byte> GetSpan(int sizeHint = 0)
+        {
+            Ensure(sizeHint);
+            return _buffer.AsSpan(_written);
+        }
+
+        private void Ensure(int sizeHint)
+        {
+            if (sizeHint <= 0)
+            {
+                sizeHint = 1;
+            }
+            if (_buffer.Length - _written >= sizeHint)
+            {
+                return;
+            }
+            var needed = Math.Max(_written + sizeHint, _buffer.Length * 2);
+            if (needed > limit)
+            {
+                needed = limit;
+            }
+            if (needed - _written < sizeHint)
+            {
+                throw new PreviewLimitExceededException();
+            }
+            Array.Resize(ref _buffer, needed);
         }
     }
 

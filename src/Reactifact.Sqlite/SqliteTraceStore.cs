@@ -514,6 +514,9 @@ public sealed class SqliteTraceStore : IAsyncTraceStore, ITraceQueryStore, ITrac
     {
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
+        using var busy = connection.CreateCommand();
+        busy.CommandText = "PRAGMA busy_timeout = 5000;";
+        busy.ExecuteNonQuery();
         return connection;
     }
 

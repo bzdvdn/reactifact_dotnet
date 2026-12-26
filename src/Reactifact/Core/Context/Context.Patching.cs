@@ -154,6 +154,7 @@ public sealed partial class Context
                         tx.OrderRemove(delete.Id);
                         tx.SetDeletedSnapshot(delete.Id, existing);
                         stagedEvents.Add(new ArtifactEvent(EventType.ArtifactDeleted, existing.DataType, delete.Id));
+                        EmitStaleFor(delete.Id);
                         RecordWrite(delete.Id);
                         summary.Add(new CommitOperation("delete", delete.Id, ArtifactTypes.IdOf(existing.DataType),
                             existing.ContentHash));
