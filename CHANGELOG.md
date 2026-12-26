@@ -57,6 +57,12 @@ feature line.
   unrelated work behind a global gate (per-session locks, SQLite WAL +
   `busy_timeout`, per-operation connections). Runtime awaits async trace stores
   and logs save failures; added ADR 0007 and `AsyncFirstTests`.
+- **Qdrant parity:** `QdrantIndex` retries HTTP 408/429/5xx and transport
+  failures with exponential backoff + jitter, honors `Retry-After`, supports
+  `verify`/`caCertificatePath` TLS options, implements `IAsyncDisposable`
+  (also on `ChromaIndex`), reports `SourceException.StatusCode`, and tolerates
+  malformed collection metadata as unknown dimensions. Ported upstream Qdrant
+  mock tests into `QdrantIndexTests`.
 - **Hardening:** secure-by-default authorization/body limits/task bounds on
   `MapA2A`; `Context` mutation guard during generation execution;
   `JsonDefaults.AddTypeInfoResolver` for AOT/source-generated JSON metadata;

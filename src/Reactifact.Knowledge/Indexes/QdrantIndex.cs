@@ -1,11 +1,15 @@
+using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
 namespace Reactifact.Knowledge;
 
 /// <summary>Qdrant REST index: creates the collection on demand, upserts points and searches server-side.</summary>
-public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICountableIndex, IDisposable
+public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICountableIndex, IDisposable, IAsyncDisposable
 {
     private const int UpsertBatchSize = 100;
     private const int ScrollLimit = 100;
@@ -28,6 +32,18 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
     private int _dimensions;
 
     /// <summary>Creates a Qdrant HTTP index.</summary>
+    /// <param name="url">Qdrant base URL.</param>
+    /// <param name="collection">Collection name.</param>
+    /// <param name="dimensions">Expected vector size; detected from the collection or first vector when omitted.</param>
+    /// <param name="apiToken">Qdrant API key.</param>
+    /// <param name="apiTokenEnv">Environment variable containing the Qdrant API key.</param>
+    /// <param name="retries">Retry count for transient transport errors and HTTP 408/429/5xx responses.</param>
+    /// <param name="retryBackoff">Base exponential backoff delay (default 1 second).</param>
+    /// <param name="timeout">HTTP client timeout (default 30 seconds).</param>
+    /// <param name="client">Custom HTTP client; TLS options must be configured on it directly.</param>
+    /// <param name="httpPolicy">Outbound URL/DNS policy (default blocks private networks).</param>
+    /// <param name="verify">Validate the server TLS certificate (default true). Set false only for trusted development endpoints.</param>
+    /// <param name="caCertificatePath">Path to a PEM file with custom root CA certificate(s) for TLS verification.</param>
     public QdrantIndex(
         string url,
         string collection,
@@ -38,7 +54,9 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         TimeSpan? retryBackoff = null,
         TimeSpan? timeout = null,
         HttpClient? client = null,
-        OutboundHttpPolicy? httpPolicy = null)
+        OutboundHttpPolicy? httpPolicy = null,
+        bool verify = true,
+        string? caCertificatePath = null)
     {
         _httpPolicy = httpPolicy ?? OutboundHttpPolicy.Default;
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
@@ -59,6 +77,15 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
                 throw new ConfigException($"environment variable '{apiTokenEnv}' is not set");
             }
         }
+        if (!verify && caCertificatePath is not null)
+        {
+            throw new ConfigException("provide either verify=false or caCertificatePath, not both");
+        }
+        if (client is not null && (!verify || caCertificatePath is not null))
+        {
+            throw new ConfigException(
+                "TLS verify/caCertificatePath cannot be combined with a custom HttpClient; configure TLS on the supplied client");
+        }
         _url = url.TrimEnd('/');
         OutboundHttpGuard.ValidateUri(_url, _httpPolicy, nameof(url));
         _collection = collection;
@@ -73,7 +100,9 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         }
         else
         {
-            _client = OutboundHttpGuard.CreateClient(timeout ?? TimeSpan.FromSeconds(30), _httpPolicy);
+            var handler = OutboundHttpGuard.CreateHandler(_httpPolicy);
+            ConfigureTls(handler, verify, caCertificatePath);
+            _client = new HttpClient(handler) { Timeout = timeout ?? TimeSpan.FromSeconds(30) };
             _ownsClient = true;
         }
     }
@@ -91,6 +120,13 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         {
             _client.Dispose();
         }
+    }
+
+    /// <summary>Disposes the owned HTTP client asynchronously (parity with Python <c>aclose()</c>).</summary>
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />
@@ -168,7 +204,10 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
                 break;
             }
             EnsureResult(page.Value);
-            var result = page.Value.GetProperty("result");
+            var result = page.Value.TryGetProperty("result", out var resultElement) &&
+                         resultElement.ValueKind == JsonValueKind.Object
+                ? resultElement
+                : default;
             var any = false;
             if (result.TryGetProperty("points", out var points) && points.ValueKind == JsonValueKind.Array)
             {
@@ -315,7 +354,8 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         }
         var result = response.Value.TryGetProperty("result", out var value) ? value : default;
         return result.ValueKind == JsonValueKind.Object &&
-               result.TryGetProperty("points_count", out var count) && count.TryGetInt32(out var parsed)
+               result.TryGetProperty("points_count", out var count) &&
+               count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out var parsed)
             ? parsed
             : 0;
     }
@@ -361,7 +401,8 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         if (info.TryGetProperty("config", out var config) && config.ValueKind == JsonValueKind.Object &&
             config.TryGetProperty("params", out var parameters) && parameters.ValueKind == JsonValueKind.Object &&
             parameters.TryGetProperty("vectors", out var vectors) && vectors.ValueKind == JsonValueKind.Object &&
-            vectors.TryGetProperty("size", out var size) && size.TryGetInt32(out var parsed))
+            vectors.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number &&
+            size.TryGetInt32(out var parsed))
         {
             return parsed;
         }
@@ -385,7 +426,7 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
                     },
                 }, allowNotFound: true, cancellationToken).ConfigureAwait(false);
         }
-        catch (SourceException)
+        catch (SourceException ex) when (ex.StatusCode == 404)
         {
             // Older Qdrant deployments may not support payload indexes; keyword scroll still works.
         }
@@ -486,7 +527,10 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
     private static SearchHit HitFrom(JsonElement item)
     {
         var payload = item.TryGetProperty("payload", out var value) ? value : default;
-        var score = item.TryGetProperty("score", out var scoreValue) && scoreValue.TryGetDouble(out var parsed) ? parsed : 0.0;
+        var score = item.TryGetProperty("score", out var scoreValue) &&
+                    scoreValue.ValueKind == JsonValueKind.Number && scoreValue.TryGetDouble(out var parsed)
+            ? parsed
+            : 0.0;
         return HitFromPayload(payload, score);
     }
 
@@ -543,6 +587,7 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
         while (true)
         {
             using var request = new HttpRequestMessage(method, _url + path);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             if (!string.IsNullOrEmpty(_apiToken))
             {
                 request.Headers.TryAddWithoutValidation("api-key", _apiToken);
@@ -558,9 +603,10 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
-                if (attempt++ < _retries)
+                if (attempt < _retries)
                 {
-                    await Task.Delay(_retryBackoff, cancellationToken).ConfigureAwait(false);
+                    await DelayBeforeRetryAsync(attempt, response: null, cancellationToken).ConfigureAwait(false);
+                    attempt++;
                     continue;
                 }
                 throw new SourceException($"Qdrant {method} {path} failed: {ex.Message}", ex);
@@ -571,14 +617,16 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
                 {
                     return null;
                 }
-                if ((int)response.StatusCode >= 500 && attempt++ < _retries)
+                if (IsRetryableStatus(response.StatusCode) && attempt < _retries)
                 {
-                    await Task.Delay(_retryBackoff, cancellationToken).ConfigureAwait(false);
+                    await DelayBeforeRetryAsync(attempt, response, cancellationToken).ConfigureAwait(false);
+                    attempt++;
                     continue;
                 }
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new SourceException($"Qdrant {method} {path} returned {(int)response.StatusCode}");
+                    throw new SourceException(
+                        $"Qdrant {method} {path} returned {(int)response.StatusCode}", (int)response.StatusCode);
                 }
                 var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                 if (stream.Length == 0)
@@ -589,5 +637,90 @@ public sealed class QdrantIndex : IIndexer, IKeywordIndexer, IBatchIndexer, ICou
                 return document.RootElement.Clone();
             }
         }
+    }
+
+    private static bool IsRetryableStatus(HttpStatusCode statusCode) =>
+        statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests ||
+        (int)statusCode is >= 500 and <= 599;
+
+    private async Task DelayBeforeRetryAsync(
+        int attempt,
+        HttpResponseMessage? response,
+        CancellationToken cancellationToken)
+    {
+        TimeSpan delay;
+        if (response is not null && response.Headers.RetryAfter is { } retryAfter)
+        {
+            if (retryAfter.Delta is { } delta)
+            {
+                delay = delta;
+            }
+            else if (retryAfter.Date is { } date)
+            {
+                delay = date - DateTimeOffset.UtcNow;
+            }
+            else
+            {
+                delay = TimeSpan.Zero;
+            }
+        }
+        else if (response is not null &&
+                 response.Headers.TryGetValues("Retry-After", out var rawValues) &&
+                 rawValues.FirstOrDefault() is { } raw)
+        {
+            delay = double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+                ? TimeSpan.FromSeconds(Math.Max(0, seconds))
+                : TimeSpan.Zero;
+        }
+        else
+        {
+            var baseMs = _retryBackoff.TotalMilliseconds * Math.Pow(2, attempt);
+            var jitter = Random.Shared.NextDouble() * baseMs * 0.1;
+            delay = TimeSpan.FromMilliseconds(baseMs + jitter);
+        }
+        if (delay > TimeSpan.Zero)
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static void ConfigureTls(SocketsHttpHandler handler, bool verify, string? caCertificatePath)
+    {
+        if (caCertificatePath is null)
+        {
+            if (!verify)
+            {
+                handler.SslOptions.RemoteCertificateValidationCallback = static (_, _, _, _) => true;
+            }
+            return;
+        }
+        var path = Path.GetFullPath(caCertificatePath);
+        if (!File.Exists(path))
+        {
+            throw new ConfigException($"CA certificate file not found: {path}");
+        }
+        var certificates = new X509Certificate2Collection();
+        try
+        {
+            certificates.ImportFromPem(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            throw new ConfigException($"cannot load CA certificate file '{path}': {ex.Message}");
+        }
+        if (certificates.Count == 0)
+        {
+            throw new ConfigException($"CA certificate file '{path}' contains no certificates");
+        }
+        var policy = new X509ChainPolicy
+        {
+            TrustMode = X509ChainTrustMode.CustomRootTrust,
+            RevocationMode = X509RevocationMode.NoCheck,
+        };
+        foreach (var certificate in certificates)
+        {
+            policy.CustomTrustStore.Add(certificate);
+        }
+        handler.SslOptions.CertificateChainPolicy = policy;
     }
 }

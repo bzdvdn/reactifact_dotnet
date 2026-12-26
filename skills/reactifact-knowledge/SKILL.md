@@ -49,8 +49,12 @@ var hits = await pipeline.QueryAsync(
 
 Connectors include InMemory, Filesystem, HTTP, GitLab, Confluence, cloud
 (S3/GCS/Azure in `Reactifact.Knowledge.Cloud`). Indexes: Memory, SQLite,
-Postgres/pgvector, Qdrant REST, Chroma HTTP v1. `KnowledgePipeline(capture: true)`
-attaches `SourceCapture`/`ExtractorIdentity` metadata to documents, chunks and
+Postgres/pgvector, Qdrant REST, Chroma HTTP v1. `QdrantIndex` supports hybrid
+(BM25 via scroll), retries HTTP 408/429/5xx with backoff/`Retry-After`, and
+exposes `verify`/`caCertificatePath`; pass `httpPolicy: OutboundHttpPolicy.AllowLocal`
+for local Qdrant. `ChromaIndex` is dense-only (HTTP v1). Both implement
+`IAsyncDisposable`. `KnowledgePipeline(capture: true)` attaches
+`SourceCapture`/`ExtractorIdentity` metadata to documents, chunks and
 failures (verify with `Capture.VerifyCaptureBytes`/`VerifyExtraction`).
 
 ## Incremental ingestion and operations

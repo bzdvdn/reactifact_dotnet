@@ -8,7 +8,7 @@ namespace Reactifact.Knowledge;
 /// ChromaDB index speaking the Chroma HTTP v1 collection API (create-on-demand,
 /// cosine distance, deterministic ids, per-source reconciliation and ACL filtering).
 /// </summary>
-public sealed class ChromaIndex : IIndexer, IBatchIndexer, ICountableIndex, IDisposable
+public sealed class ChromaIndex : IIndexer, IBatchIndexer, ICountableIndex, IDisposable, IAsyncDisposable
 {
     private const int UpsertBatchSize = 500;
     private const int CandidateFactor = 4;
@@ -74,6 +74,13 @@ public sealed class ChromaIndex : IIndexer, IBatchIndexer, ICountableIndex, IDis
         {
             _client.Dispose();
         }
+    }
+
+    /// <summary>Disposes the owned HTTP client asynchronously (parity with Python <c>aclose()</c>).</summary>
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />

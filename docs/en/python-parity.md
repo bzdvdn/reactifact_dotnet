@@ -150,6 +150,11 @@ package boundaries.
 - **Separate knowledge packages.** Core has no AI/database dependency; optional
   packages add providers, stores, ASP.NET Core, MCP, masking, logging, knowledge
   and cloud connectors. Python uses optional extras on one package.
+- **Qdrant parity includes retry and TLS details:** `QdrantIndex` retries HTTP
+  408/429/5xx and transport failures with exponential backoff + jitter, honors
+  `Retry-After`, exposes `verify`/`caCertificatePath` TLS options, implements
+  `IAsyncDisposable`, and reports `SourceException.StatusCode`; malformed
+  collection metadata falls back to unknown dimensions like upstream.
 - **Chroma support targets the HTTP v1 API** (rather than embedding the Python
   `chromadb` client); GCS/Azure connectors use their REST APIs with bearer/SAS/
   SharedKey auth; S3 uses AWSSDK.S3.

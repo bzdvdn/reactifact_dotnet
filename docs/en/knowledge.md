@@ -129,8 +129,12 @@ point counts.
 | `MemoryIndex` | Knowledge | ✔ | BM25 | In-process, ideal for tests/small corpora. |
 | `SqliteIndex` | Knowledge.Sqlite | ✔ | BM25 | Brute-force cosine + JSON metadata/ACL filters. |
 | `PgVectorIndex` | Postgres | ✔ | PostgreSQL FTS | pgvector column, schema/table/dimension validation, SQL metadata/ACL filters, server-side ranking; requires `vector` extension. |
-| `QdrantIndex` | Knowledge | ✔ | BM25 via scroll | Qdrant REST, collection auto-create, filters/ACL payloads, retries, payload indexes. |
-| `ChromaIndex` | Knowledge | ✔ | — | Chroma HTTP v1 API, cosine collection, metadata/ACL filtering, deterministic ids. |
+| `QdrantIndex` | Knowledge | ✔ | BM25 via scroll | Qdrant REST, collection auto-create, filters/ACL payloads, payload indexes, retries for 408/429/5xx with `Retry-After`/jitter, `verify`/`caCertificatePath` TLS options, async dispose. |
+| `ChromaIndex` | Knowledge | ✔ | — | Chroma HTTP v1 API, cosine collection, metadata/ACL filtering, deterministic ids, async dispose. |
+
+Both remote adapters implement `IAsyncDisposable` (`DisposeAsync`) for
+connection-pool cleanup; `QdrantIndex` also exposes `verify: false` for trusted
+development endpoints and `caCertificatePath` for a custom PEM root CA.
 
 ## Job operations
 

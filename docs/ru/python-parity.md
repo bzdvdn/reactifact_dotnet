@@ -153,6 +153,11 @@ Reactifact для .NET — порт Python-фреймворка
 - **Отдельные knowledge-пакеты.** Ядро не зависит от AI/БД; опциональные пакеты
   добавляют провайдеры, хранилища, ASP.NET Core, MCP, masking, logging,
   knowledge и облачные коннекторы. В Python — extras одного пакета.
+- **Qdrant parity включает retry и TLS:** `QdrantIndex` повторяет HTTP
+  408/429/5xx и transport-ошибки с exponential backoff + jitter, учитывает
+  `Retry-After`, поддерживает TLS-опции `verify`/`caCertificatePath`,
+  реализует `IAsyncDisposable` и отдаёт `SourceException.StatusCode`;
+  некорректные метаданные коллекции трактуются как неизвестная размерность.
 - **Chroma работает по HTTP v1 API** (а не через встраивание Python `chromadb`);
   GCS/Azure используют REST с bearer/SAS/SharedKey; S3 — AWSSDK.S3.
 - **PDF-экстрактор без зависимостей** для типичных content streams; сложные
