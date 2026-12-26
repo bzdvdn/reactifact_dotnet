@@ -21,18 +21,26 @@ dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 
 ## Первый flow
 
+Начните с шаблона:
+
+```bash
+dotnet new install Reactifact.Templates
+dotnet new reactifact-agent -n MyAgent
+dotnet run --project MyAgent
+# веб-чат + дашборд:
+dotnet new reactifact-web -n MyWebAgent
+dotnet run --project MyWebAgent
+```
+
+Или опишите канонический типизированный `[Node]`-flow вручную (подключите
+пакеты `Reactifact` и `Reactifact.Generators`):
+
 ```csharp
 using Reactifact;
 
-public sealed record Question(string Text);
-public sealed record Answer(string Text);
-
 var flow = new Flow("qa");
 var question = flow.Input<Question>();
-var answer = flow.Node<Answer>(
-    "answer",
-    ctx => new Answer(ctx.Value<Question>(question).Text.ToUpperInvariant()),
-    Inputs.Of(("question", question)));
+var answer = flow.Node<Answer>("answer", Steps.BuildAnswer, Inputs.Of(("question", question)));
 flow.Output(answer);
 
 var app = flow.BuildApplication(new RunConfig { Traces = true });
@@ -41,6 +49,16 @@ var result = await app.RunAsync(new Question("hello"));
 Console.WriteLine(result.Require<Answer>().Data.Text); // HELLO
 Console.WriteLine(result.Outcome);                      // Completed
 Console.WriteLine(result.Hash);                         // sha256 состояния
+
+public sealed record Question(string Text);
+public sealed record Answer(string Text);
+
+public static class Steps
+{
+    [Node]
+    public static Linked<Answer> BuildAnswer(Question question) =>
+        new(new Answer(question.Text.ToUpperInvariant()), id: "answer:main");
+}
 ```
 
 `Flow.BuildApplication()` компилирует статический граф и возвращает
@@ -48,33 +66,52 @@ Console.WriteLine(result.Hash);                         // sha256 состоян
 поддерживает ресурсы, хранилище трасс, сервисы, outbox-диспетчер и
 `ResourcesFactory` на запуск.
 
+В ASP.NET Core хосте `Reactifact.Hosting` подключает приложение к штатным
+`IServiceCollection`/`IConfiguration`:
+
+```csharp
+builder.Services.AddReactifact(options =>
+{
+    options.Flow = flow;
+    options.RunConfig = new RunConfig { Traces = true };
+});
+// [FromService]-параметры [Node]-методов резолвятся из IServiceProvider хоста.
+var reactifact = app.Services.GetRequiredService<Application>();
+app.MapReactifactChat(reactifact, new ReactifactChatOptions { /* seed/reply hooks */ });
+```
+
 ## Канонические узлы
 
-`flow.Node<TOut>` принимает типизированные лямбды, method group и методы с
-атрибутом `[Node]`. Параметры методов внедряются reflection-биндером или
-source generator-ом `Reactifact.Generators`:
+Канонический стиль — типизированный метод `[Node]`, который понижает
+`Reactifact.Generators` (reflection binder — fallback). Параметры внедряются из
+типизированных входов и специальных коллабораторов; `NodeContext<TOut>`
+остаётся низкоуровневым escape hatch для динамических/generic-узлов и
+inline-лямбд:
 
 ```csharp
 public sealed record Report(string Text);
 public sealed record AuditEntry(string SourceId);
 
-[Node]
-public static Linked<Report> Build(
-    Artifact<Question> question,
-    Changes changes,
-    Progress progress,
-    IReadOnlyContext context)
+public static class Steps
 {
-    progress.Report("Готовлю отчёт…");
-    changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
-    return new Linked<Report>(new Report(question.Data.Text), $"report:{question.Id}");
+    [Node]
+    public static Linked<Report> Build(
+        Artifact<Question> question,
+        Changes changes,
+        Progress progress,
+        IReadOnlyContext context)
+    {
+        progress.Report("Готовлю отчёт…");
+        changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
+        return new Linked<Report>(new Report(question.Data.Text), $"report:{question.Id}");
+    }
 }
 ```
 
 Поддерживаются: типизированные и «сырые» входы, `NodeContext`,
 `NodeContext<TOut>`, `IReadOnlyContext`, `ArtifactEvent`, `RuntimeResources`,
 `Progress`, `IProgress<string>`, `Changes`, `Human<TOut>`, `Outbox`,
-`CancellationToken`, сервисы из `RuntimeResources`, параметры с
+`CancellationToken`, сервисы из хоста/`RuntimeResources`, параметры с
 `[FromInput]` / `[FromService]`. Возвращать можно `T`, `T?` (`null` — no-op),
 `NodeOutput<T>`, `Linked<T>`, `Updated<T>`, `Task`/`ValueTask`-варианты или
 `NodeOutput` из интерактивных helper-ов.

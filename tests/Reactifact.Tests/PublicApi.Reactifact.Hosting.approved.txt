@@ -1,0 +1,10 @@
+type Microsoft.Extensions.DependencyInjection.ReactifactServiceCollectionExtensions : System.Object
+  method static Microsoft.Extensions.DependencyInjection.IServiceCollection AddReactifact(Microsoft.Extensions.DependencyInjection.IServiceCollection, Reactifact.Flow, System.Action<Reactifact.Hosting.ReactifactOptions>)
+  method static Microsoft.Extensions.DependencyInjection.IServiceCollection AddReactifact(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Action<Reactifact.Hosting.ReactifactOptions>)
+type Reactifact.Hosting.ReactifactOptions : System.Object
+  ctor ()
+  prop System.Action<Reactifact.RuntimeResources, System.IServiceProvider> ConfigureResources { get; set; }
+  prop Reactifact.Flow Flow { get; set; }
+  prop System.Func<System.IServiceProvider, Reactifact.Flow> FlowFactory { get; set; }
+  prop Reactifact.RunConfig RunConfig { get; set; }
+  prop Reactifact.ITraceStore TraceStore { get; set; }

@@ -48,6 +48,8 @@ jobs:
         run: dotnet list Reactifact.slnx package --vulnerable --include-transitive
       - name: Check formatting
         run: dotnet format Reactifact.slnx --verify-no-changes --no-restore
+      - name: Template smoke
+        run: bash scripts/check_templates.sh
 
   aot-smoke:
     runs-on: ubuntu-latest

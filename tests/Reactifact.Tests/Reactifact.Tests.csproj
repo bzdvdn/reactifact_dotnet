@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\src\Reactifact.A2A.AspNetCore\Reactifact.A2A.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AI.Microsoft\Reactifact.AI.Microsoft.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AspNetCore\Reactifact.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\Reactifact.Hosting\Reactifact.Hosting.csproj" />
     <ProjectReference Include="..\..\src\Reactifact.AspNetCore.Dashboard\Reactifact.AspNetCore.Dashboard.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.DevOps\Reactifact.DevOps.csproj" />
     <ProjectReference Include="..\..\examples\Reactifact.Support\Reactifact.Support.csproj" />

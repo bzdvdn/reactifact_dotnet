@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>ReactifactAgentTemplate</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Reactifact" Version="__REACTIFACT_VERSION__" />
+    <PackageReference Include="Reactifact.AI" Version="__REACTIFACT_VERSION__" />
+    <PackageReference Include="Reactifact.Generators" Version="__REACTIFACT_VERSION__" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

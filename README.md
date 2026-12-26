@@ -58,6 +58,8 @@ AI dependency.
 | `Reactifact.Cli` | `reactifact` .NET tool: `run`, `contracts`, `traces`, `scenario` (core + SQLite + logging only). |
 | `Reactifact.Knowledge.Cli` | `reactifact-knowledge` .NET tool: `sync`, `jobs` with SQLite/PostgreSQL job ledgers. |
 | `Reactifact.Generators` | Roslyn source generator binding `[Node]` methods without reflection. |
+| `Reactifact.Hosting` | `Microsoft.Extensions.DependencyInjection`/Options integration: `AddReactifact(...)` registers `Application` and `RuntimeResources`, uses the host `IServiceProvider` for `[FromService]`, optional trace store and resource callback. |
+| `Reactifact.Templates` | `dotnet new` templates: `reactifact-agent` (typed console agent) and `reactifact-web` (ASP.NET Core chat + dashboard via `AddReactifact`). |
 
 ### Package maturity
 
@@ -67,49 +69,80 @@ version number (all packages still share one version):
 | Maturity | Packages | Contract |
 | --- | --- | --- |
 | **Core / stable candidate** | `Reactifact`, `Reactifact.Generators` | Public API approval-tested; breaking changes only in 0.x minor releases and documented in `CHANGELOG.md`. |
-| **Supported integrations (beta)** | `Reactifact.AspNetCore`, `Reactifact.AspNetCore.Dashboard`, `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.AI`, `Reactifact.AI.Microsoft`, `Reactifact.Logging`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite`, `Reactifact.Mcp`, `Reactifact.Sandbox`, `Reactifact.A2A`, `Reactifact.A2A.AspNetCore` | API may still change based on host/ecosystem feedback; covered by unit/integration tests and public API snapshots. |
-| **Knowledge & tooling (beta)** | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.AspNetCore`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.Cli`, `Reactifact.Cli` | Larger surface with external connectors/providers; treat connector coverage as contract-tested and pin versions in production. |
+| **Supported integrations (beta)** | `Reactifact.AspNetCore`, `Reactifact.AspNetCore.Dashboard`, `Reactifact.Hosting`, `Reactifact.Sqlite`, `Reactifact.Postgres`, `Reactifact.AI`, `Reactifact.AI.Microsoft`, `Reactifact.Logging`, `Reactifact.Masking`, `Reactifact.Masking.Sqlite`, `Reactifact.Mcp`, `Reactifact.Sandbox`, `Reactifact.A2A`, `Reactifact.A2A.AspNetCore` | API may still change based on host/ecosystem feedback; covered by unit/integration tests and public API snapshots. |
+| **Knowledge & tooling (beta)** | `Reactifact.Knowledge`, `Reactifact.Knowledge.Sqlite`, `Reactifact.Knowledge.AspNetCore`, `Reactifact.Knowledge.Cloud`, `Reactifact.Knowledge.Cli`, `Reactifact.Cli`, `Reactifact.Templates` | Larger surface with external connectors/providers; treat connector coverage as contract-tested and pin versions in production. |
 
 See [`docs/adr/0002-transactional-context-mutations.md`](docs/adr/0002-transactional-context-mutations.md)
 for the patch/storage model,
 [`docs/adr/0003-package-maturity-and-ai-strategy.md`](docs/adr/0003-package-maturity-and-ai-strategy.md)
 for the stability and AI-abstraction policy and
 [`docs/adr/0004-extract-aspnetcore-dashboard.md`](docs/adr/0004-extract-aspnetcore-dashboard.md)
-for the optional dashboard package boundary.
+for the optional dashboard package boundary and
+[`docs/adr/0005-node-authoring-style.md`](docs/adr/0005-node-authoring-style.md)
+for typed `[Node]` methods versus the low-level `NodeContext` escape hatch.
 
 ## Quick start
+
+Start from a template (typed `[Node]` steps, source generator, offline-friendly):
+
+```bash
+dotnet new install Reactifact.Templates
+dotnet new reactifact-agent -n MyAgent
+dotnet run --project MyAgent
+# or a web chat + dashboard:
+dotnet new reactifact-web -n MyWebAgent
+dotnet run --project MyWebAgent
+```
+
+Or wire a flow yourself — the canonical style is a typed `[Node]` method
+bound by `Reactifact.Generators`:
 
 ```csharp
 using Reactifact;
 
-record Question(string Text);
-record Answer(string Text);
-
 var flow = new Flow("qa");
 var question = flow.Input<Question>();
-var answer = flow.Node<Answer>(
-    "answer",
-    ctx => new Answer(ctx.Value<Question>(question).Text.ToUpperInvariant()),
-    Inputs.Of(("question", question)));
+var answer = flow.Node<Answer>("answer", Steps.BuildAnswer, Inputs.Of(("question", question)));
 flow.Output(answer);
 
-var app = flow.BuildApplication();
+var app = flow.BuildApplication(new RunConfig { Traces = true });
 var result = await app.RunAsync(new Question("why did spend jump in q2?"));
 
 Console.WriteLine(result.Require<Answer>().Data.Text);
 Console.WriteLine(result.Hash);
+
+public sealed record Question(string Text);
+public sealed record Answer(string Text);
+
+public static class Steps
+{
+    [Node]
+    public static Linked<Answer> BuildAnswer(Question question) =>
+        new(new Answer(question.Text.ToUpperInvariant()), id: "answer:main");
+}
 ```
 
-Canonical `[Node]` methods can inject participants and return ergonomic results:
+`[Node]` methods can inject typed inputs (`Artifact<T>`, payloads, lists) and
+collaborators such as `Progress`, `Changes`, `Human<T>`, `Outbox`,
+`IReadOnlyContext`, `RuntimeResources` and `[FromService]` services; return
+`T`/`T?`/`Linked<T>`/`Updated<T>`/`NodeOutput<T>`. `NodeContext<T>` remains the
+low-level escape hatch for dynamic/generic nodes and inline lambdas.
+
+For ASP.NET Core apps, `Reactifact.Hosting` registers the application in
+standard DI:
 
 ```csharp
-[Node]
-public static Linked<Answer> Build(Artifact<Question> question, Changes changes, Progress progress)
+builder.Services.AddReactifact(options =>
 {
-    progress.Report("Building answer…");
-    changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
-    return new Linked<Answer>(new Answer(question.Data.Text), id: $"answer:{question.Id}");
-}
+    options.Flow = flow;
+    options.RunConfig = new RunConfig { Traces = true };
+});
+var app = builder.Build();
+app.MapReactifactChat(app.Services.GetRequiredService<Application>(), new ReactifactChatOptions
+{
+    SeedFactory = message => new Question(message),
+    ReplyFactory = result => result.Context.Latest<Answer>()?.Data.Text ?? "No answer.",
+});
 ```
 
 Run the offline demo and tests:

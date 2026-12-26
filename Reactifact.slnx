@@ -10,6 +10,8 @@
     <Project Path="src/Reactifact.AspNetCore.Dashboard/Reactifact.AspNetCore.Dashboard.csproj" />
     <Project Path="src/Reactifact.Cli/Reactifact.Cli.csproj" />
     <Project Path="src/Reactifact.Generators/Reactifact.Generators.csproj" />
+    <Project Path="src/Reactifact.Hosting/Reactifact.Hosting.csproj" />
+    <Project Path="src/Reactifact.Templates/Reactifact.Templates.csproj" />
     <Project Path="src/Reactifact.Knowledge/Reactifact.Knowledge.csproj" />
     <Project Path="src/Reactifact.Knowledge.Cli/Reactifact.Knowledge.Cli.csproj" />
     <Project Path="src/Reactifact.Knowledge.Cloud/Reactifact.Knowledge.Cloud.csproj" />

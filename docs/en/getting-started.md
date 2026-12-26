@@ -18,20 +18,28 @@ dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj
 The repository is a single solution with projects under `src/`, runnable
 examples under `examples/` and tests under `tests/`.
 
-## Your first flow
+## First flow
+
+Start from a template:
+
+```bash
+dotnet new install Reactifact.Templates
+dotnet new reactifact-agent -n MyAgent
+dotnet run --project MyAgent
+# web chat + dashboard:
+dotnet new reactifact-web -n MyWebAgent
+dotnet run --project MyWebAgent
+```
+
+Or write the canonical typed `[Node]` flow directly (add `Reactifact` and
+`Reactifact.Generators` packages):
 
 ```csharp
 using Reactifact;
 
-public sealed record Question(string Text);
-public sealed record Answer(string Text);
-
 var flow = new Flow("qa");
 var question = flow.Input<Question>();
-var answer = flow.Node<Answer>(
-    "answer",
-    ctx => new Answer(ctx.Value<Question>(question).Text.ToUpperInvariant()),
-    Inputs.Of(("question", question)));
+var answer = flow.Node<Answer>("answer", Steps.BuildAnswer, Inputs.Of(("question", question)));
 flow.Output(answer);
 
 var app = flow.BuildApplication(new RunConfig { Traces = true });
@@ -40,6 +48,16 @@ var result = await app.RunAsync(new Question("hello"));
 Console.WriteLine(result.Require<Answer>().Data.Text); // HELLO
 Console.WriteLine(result.Outcome);                      // Completed
 Console.WriteLine(result.Hash);                         // sha256 of the context
+
+public sealed record Question(string Text);
+public sealed record Answer(string Text);
+
+public static class Steps
+{
+    [Node]
+    public static Linked<Answer> BuildAnswer(Question question) =>
+        new(new Answer(question.Text.ToUpperInvariant()), id: "answer:main");
+}
 ```
 
 `Flow.BuildApplication()` compiles the static graph and returns an
@@ -47,36 +65,55 @@ Console.WriteLine(result.Hash);                         // sha256 of the context
 `Budget`, and can be configured with resources, trace storage, services,
 outbox dispatch and a per-run `ResourcesFactory`.
 
+In an ASP.NET Core host, `Reactifact.Hosting` wires the same application into
+standard `IServiceCollection`/`IConfiguration`:
+
+```csharp
+builder.Services.AddReactifact(options =>
+{
+    options.Flow = flow;
+    options.RunConfig = new RunConfig { Traces = true };
+});
+// [FromService] parameters in [Node] methods resolve from the host IServiceProvider.
+var reactifact = app.Services.GetRequiredService<Application>();
+app.MapReactifactChat(reactifact, new ReactifactChatOptions { /* seed/reply hooks */ });
+```
+
 ## Canonical nodes
 
-`flow.Node<TOut>` supports typed lambdas, method groups and `[Node]`-decorated
-methods. Method parameters are injected by the reflection binder or the
-`Reactifact.Generators` source generator:
+The canonical authoring style is a typed `[Node]` method lowered by
+`Reactifact.Generators` (the reflection binder is the fallback). Parameters are
+injected from typed inputs and special collaborators; `NodeContext<TOut>`
+remains the low-level escape hatch for dynamic/generic nodes and inline
+lambdas:
 
 ```csharp
 public sealed record Report(string Text);
 public sealed record AuditEntry(string SourceId);
 
-[Node]
-public static Linked<Report> Build(
-    Artifact<Question> question,
-    Changes changes,
-    Progress progress,
-    IReadOnlyContext context)
+public static class Steps
 {
-    progress.Report("Preparing report…");
-    changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
-    return new Linked<Report>(new Report(question.Data.Text), $"report:{question.Id}");
+    [Node]
+    public static Linked<Report> Build(
+        Artifact<Question> question,
+        Changes changes,
+        Progress progress,
+        IReadOnlyContext context)
+    {
+        progress.Report("Preparing report…");
+        changes.Create(new AuditEntry(question.Id), $"audit:{question.Id}");
+        return new Linked<Report>(new Report(question.Data.Text), $"report:{question.Id}");
+    }
 }
 ```
 
 Supported injections include typed and raw inputs, `NodeContext`,
 `NodeContext<TOut>`, `IReadOnlyContext`, `ArtifactEvent`, `RuntimeResources`,
 `Progress`, `IProgress<string>`, `Changes`, `Human<TOut>`, `Outbox`,
-`CancellationToken`, services from `RuntimeResources` and `[FromInput]` /
-`[FromService]` parameters. Return `T`, `T?` (`null` means no-op),
-`NodeOutput<T>`, `Linked<T>`, `Updated<T>`, `Task`/`ValueTask` variants, or
-`NodeOutput` from interactive helpers.
+`CancellationToken`, services from the host/`RuntimeResources` and
+`[FromInput]` / `[FromService]` parameters. Return `T`, `T?` (`null` means
+no-op), `NodeOutput<T>`, `Linked<T>`, `Updated<T>`, `Task`/`ValueTask`
+variants, or `NodeOutput` from interactive helpers.
 
 ## Configuration
 

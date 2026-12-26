@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "bzdvdn",
+  "classifications": [ "AI", "Agent", "Web", "ASP.NET Core" ],
+  "identity": "Reactifact.Web.Template",
+  "name": "Reactifact Web Chat App",
+  "shortName": [ "reactifact-web" ],
+  "sourceName": "ReactifactWebTemplate",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "ReactifactVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "0.1.0-rc.1",
+      "replaces": "__REACTIFACT_VERSION__"
+    }
+  }
+}

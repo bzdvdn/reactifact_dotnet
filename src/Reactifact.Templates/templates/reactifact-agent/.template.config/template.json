@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "bzdvdn",
+  "classifications": [ "AI", "Agent", "Console" ],
+  "identity": "Reactifact.Agent.Template",
+  "name": "Reactifact Agent Console App",
+  "shortName": [ "reactifact-agent" ],
+  "sourceName": "ReactifactAgentTemplate",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "ReactifactVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "0.1.0-rc.1",
+      "replaces": "__REACTIFACT_VERSION__"
+    }
+  }
+}

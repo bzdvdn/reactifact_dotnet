@@ -8,6 +8,67 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **Generator fallback visibility:** `REACTIFACT001` (a `[Node]` method
+  skipped by the source generator and bound by reflection) is now a warning
+  instead of info; under `TreatWarningsAsErrors` it fails the build unless the
+  fallback is fixed or explicitly suppressed (the reflection-binder test suite
+  suppresses it deliberately).
+- **`Reactifact.Hosting` DI/options package:** new optional package with
+  `AddReactifact(Action<ReactifactOptions>)` / `AddReactifact(Flow, ...)` in
+  `Microsoft.Extensions.DependencyInjection`, `ReactifactOptions` (`Flow` or
+  `FlowFactory`, `RunConfig`, `TraceStore`, `ConfigureResources`), singleton
+  `Application`/`RuntimeResources` registration, host `IServiceProvider`
+  fallback for `[FromService]`, and `ILoggerFactory` pickup. Covered by
+  `HostingTests` and a new `PublicApi.Reactifact.Hosting.approved.txt`
+  snapshot.
+- **`Reactifact.Templates` `dotnet new` package:** templates
+  `reactifact-agent` (typed console agent with `[Node]` + generator) and
+  `reactifact-web` (ASP.NET Core chat + dashboard wired through
+  `AddReactifact`), with `ReactifactVersion` parameter, `scripts/check_templates.sh`
+  (packs locally, installs into an isolated hive, instantiates/restores/builds
+  both templates and runs the agent) and a CI template-smoke step. Packing
+  `Reactifact.Generators`/`Reactifact.Templates` no longer fails with `NU5017`
+  by disabling empty symbol packages (`IncludeSymbols=false`).
+- **Canonical README and getting-started quickstarts:** `README.md`,
+  `docs/en/getting-started.md` and `docs/ru/getting-started.md` now lead with
+  `dotnet new` templates and typed `[Node]` + `Reactifact.Generators` steps
+  instead of `NodeContext` lambdas, with a short `Reactifact.Hosting` DI
+  snippet and `NodeContext` documented as the escape hatch.
+- **Typed `[Node]` authoring as the canonical style across examples (ADR 0005):**
+  every flow example now defines its steps as typed `[Node]` methods (with the
+  source generator referenced by each example project) instead of
+  `NodeContext` lambdas: `Support`, `DevOps`, `Knowledge`, `ApprovalGate`,
+  `ChatExample`, `CodeReview`, `Crew`, `Demo`, `FinTechAudit`, `FlowQuickstart`,
+  `ForkLab`, `MedicLab`, `Outbox`, `Repair`, `RepoAgent`, `SandboxExample`,
+  `StarterApp`, `Tour`, `Workspaces` (only the generic `AgentFlow<TInput,TOutput>`
+  helper in `Tour` remains a lambda as an intentional escape hatch).
+  `SupportReplyComposer`, `FinTechAuditSteps` and other step helpers no longer
+  accept `NodeContext`. `docs/en|ru/core-concepts.md` document typed `[Node]`
+  methods as the Python-annotation counterpart and `NodeContext` as the
+  low-level escape hatch; ADR 0005 records the decision.
+- **Example modularization (Python-upstream layout):** the flat
+  `Reactifact.DevOps`, `Reactifact.Support` and `Reactifact.Knowledge` examples
+  are split into `Models/`, `Flow/` (assembly only), `Steps/` (node bodies),
+  `Domain/`, `Services/`, `Backend/`, `Resources/`, `Chat/`, `Eval/`, `Web/`
+  (host, handlers/assets/configuration partials) and `Console/` (CLI modes,
+  leaving `Program.cs` minimal). Example-specific file prefixes were dropped
+  inside folders (`Flow/Flow.cs`, `Web/Server.cs`, `Steps/Steps.cs`, etc.) while
+  keeping public type names and namespaces unchanged, so tests and imports are
+  unaffected. `index.html` for all examples with a web UI lives under
+  `Web/templates/index.html` (still copied to `devops-web`/`support-web`/
+  `knowledge-web`/`starter-web` in the output). READMEs updated.
+- **Runtime hardening and hot-path fixes:** deleting a read-tracked artifact now
+  emits `ArtifactStale` for dependents in both `ApplyPatch` and direct `Delete`;
+  `Context.List(type)` uses a lazily built, mutation-invalidated per-type cache
+  instead of scanning every artifact; trace write previews are bounded while
+  serializing instead of materializing the full payload JSON; trace-store saves
+  have a 30s timeout so a wedged store cannot block a completed run.
+- **Session and AI lifecycle fixes:** `Chat.DeleteSession(sessionId)` now takes
+  the distributed session lock like its async and owner-scoped peers; SQLite
+  session/trace stores set `busy_timeout` per connection and the session store
+  enables WAL; providers built by `LLMSpec`/`EmbeddingSpec` share one pooled
+  `HttpClient` instead of creating a new client per build; removed no-op
+  `AllowAnonymousCheck` and dead binder branch.
 - **CI benchmark guard:** `Reactifact.Benchmarks --check` fails when
   `context.applyPatch(10k artifacts)` exceeds 256 KiB allocated per patch
   (catching accidental full-context copying); the CI smoke job now runs with
