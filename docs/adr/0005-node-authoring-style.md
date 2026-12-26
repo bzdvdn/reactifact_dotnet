@@ -32,7 +32,9 @@
    It stays supported for dynamic/imperative nodes that combine several
    runtime-coupled effects in one body, generated recipes and adapters, and
    small inline lambdas in tests/quickstarts. It must not be used to avoid
-   declaring typed inputs or to hide domain dependencies.
+   declaring typed inputs or to hide domain dependencies. Missing artifact
+   input bindings fail at `Flow.Node` registration with an actionable error
+   instead of surfacing as a runtime service lookup failure.
 4. **Steps stay thin and domain logic stays pure.** A `[Node]` method binds
    inputs/collaborators and delegates to a domain function or service that does
    not accept `NodeContext`/`RuntimeResources`; e.g. LLM composition takes

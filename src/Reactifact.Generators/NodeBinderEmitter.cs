@@ -75,8 +75,11 @@ internal static class NodeBinderEmitter
                 continue;
             }
             parameter.InputVariable ??= $"inputKey_{inputIndex}";
-            var mode = parameter.FromInput ? "RequireInputKey" : "ResolveInputKey";
-            var suffix = parameter.FromInput ? $", nodeName" : "";
+            var requireInput = parameter.FromInput ||
+                               (!parameter.AllowsNull &&
+                                parameter.Kind is "Artifact" or "AnyArtifact" or "ManyArtifacts");
+            var mode = requireInput ? "RequireInputKey" : "ResolveInputKey";
+            var suffix = requireInput ? ", nodeName" : "";
             builder.AppendLine($"            var inputKey_{inputIndex} = global::Reactifact.NodeMethodRegistry.{mode}(inputs, \"{parameter.InputName}\"{suffix});");
             inputIndex++;
         }

@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 
 ### Changed
 
+- **Fail-fast node input binding validation:** generated `[Node]` binders now
+  require an input binding for non-null `Artifact<T>`/`IArtifact`/many-artifact
+  parameters at `Flow.Node` registration time, and the reflection binder throws
+  an actionable error when `Inputs.Of(...)` lacks the named binding; nullable
+  parameters and `[FromService]` remain allowed. Covered by generator and
+  reflection-binder tests.
 - **Generator fallback visibility:** `REACTIFACT001` (a `[Node]` method
   skipped by the source generator and bound by reflection) is now a warning
   instead of info; under `TreatWarningsAsErrors` it fails the build unless the

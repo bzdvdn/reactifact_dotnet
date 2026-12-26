@@ -83,6 +83,13 @@ internal static class NodeMethodBinder
         {
             return InputPlan(parameter, matched, defaultValue, parameter.HasDefaultValue, allowsNull);
         }
+        if (fromService is null && !allowsNull && !parameter.HasDefaultValue &&
+            IsArtifactInputType(parameter.ParameterType))
+        {
+            throw new InvalidOperationException(
+                $"node '{nodeName}': parameter '{parameter.Name}' of '{method.Name}' expects an input binding " +
+                $"named '{parameter.Name}', but Inputs.Of(...) has no such key; add it or mark the parameter [FromService]");
+        }
         return new ParameterPlan(
             ParameterKind.Service,
             parameter,
@@ -200,6 +207,14 @@ internal static class NodeMethodBinder
 
     private static ParameterPlan Special(ParameterKind kind, ParameterInfo parameter) =>
         new(kind, parameter, null, null, null, false, true);
+
+    private static bool IsArtifactInputType(Type type) =>
+        type == typeof(IArtifact) ||
+        (type.IsGenericType &&
+         (type.GetGenericTypeDefinition() == typeof(Artifact<>) ||
+          (type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>) &&
+           type.GetGenericArguments()[0].IsGenericType &&
+           type.GetGenericArguments()[0].GetGenericTypeDefinition() == typeof(Artifact<>))));
 
     private static bool AllowsNull(ParameterInfo parameter, NullabilityInfoContext nullability)
     {

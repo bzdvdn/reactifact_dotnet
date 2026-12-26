@@ -6,6 +6,12 @@ public sealed record GeneratedSeed(string Text);
 public sealed record GeneratedAnswer(string Text);
 public sealed record GeneratedNotice(string Text);
 
+public static class GeneratedArtifactFixture
+{
+    [Node]
+    public static GeneratedAnswer Read(Artifact<GeneratedSeed> seed) => new(seed.Data.Text);
+}
+
 public sealed class GeneratedService(string prefix)
 {
     public string Prefix { get; } = prefix;

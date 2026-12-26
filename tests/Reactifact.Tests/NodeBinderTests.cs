@@ -118,6 +118,32 @@ public class NodeBinderTests
     }
 
     [Fact]
+    public void Generated_Artifact_Parameter_Requires_Input_Binding_At_Flow_Build()
+    {
+        var flow = new Flow("missing-generated-input");
+        _ = flow.Input<GeneratedSeed>();
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            flow.Node<GeneratedAnswer>("answer", GeneratedArtifactFixture.Read));
+
+        Assert.Contains("no input binding named 'seed'", error.Message);
+    }
+
+    private static Answer PrivateArtifactStep(Artifact<Seed> seed) => new(seed.Data.Text);
+
+    [Fact]
+    public void Reflection_Artifact_Parameter_Requires_Input_Binding_At_Flow_Build()
+    {
+        var flow = new Flow("missing-reflection-input");
+        _ = flow.Input<Seed>();
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            flow.Node<Answer>("answer", (Delegate)(Func<Artifact<Seed>, Answer>)PrivateArtifactStep));
+
+        Assert.Contains("expects an input binding named 'seed'", error.Message);
+    }
+
+    [Fact]
     public async Task Node_Method_Group_Injects_Inputs_Progress_Services_And_Cancellation()
     {
         var flow = new Flow("node-binder");
