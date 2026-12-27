@@ -12,6 +12,11 @@ updates:
       - dependency-name: "coverlet.collector"
         update-types:
           - "version-update:semver-major"
+    ignore:
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        versions: [">=5.10.0"]
+      - dependency-name: "coverlet.collector"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget-minor-patch:
         patterns:
