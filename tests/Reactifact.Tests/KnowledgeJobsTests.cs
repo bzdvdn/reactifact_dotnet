@@ -391,12 +391,12 @@ public class KnowledgeJobsTests
             offload: new OffloadPolicy { Parsers = OffloadMode.Inline });
         await Assert.ThrowsAsync<PipelineException>(() => failing.RunAsync().AsTask());
 
-        var policy = new OffloadPolicy { Parsers = OffloadMode.Thread, Timeout = TimeSpan.FromMilliseconds(30) };
+        var policy = new OffloadPolicy { Parsers = OffloadMode.Thread, Timeout = TimeSpan.FromMilliseconds(100) };
         await Assert.ThrowsAsync<TimeoutException>(() =>
-            policy.RunAsync(OffloadMode.Thread, _ =>
+            policy.RunAsync(OffloadMode.Thread, async cancellationToken =>
             {
-                Thread.Sleep(250);
-                return ValueTask.FromResult(1);
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+                return 1;
             }).AsTask());
         Assert.Equal(42, await policy.RunAsync(OffloadMode.Inline, () => 42));
     }
