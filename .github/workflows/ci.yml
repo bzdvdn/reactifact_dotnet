@@ -23,7 +23,7 @@ jobs:
     env:
       REACTIFACT_TEST_POSTGRES: "Host=127.0.0.1;Port=5432;Username=postgres;Password=postgres;Database=postgres"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.116"
@@ -62,7 +62,7 @@ jobs:
   aot-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.116"
