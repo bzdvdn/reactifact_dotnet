@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Reactifact.Cli;
 
@@ -20,8 +19,7 @@ public class SkillsTests
         "reactifact-web",
     ];
 
-    private static string RepoRoot([CallerFilePath] string path = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", ".."));
+    private static string RepoRoot() => TestPaths.RepoRoot;
 
     private static string SkillsRoot => Path.Combine(RepoRoot(), "skills");
 

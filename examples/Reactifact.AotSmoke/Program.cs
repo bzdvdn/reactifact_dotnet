@@ -43,6 +43,8 @@ public static class SmokeNode
 }
 
 [JsonSerializable(typeof(ContextSnapshot))]
+[JsonSerializable(typeof(Seed))]
+[JsonSerializable(typeof(Answer))]
 internal partial class AotJsonContext : JsonSerializerContext
 {
 }

@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text;
 using Reactifact;
 
@@ -47,7 +46,8 @@ public class PublicApiTests
     public void PublicApi_Matches_Approved_Snapshot(string name)
     {
         var assembly = Resolve(name);
-        var path = Path.Combine(Path.GetDirectoryName(ThisFile())!, SnapshotFile(name));
+        var testsDirectory = Path.Combine(TestPaths.RepoRoot, "tests", "Reactifact.Tests");
+        var path = Path.Combine(testsDirectory, SnapshotFile(name));
         var actual = Capture(assembly);
         if (Environment.GetEnvironmentVariable("UPDATE_PUBLIC_API") == "1")
         {
@@ -90,8 +90,6 @@ public class PublicApiTests
 
     private static string SnapshotFile(string name) =>
         name == "Reactifact" ? "PublicApi.approved.txt" : $"PublicApi.{name}.approved.txt";
-
-    private static string ThisFile([CallerFilePath] string path = "") => path;
 
     private static string Capture(Assembly assembly)
     {
