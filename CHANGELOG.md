@@ -33,14 +33,16 @@ feature line.
 - **Tests/docs:** tests for `MapMcp`, `ChatMcp`, interactive `MedicLab`/`Repair`
   flows and web APIs, `ForkLab` SSE/Mermaid, `KnowledgeFormats serve`,
   `Knowledge` scenarios and `Workspaces` admin/Postgres DSN; package/solution
-  docs and parity/gap notes updated (630 tests).
+  docs and parity/gap notes updated (635 tests).
 - **Stability contract and quality gates (ADR 0009):** pinned Python upstream
   baseline (v0.46.0) and added EN/RU parity matrices; documented the stateless
   MCP HTTP boundary; expanded package-boundary tests to all package families;
   added `scripts/coverage-baseline.json` + `check_coverage.py --ratchet`;
-  added `MapMcp` authorization-scheme integration tests; added
-  `scripts/check_packages.sh` (NuGet pack/consumer/CLI tool install smoke) and
-  wired it into CI (630 tests).
+  added `MapMcp` authorization-scheme integration tests and provider fixture
+  tests (Anthropic/Gemini streaming reasoning/errors, Ollama error mapping);
+  added `scripts/check_packages.sh` (NuGet pack/consumer/CLI tool install
+  smoke), PostgreSQL-enabled coverage baseline, and wired them into CI
+  (635 tests).
 - **Typed expectations:** `Expectation`, `ExpectationOp`, `ExpectationAction`,
   `ExpectationManifest`, `ExpectationResult`, `ExpectationViolation` and
   `Expectations.BuildManifest`/`Evaluate`. Node registrations accept

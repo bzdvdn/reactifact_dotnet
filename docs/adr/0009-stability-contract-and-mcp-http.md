@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-27
-- **Context:** Reactifact for .NET has 25 packages and 630 tests and has closed
+- **Context:** Reactifact for .NET has 25 packages and 635 tests and has closed
   the main application parity gaps (including `Reactifact.ChatMcp` and
   `Reactifact.Mcp.AspNetCore`), but it is still at `0.1.0-rc.1`. Stability
   expectations need to be explicit: which API surface is frozen, how upstream

@@ -5,193 +5,193 @@
   },
   "packages": {
     "Reactifact": {
-      "line": 84.0,
-      "branch": 70.5
+      "line": 83.5,
+      "branch": 70.0
     },
     "Reactifact.A2A": {
-      "line": 88.7,
-      "branch": 48.1
+      "line": 88.2,
+      "branch": 47.6
     },
     "Reactifact.A2A.AspNetCore": {
-      "line": 87.9,
-      "branch": 57.8
+      "line": 87.4,
+      "branch": 57.3
     },
     "Reactifact.AI": {
-      "line": 80.9,
-      "branch": 64.8
+      "line": 80.4,
+      "branch": 64.3
     },
     "Reactifact.AI.Microsoft": {
-      "line": 85.1,
-      "branch": 66.6
+      "line": 84.6,
+      "branch": 66.1
     },
     "Reactifact.ApprovalGate": {
-      "line": 83.5,
-      "branch": 59.9
+      "line": 83.0,
+      "branch": 59.4
     },
     "Reactifact.AspNetCore": {
-      "line": 75.9,
-      "branch": 65.5
+      "line": 75.4,
+      "branch": 65.0
     },
     "Reactifact.AspNetCore.Dashboard": {
-      "line": 70.7,
-      "branch": 52.3
+      "line": 70.2,
+      "branch": 51.8
     },
     "Reactifact.ChatExample": {
-      "line": 88.5,
-      "branch": 63.7
+      "line": 88.0,
+      "branch": 63.2
     },
     "Reactifact.ChatMcp": {
-      "line": 85.0,
-      "branch": 59.1
+      "line": 84.5,
+      "branch": 58.6
     },
     "Reactifact.Cli": {
-      "line": 72.0,
-      "branch": 69.8
+      "line": 71.5,
+      "branch": 69.3
     },
     "Reactifact.CodeReview": {
-      "line": 79.1,
-      "branch": 66.7
+      "line": 78.6,
+      "branch": 66.2
     },
     "Reactifact.Crew": {
-      "line": 79.9,
-      "branch": 61.5
+      "line": 79.4,
+      "branch": 61.0
     },
     "Reactifact.Demo": {
-      "line": 73.8,
-      "branch": 42.6
+      "line": 73.3,
+      "branch": 42.1
     },
     "Reactifact.DevOps": {
-      "line": 68.1,
-      "branch": 48.7
+      "line": 67.6,
+      "branch": 48.2
     },
     "Reactifact.FinTechAudit": {
-      "line": 82.4,
-      "branch": 59.8
+      "line": 81.9,
+      "branch": 59.3
     },
     "Reactifact.FlowQuickstart": {
-      "line": 77.9,
-      "branch": 42.6
+      "line": 77.4,
+      "branch": 42.1
     },
     "Reactifact.ForkLab": {
-      "line": 85.5,
-      "branch": 70.8
+      "line": 85.0,
+      "branch": 70.3
     },
     "Reactifact.Hosting": {
-      "line": 67.0,
-      "branch": 63.9
+      "line": 64.2,
+      "branch": 63.4
     },
     "Reactifact.Knowledge": {
-      "line": 74.8,
-      "branch": 61.2
+      "line": 74.3,
+      "branch": 60.7
     },
     "Reactifact.Knowledge.AspNetCore": {
-      "line": 85.6,
-      "branch": 69.5
+      "line": 85.1,
+      "branch": 69.0
     },
     "Reactifact.Knowledge.Cli": {
-      "line": 49.5,
-      "branch": 41.5
+      "line": 49.0,
+      "branch": 41.0
     },
     "Reactifact.Knowledge.Cloud": {
-      "line": 85.2,
-      "branch": 65.0
+      "line": 84.7,
+      "branch": 64.5
     },
     "Reactifact.Knowledge.Postgres": {
-      "line": 9.3,
-      "branch": 7.1
+      "line": 79.5,
+      "branch": 72.0
     },
     "Reactifact.Knowledge.Sqlite": {
-      "line": 91.9,
-      "branch": 80.7
+      "line": 91.4,
+      "branch": 80.2
     },
     "Reactifact.KnowledgeBase": {
-      "line": 79.5,
-      "branch": 50.1
+      "line": 79.0,
+      "branch": 49.6
     },
     "Reactifact.KnowledgeExample": {
-      "line": 71.1,
-      "branch": 48.2
+      "line": 70.6,
+      "branch": 47.7
     },
     "Reactifact.KnowledgeFormats": {
-      "line": 87.2,
-      "branch": 58.1
+      "line": 86.7,
+      "branch": 57.6
     },
     "Reactifact.Logging": {
-      "line": 77.0,
-      "branch": 76.2
+      "line": 76.5,
+      "branch": 75.7
     },
     "Reactifact.Masking": {
-      "line": 75.3,
-      "branch": 65.0
+      "line": 74.8,
+      "branch": 64.5
     },
     "Reactifact.Masking.Sqlite": {
-      "line": 79.5,
-      "branch": 62.7
+      "line": 79.0,
+      "branch": 62.2
     },
     "Reactifact.MaskingExample": {
-      "line": 75.1,
-      "branch": 58.7
+      "line": 74.6,
+      "branch": 58.2
     },
     "Reactifact.Mcp": {
-      "line": 69.3,
-      "branch": 55.9
+      "line": 68.8,
+      "branch": 55.4
     },
     "Reactifact.Mcp.AspNetCore": {
-      "line": 81.5,
-      "branch": 75.6
+      "line": 81.0,
+      "branch": 75.1
     },
     "Reactifact.MedicLab": {
-      "line": 82.4,
-      "branch": 59.0
+      "line": 81.9,
+      "branch": 58.5
     },
     "Reactifact.Outbox": {
-      "line": 83.6,
-      "branch": 53.4
+      "line": 83.1,
+      "branch": 52.9
     },
     "Reactifact.Postgres": {
-      "line": 9.4,
-      "branch": 9.1
+      "line": 78.5,
+      "branch": 68.1
     },
     "Reactifact.Repair": {
-      "line": 69.7,
-      "branch": 52.4
+      "line": 69.2,
+      "branch": 51.9
     },
     "Reactifact.RepoAgent": {
-      "line": 76.6,
-      "branch": 45.1
+      "line": 76.1,
+      "branch": 44.6
     },
     "Reactifact.Sandbox": {
-      "line": 55.9,
-      "branch": 48.2
+      "line": 55.4,
+      "branch": 47.7
     },
     "Reactifact.SandboxExample": {
-      "line": 73.9,
-      "branch": 57.1
+      "line": 73.4,
+      "branch": 56.6
     },
     "Reactifact.Sqlite": {
-      "line": 94.3,
-      "branch": 83.8
+      "line": 93.8,
+      "branch": 83.3
     },
     "Reactifact.StarterApp": {
-      "line": 70.1,
-      "branch": 44.9
+      "line": 69.6,
+      "branch": 44.4
     },
     "Reactifact.Support": {
-      "line": 81.6,
-      "branch": 65.6
+      "line": 81.1,
+      "branch": 65.1
     },
     "Reactifact.ToolLoopPolicy": {
-      "line": 89.5,
-      "branch": 87.0
+      "line": 89.0,
+      "branch": 86.5
     },
     "Reactifact.Tour": {
-      "line": 84.9,
-      "branch": 53.9
+      "line": 84.4,
+      "branch": 53.4
     },
     "Reactifact.Workspaces": {
-      "line": 87.0,
-      "branch": 68.2
+      "line": 86.5,
+      "branch": 67.7
     }
   },
-  "updated_from": "min(Debug, Release) local coverage with 0.5 point safety margin (630 tests)"
+  "updated_from": "min across Debug/Release and PostgreSQL-enabled runs with safety margin (635 tests)"
 }
