@@ -149,6 +149,7 @@ public class DashboardSecurityTests
         web.MapReactifactTracePages(new InMemoryTraceStore(), requireAuthorization: false);
         await web.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
+        client.DefaultRequestHeaders.ConnectionClose = true;
 
         var tooLarge = new string('x', 300 * 1024);
         using var response = await client.PostAsync("/api/ui/tags", Json($"{{\"name\":\"{tooLarge}\"}}"));
