@@ -3,7 +3,8 @@
 Reactifact for .NET is a port of the Python framework
 [bzdvdn/reactifact](https://github.com/bzdvdn/reactifact). It follows the
 Python runtime semantics while using idiomatic C#/.NET types, analyzers and
-package boundaries.
+package boundaries. The pinned upstream baseline and per-area status are in the
+[parity matrix](parity-matrix.md) (ADR 0009).
 
 ## Conceptual mapping
 

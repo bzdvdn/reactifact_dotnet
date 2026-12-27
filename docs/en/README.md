@@ -38,6 +38,7 @@ full English documentation. A complete Russian translation lives in
   error isolation.
 - [Python parity](python-parity.md) — conceptual mapping, design differences,
   completed milestones and known gaps.
+- [Parity matrix](parity-matrix.md) — pinned upstream baseline, application/framework/tooling status and quality gates.
 - [Contributing](contributing.md) — repository conventions, code quality gates
   and how to update the public API snapshot.
 

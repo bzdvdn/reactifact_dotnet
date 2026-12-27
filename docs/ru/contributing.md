@@ -86,6 +86,9 @@ TestResults --min-line 75 --min-branch 60` and runs a smoke pass of
 
 ```bash
 dotnet test tests/Reactifact.Tests/Reactifact.Tests.csproj --collect:"XPlat Code Coverage" --results-directory TestResults
-python3 scripts/check_coverage.py TestResults
+python3 scripts/check_coverage.py TestResults --min-line 75 --min-branch 60 \
+  --min-package-line 50 --min-package-branch 35 --postgres-min-line 30 --postgres-min-branch 20 \
+  --ratchet scripts/coverage-baseline.json
 dotnet run --project benchmarks/Reactifact.Benchmarks -c Release -- --iterations 500
+bash scripts/check_packages.sh   # NuGet pack + MapMcp consumer + CLI tool install smoke
 ```

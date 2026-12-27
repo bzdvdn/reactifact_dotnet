@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -48,7 +49,23 @@ def main() -> int:
                         help="override package line threshold for PostgreSQL packages")
     parser.add_argument("--postgres-min-branch", type=float, default=None,
                         help="override package branch threshold for PostgreSQL packages")
+    parser.add_argument("--ratchet", default=None,
+                        help="optional JSON coverage baseline; enforces max(floor, baseline) per package/aggregate")
     args = parser.parse_args()
+    ratchet = None
+    if args.ratchet:
+        try:
+            ratchet = json.loads(Path(args.ratchet).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"error: cannot read coverage ratchet {args.ratchet}: {exc}", file=sys.stderr)
+            return 1
+
+    min_line = args.min_line
+    min_branch = args.min_branch
+    if ratchet:
+        aggregate = ratchet.get("aggregate", {})
+        min_line = max(min_line, float(aggregate.get("line", 0)))
+        min_branch = max(min_branch, float(aggregate.get("branch", 0)))
 
     files = coverage_files(Path(args.path))
     if not files:
@@ -86,12 +103,13 @@ def main() -> int:
     branch_rate = (100.0 * branches_covered / branches_valid) if branches_valid else 0.0
     print(f"coverage files: {len(files)}")
     print(f"line coverage:   {line_rate:.2f}% ({lines_covered}/{lines_valid}) "
-          f"threshold {args.min_line:.2f}%")
+          f"threshold {min_line:.2f}%")
     print(f"branch coverage: {branch_rate:.2f}% ({branches_covered}/{branches_valid}) "
-          f"threshold {args.min_branch:.2f}%")
+          f"threshold {min_branch:.2f}%")
 
-    ok = line_rate >= args.min_line and branch_rate >= args.min_branch
-    if args.min_package_line > 0 or args.min_package_branch > 0:
+    ok = line_rate >= min_line and branch_rate >= min_branch
+    ratchet_packages = ratchet.get("packages", {}) if ratchet else {}
+    if args.min_package_line > 0 or args.min_package_branch > 0 or ratchet_packages:
         postgres_dsn_set = bool(os.environ.get("REACTIFACT_TEST_POSTGRES"))
         print("per-package coverage:")
         failures: list[str] = []
@@ -116,6 +134,10 @@ def main() -> int:
                 if is_postgres and args.postgres_min_branch is not None
                 else args.min_package_branch
             )
+            baseline = ratchet_packages.get(name)
+            if baseline:
+                line_threshold = max(line_threshold, float(baseline.get("line", 0)))
+                branch_threshold = max(branch_threshold, float(baseline.get("branch", 0)))
             status = "ok"
             if is_postgres and not postgres_dsn_set:
                 status = "skipped (REACTIFACT_TEST_POSTGRES not set)"

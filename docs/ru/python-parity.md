@@ -3,7 +3,8 @@
 Reactifact для .NET — порт Python-фреймворка
 [bzdvdn/reactifact](https://github.com/bzdvdn/reactifact). Он повторяет
 семантику Python-runtime, используя идиоматичные C#/.NET-типы, анализаторы и
-границы пакетов.
+границы пакетов. Зафиксированная база upstream и статусы по областям — в
+[матрице соответствия](parity-matrix.md) (ADR 0009).
 
 ## Таблица соответствий
 

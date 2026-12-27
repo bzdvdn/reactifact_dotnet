@@ -1,0 +1,197 @@
+{
+  "aggregate": {
+    "line": 75.3,
+    "branch": 59.6
+  },
+  "packages": {
+    "Reactifact": {
+      "line": 84.0,
+      "branch": 70.5
+    },
+    "Reactifact.A2A": {
+      "line": 88.7,
+      "branch": 48.1
+    },
+    "Reactifact.A2A.AspNetCore": {
+      "line": 87.9,
+      "branch": 57.8
+    },
+    "Reactifact.AI": {
+      "line": 80.9,
+      "branch": 64.8
+    },
+    "Reactifact.AI.Microsoft": {
+      "line": 85.1,
+      "branch": 66.6
+    },
+    "Reactifact.ApprovalGate": {
+      "line": 83.5,
+      "branch": 59.9
+    },
+    "Reactifact.AspNetCore": {
+      "line": 75.9,
+      "branch": 65.5
+    },
+    "Reactifact.AspNetCore.Dashboard": {
+      "line": 70.7,
+      "branch": 52.3
+    },
+    "Reactifact.ChatExample": {
+      "line": 88.5,
+      "branch": 63.7
+    },
+    "Reactifact.ChatMcp": {
+      "line": 85.0,
+      "branch": 59.1
+    },
+    "Reactifact.Cli": {
+      "line": 72.0,
+      "branch": 69.8
+    },
+    "Reactifact.CodeReview": {
+      "line": 79.1,
+      "branch": 66.7
+    },
+    "Reactifact.Crew": {
+      "line": 79.9,
+      "branch": 61.5
+    },
+    "Reactifact.Demo": {
+      "line": 73.8,
+      "branch": 42.6
+    },
+    "Reactifact.DevOps": {
+      "line": 68.1,
+      "branch": 48.7
+    },
+    "Reactifact.FinTechAudit": {
+      "line": 82.4,
+      "branch": 59.8
+    },
+    "Reactifact.FlowQuickstart": {
+      "line": 77.9,
+      "branch": 42.6
+    },
+    "Reactifact.ForkLab": {
+      "line": 85.5,
+      "branch": 70.8
+    },
+    "Reactifact.Hosting": {
+      "line": 67.0,
+      "branch": 63.9
+    },
+    "Reactifact.Knowledge": {
+      "line": 74.8,
+      "branch": 61.2
+    },
+    "Reactifact.Knowledge.AspNetCore": {
+      "line": 85.6,
+      "branch": 69.5
+    },
+    "Reactifact.Knowledge.Cli": {
+      "line": 49.5,
+      "branch": 41.5
+    },
+    "Reactifact.Knowledge.Cloud": {
+      "line": 85.2,
+      "branch": 65.0
+    },
+    "Reactifact.Knowledge.Postgres": {
+      "line": 9.3,
+      "branch": 7.1
+    },
+    "Reactifact.Knowledge.Sqlite": {
+      "line": 91.9,
+      "branch": 80.7
+    },
+    "Reactifact.KnowledgeBase": {
+      "line": 79.5,
+      "branch": 50.1
+    },
+    "Reactifact.KnowledgeExample": {
+      "line": 71.1,
+      "branch": 48.2
+    },
+    "Reactifact.KnowledgeFormats": {
+      "line": 87.2,
+      "branch": 58.1
+    },
+    "Reactifact.Logging": {
+      "line": 77.0,
+      "branch": 76.2
+    },
+    "Reactifact.Masking": {
+      "line": 75.3,
+      "branch": 65.0
+    },
+    "Reactifact.Masking.Sqlite": {
+      "line": 79.5,
+      "branch": 62.7
+    },
+    "Reactifact.MaskingExample": {
+      "line": 75.1,
+      "branch": 58.7
+    },
+    "Reactifact.Mcp": {
+      "line": 69.3,
+      "branch": 55.9
+    },
+    "Reactifact.Mcp.AspNetCore": {
+      "line": 81.5,
+      "branch": 75.6
+    },
+    "Reactifact.MedicLab": {
+      "line": 82.4,
+      "branch": 59.0
+    },
+    "Reactifact.Outbox": {
+      "line": 83.6,
+      "branch": 53.4
+    },
+    "Reactifact.Postgres": {
+      "line": 9.4,
+      "branch": 9.1
+    },
+    "Reactifact.Repair": {
+      "line": 69.7,
+      "branch": 52.4
+    },
+    "Reactifact.RepoAgent": {
+      "line": 76.6,
+      "branch": 45.1
+    },
+    "Reactifact.Sandbox": {
+      "line": 55.9,
+      "branch": 48.2
+    },
+    "Reactifact.SandboxExample": {
+      "line": 73.9,
+      "branch": 57.1
+    },
+    "Reactifact.Sqlite": {
+      "line": 94.3,
+      "branch": 83.8
+    },
+    "Reactifact.StarterApp": {
+      "line": 70.1,
+      "branch": 44.9
+    },
+    "Reactifact.Support": {
+      "line": 81.6,
+      "branch": 65.6
+    },
+    "Reactifact.ToolLoopPolicy": {
+      "line": 89.5,
+      "branch": 87.0
+    },
+    "Reactifact.Tour": {
+      "line": 84.9,
+      "branch": 53.9
+    },
+    "Reactifact.Workspaces": {
+      "line": 87.0,
+      "branch": 68.2
+    }
+  },
+  "updated_from": "min(Debug, Release) local coverage with 0.5 point safety margin (630 tests)"
+}

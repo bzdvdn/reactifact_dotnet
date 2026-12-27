@@ -2,7 +2,7 @@
 
 - **Status:** accepted (for the 0.1.x / 1.0 line)
 - **Date:** 2026-12-25
-- **Context:** The solution ships 23 packages and tracks a Python upstream
+- **Context:** The solution ships 25 packages and tracks a Python upstream
   feature line (v0.46–v0.53) while the NuGet version is `0.1.0-rc.1`. Users need
   a clear signal about what is stable, and the project maintains both its own
   `ILLMProvider` layer and a `Microsoft.Extensions.AI` bridge.
@@ -12,8 +12,8 @@
 1. **Maturity tiers are documented, not versioned separately.**
    - Core / stable candidate: `Reactifact`, `Reactifact.Generators`.
    - Supported integrations (beta): ASP.NET Core (API + optional Dashboard),
-     `Reactifact.Hosting`, SQLite/PostgreSQL, own AI
-     layer and MEAI bridge, logging, masking, MCP, sandbox, A2A.
+     `Reactifact.Hosting`, SQLite/PostgreSQL, own AI layer and MEAI bridge,
+     logging, masking, MCP and its ASP.NET Core mapping, sandbox, A2A.
    - Knowledge and tooling (beta): Knowledge pipeline/connectors/CLIs, the
      `reactifact` CLI and `Reactifact.Templates` templates.
    All packages keep one lockstep version from `Directory.Build.props`, and the

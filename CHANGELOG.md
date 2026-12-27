@@ -4,7 +4,12 @@ All notable changes to Reactifact for .NET are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0-rc.1] — 2026-12-27
+
+First public release candidate of the .NET adaptation. Package version is
+`0.1.0-rc.1` (NuGet prerelease; while on 0.x, minor releases may contain
+breaking changes). Python parity tracks upstream Reactifact through the v0.46
+feature line.
 
 ### Added
 
@@ -28,66 +33,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); the project uses
 - **Tests/docs:** tests for `MapMcp`, `ChatMcp`, interactive `MedicLab`/`Repair`
   flows and web APIs, `ForkLab` SSE/Mermaid, `KnowledgeFormats serve`,
   `Knowledge` scenarios and `Workspaces` admin/Postgres DSN; package/solution
-  docs and parity/gap notes updated (622 tests).
-
-### Changed
-
-- **Package boundaries:** split knowledge PostgreSQL stores out of
-  `Reactifact.Postgres` into `Reactifact.Knowledge.Postgres`
-  (`PgVectorIndex`, `PostgresDocumentArchive`, `PostgresJobLedger`).
-  `Reactifact.Postgres` now contains only core session/checkpoint/trace/tag
-  persistence and has no Knowledge or AI dependency; `Reactifact.Knowledge.Cli`
-  references the new package. Added package-boundary tests for Core,
-  Postgres, Sqlite, AspNetCore, Dashboard and Knowledge.Postgres.
-- **Bounded streaming:** `/stream` SSE uses a bounded `DropOldest` progress
-  channel (`ReactifactApiOptions.StreamBufferCapacity`, default 256) with
-  `X-Accel-Buffering: no`; `ToolLoop.RunEventsAsync` uses bounded backpressure,
-  linked cancellation and bounded producer shutdown/observation instead of an
-  unbounded channel.
-- **Media provider hardening:** image and video content downloads no longer
-  attach API keys/auth headers, validate URLs through `OutboundHttpGuard`,
-  enforce response byte limits, and default to pooled or guarded `HttpClient`
-  instances (also for speech/transcriber/embedding providers) instead of creating
-  a new client per provider.
-- **Knowledge job runner:** per-ledger-call timeouts, bounded background
-  heartbeat/cancellation loop shutdown, and optional `maxConcurrency` for
-  parallel specs (`ledgerCallTimeout` default 30s).
-- **SQLite session storage:** append-only `reactifact_session_log` delta log
-  with automatic snapshot compaction (`compactEvery`, default 100), matching
-  PostgreSQL; schema migration `sessions` v2.
-- **Context history retention:** `Context.CompactHistory(keepCommits,
-  keepVersionsPerArtifact)` prunes old commits and artifact version snapshots
-  while preserving active state, version numbers and context hashes;
-  `ContextSnapshot.BaseVersion` persists the compaction boundary and
-  `ChatMemory.KeepCommits`/`KeepVersionsPerArtifact` apply it to long-lived
-  chat sessions. Delta stores force a snapshot rewrite when the boundary changes.
-- **Chat/non-stream HTTP:** failed turns carry `error_code`; `/chat` and
-  `/api/chat` return HTTP 500 with `error_code: turn_failed` instead of a 200
-  fallback when a turn fails.
-- **Configuration/tooling:** `RunConfig` is a record and `Application.With*`
-  copies it with `with`; `KnowledgePipeline.Signature()` includes extractor
-  assembly identity and index signatures; runtime timestamps honor
-  `Context.TimeProvider`; `McpStdioTransport` enforces bounded lines, request
-  timeouts, JSON-RPC server-request errors, large-response limits and disposal
-  guards; aligned `Microsoft.Extensions.*` packages on 11.0.1 and pinned CI SDK
-  `10.0.116`.
-- **Tests/CI:** global-state test classes are isolated in a non-parallel
-  collection instead of disabling parallelization suite-wide; per-package
-  coverage thresholds (with PostgreSQL thresholds when
-  `REACTIFACT_TEST_POSTGRES` is set) run in CI; added regression tests for media
-  download auth stripping/SSRF/limits, bounded SSE, ToolLoop early-stop
-  cancellation, SQLite delta compaction, hung ledger timeouts, package
-  boundaries and chat failure status codes.
-
-## [0.1.0-rc.1] — 2026-12-25
-
-First public release candidate of the .NET adaptation. Package version is
-`0.1.0-rc.1` (NuGet prerelease; while on 0.x, minor releases may contain
-breaking changes). Python parity tracks upstream Reactifact through the v0.46
-feature line.
-
-### Added
-
+  docs and parity/gap notes updated (630 tests).
+- **Stability contract and quality gates (ADR 0009):** pinned Python upstream
+  baseline (v0.46.0) and added EN/RU parity matrices; documented the stateless
+  MCP HTTP boundary; expanded package-boundary tests to all package families;
+  added `scripts/coverage-baseline.json` + `check_coverage.py --ratchet`;
+  added `MapMcp` authorization-scheme integration tests; added
+  `scripts/check_packages.sh` (NuGet pack/consumer/CLI tool install smoke) and
+  wired it into CI (630 tests).
 - **Typed expectations:** `Expectation`, `ExpectationOp`, `ExpectationAction`,
   `ExpectationManifest`, `ExpectationResult`, `ExpectationViolation` and
   `Expectations.BuildManifest`/`Evaluate`. Node registrations accept
@@ -185,6 +138,53 @@ feature line.
   by disabling empty symbol packages (`IncludeSymbols=false`).
 
 ### Changed
+
+- **Package boundaries:** split knowledge PostgreSQL stores out of
+  `Reactifact.Postgres` into `Reactifact.Knowledge.Postgres`
+  (`PgVectorIndex`, `PostgresDocumentArchive`, `PostgresJobLedger`).
+  `Reactifact.Postgres` now contains only core session/checkpoint/trace/tag
+  persistence and has no Knowledge or AI dependency; `Reactifact.Knowledge.Cli`
+  references the new package. Added package-boundary tests for Core,
+  Postgres, Sqlite, AspNetCore, Dashboard and Knowledge.Postgres.
+- **Bounded streaming:** `/stream` SSE uses a bounded `DropOldest` progress
+  channel (`ReactifactApiOptions.StreamBufferCapacity`, default 256) with
+  `X-Accel-Buffering: no`; `ToolLoop.RunEventsAsync` uses bounded backpressure,
+  linked cancellation and bounded producer shutdown/observation instead of an
+  unbounded channel.
+- **Media provider hardening:** image and video content downloads no longer
+  attach API keys/auth headers, validate URLs through `OutboundHttpGuard`,
+  enforce response byte limits, and default to pooled or guarded `HttpClient`
+  instances (also for speech/transcriber/embedding providers) instead of creating
+  a new client per provider.
+- **Knowledge job runner:** per-ledger-call timeouts, bounded background
+  heartbeat/cancellation loop shutdown, and optional `maxConcurrency` for
+  parallel specs (`ledgerCallTimeout` default 30s).
+- **SQLite session storage:** append-only `reactifact_session_log` delta log
+  with automatic snapshot compaction (`compactEvery`, default 100), matching
+  PostgreSQL; schema migration `sessions` v2.
+- **Context history retention:** `Context.CompactHistory(keepCommits,
+  keepVersionsPerArtifact)` prunes old commits and artifact version snapshots
+  while preserving active state, version numbers and context hashes;
+  `ContextSnapshot.BaseVersion` persists the compaction boundary and
+  `ChatMemory.KeepCommits`/`KeepVersionsPerArtifact` apply it to long-lived
+  chat sessions. Delta stores force a snapshot rewrite when the boundary changes.
+- **Chat/non-stream HTTP:** failed turns carry `error_code`; `/chat` and
+  `/api/chat` return HTTP 500 with `error_code: turn_failed` instead of a 200
+  fallback when a turn fails.
+- **Configuration/tooling:** `RunConfig` is a record and `Application.With*`
+  copies it with `with`; `KnowledgePipeline.Signature()` includes extractor
+  assembly identity and index signatures; runtime timestamps honor
+  `Context.TimeProvider`; `McpStdioTransport` enforces bounded lines, request
+  timeouts, JSON-RPC server-request errors, large-response limits and disposal
+  guards; aligned `Microsoft.Extensions.*` packages on 11.0.1 and pinned CI SDK
+  `10.0.116`.
+- **Tests/CI:** global-state test classes are isolated in a non-parallel
+  collection instead of disabling parallelization suite-wide; per-package
+  coverage thresholds (with PostgreSQL thresholds when
+  `REACTIFACT_TEST_POSTGRES` is set) run in CI; added regression tests for media
+  download auth stripping/SSRF/limits, bounded SSE, ToolLoop early-stop
+  cancellation, SQLite delta compaction, hung ledger timeouts, package
+  boundaries and chat failure status codes.
 
 - Package metadata/version centralized in `Directory.Build.props` and
   `src/Directory.Build.props`; all packages versioned `0.1.0-rc.1`.
@@ -352,9 +352,3 @@ feature line.
   `UiTraceService` into cohesive partial files (no public API changes).
 - **Documentation:** added package maturity tiers and ADRs 0002 (transactional
   context) and 0003 (package maturity / AI strategy).
-
-## Development line (pre-release, v0.53)
-
-Previous unpublished development line tracked Python parity through join
-ambiguity guards and replay provenance; see repository history and
-`docs/en/python-parity.md`.
