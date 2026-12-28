@@ -19,6 +19,7 @@ internal enum ConversionKind
 {
     NodeOutput,
     Linked,
+    ArtifactDraft,
     Updated,
     Reference,
     Value,
@@ -36,7 +37,9 @@ internal sealed class ParameterModel(
     bool fromService,
     bool allowsNull,
     string? artifactElementDisplay,
-    string? dataDisplay)
+    string? dataDisplay,
+    bool unscoped = false,
+    bool forceImplicit = false)
 {
     public string ParameterName { get; } = parameterName;
     public string TypeDisplay { get; } = typeDisplay;
@@ -47,6 +50,8 @@ internal sealed class ParameterModel(
     public bool AllowsNull { get; } = allowsNull;
     public bool HasNullDefault { get; } = allowsNull;
     public string? ArtifactElementDisplay { get; } = artifactElementDisplay ?? dataDisplay;
+    public bool Unscoped { get; } = unscoped;
+    public bool ForceImplicit { get; } = forceImplicit;
     public string? InputVariable { get; set; }
 }
 

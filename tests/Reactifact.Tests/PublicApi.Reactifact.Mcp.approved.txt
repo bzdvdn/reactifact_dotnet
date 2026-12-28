@@ -21,15 +21,27 @@ type Reactifact.Mcp.McpException : System.Exception | System.Runtime.Serializati
   ctor (System.String, System.Nullable<System.Int32>, System.String)
   prop System.Nullable<System.Int32> Code { get; }
   prop System.String ErrorData { get; }
+type Reactifact.Mcp.McpRequestContext : System.Object
+  prop static System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Claims { get; }
+  prop static Reactifact.Mcp.McpRequestInfo Current { get; }
+  prop static System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Headers { get; }
+  prop static System.String Token { get; }
+  prop static System.String UserId { get; }
+  method static System.IDisposable Bind(Reactifact.Mcp.McpRequestInfo)
+  method static System.IDisposable Bind(System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object>, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>)
 type Reactifact.Mcp.McpRequestInfo : System.Object | System.IEquatable<Reactifact.Mcp.McpRequestInfo>
   ctor ()
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Claims { get; set; }
   prop System.String ClientName { get; set; }
   prop System.String ClientVersion { get; set; }
+  prop System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Headers { get; set; }
   prop System.String ProtocolVersion { get; set; }
   prop System.String RequestId { get; set; }
   prop System.String SessionId { get; set; }
+  prop System.String Token { get; set; }
   prop System.String Tool { get; set; }
   prop System.String Transport { get; set; }
+  prop System.String UserId { get; set; }
   method Reactifact.Mcp.McpRequestInfo <Clone>$()
   method System.Boolean Equals(Reactifact.Mcp.McpRequestInfo)
   method virtual System.Boolean Equals(System.Object)
@@ -85,6 +97,7 @@ type Reactifact.Mcp.McpTraceConfig : System.Object
   prop Reactifact.Mcp.McpTraceContext Context { get; set; }
   prop System.Func<Reactifact.Mcp.McpRequestInfo, Reactifact.Mcp.McpTraceContext> ContextFactory { get; set; }
   prop static System.Collections.Generic.IReadOnlyList<System.String> DefaultSensitiveKeys { get; }
+  prop System.Collections.Generic.IReadOnlyList<Reactifact.ITraceExporter> Exporters { get; set; }
   prop System.String FlowName { get; set; }
   prop System.Nullable<System.Int32> MaxDataChars { get; set; }
   prop System.Boolean RecordArguments { get; set; }

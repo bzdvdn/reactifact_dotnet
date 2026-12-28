@@ -53,7 +53,7 @@ public sealed class ChatConfig
     public long MaxRequestBodyBytes { get; init; } = 1024 * 1024;
 
     /// <summary>
-    /// Maximum buffered frames for <see cref="Chat.StreamAsync(string, string?, CancellationToken)"/>
+    /// Maximum buffered frames for <see cref="Chat.StreamAsync(string, string?, CancellationToken, IReadOnlyDictionary{string, object?}?)"/>
     /// (default 256). When the consumer is slower, transient progress frames are
     /// dropped instead of queueing without bound; the terminal message frame is
     /// always awaited.
@@ -67,4 +67,14 @@ public sealed class ChatConfig
     /// cancellation token.
     /// </summary>
     public TimeSpan StreamShutdownGrace { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Optional allow-list of progress kinds forwarded as chat status/tool
+    /// frames (Python <c>ChatEngine.status_kinds</c>). Null keeps the legacy
+    /// behaviour: Status/Agent/NodeStarted and any progress with a message.
+    /// </summary>
+    public IReadOnlyCollection<ProgressKind>? StatusKinds { get; init; }
+
+    /// <summary>Optional additional predicate over progress events before mapping to chat frames.</summary>
+    public Func<ProgressEvent, bool>? ProgressFilter { get; init; }
 }

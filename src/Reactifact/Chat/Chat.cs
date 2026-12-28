@@ -56,8 +56,9 @@ public sealed class Chat
     public IAsyncEnumerable<ChatEvent> StreamAsync(
         string message,
         string? sessionId = null,
-        CancellationToken cancellationToken = default) =>
-        StreamCoreAsync(message, sessionId, ownerId: null, cancellationToken);
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, object?>? request = null) =>
+        StreamCoreAsync(message, sessionId, ownerId: null, cancellationToken, request);
 
     /// <summary>
     /// Streams one owner-scoped turn. When the session belongs to another
@@ -68,14 +69,16 @@ public sealed class Chat
         string message,
         string? sessionId,
         string? ownerId,
-        CancellationToken cancellationToken = default) =>
-        StreamCoreAsync(message, sessionId, ownerId, cancellationToken);
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, object?>? request = null) =>
+        StreamCoreAsync(message, sessionId, ownerId, cancellationToken, request);
 
     private async IAsyncEnumerable<ChatEvent> StreamCoreAsync(
         string message,
         string? sessionId,
         string? ownerId,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, object?>? request)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         var sid = string.IsNullOrWhiteSpace(sessionId) ? Guid.NewGuid().ToString("N") : sessionId;
@@ -112,7 +115,7 @@ public sealed class Chat
         // the enumerator gives up after StreamShutdownGrace, the session stays
         // locked until that producer actually finishes instead of racing a new turn.
         var producer = ProduceAsync(
-            sid, message, ownerId, channel.Writer, lease, distributed, producerCts.Token);
+            sid, message, ownerId, channel.Writer, lease, distributed, producerCts.Token, request);
         try
         {
             yield return new ChatEvent { Kind = ChatEventKind.Session, SessionId = sid };
@@ -156,12 +159,13 @@ public sealed class Chat
         ChannelWriter<ChatEvent> writer,
         IDisposable lease,
         IAsyncDisposable distributed,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, object?>? request)
     {
         try
         {
             var progress = new ChatProgressSink(sessionId, writer, _turns);
-            var result = await _turns.ExecuteAsync(sessionId, message, ownerId, progress, cancellationToken)
+            var result = await _turns.ExecuteAsync(sessionId, message, ownerId, progress, cancellationToken, request)
                 .ConfigureAwait(false);
             await writer.WriteAsync(new ChatEvent
             {
@@ -193,18 +197,20 @@ public sealed class Chat
     public Task<ChatTurnResult> InvokeAsync(
         string message,
         string? sessionId = null,
-        CancellationToken cancellationToken = default) =>
-        InvokeAsync(message, sessionId, ownerId: null, cancellationToken);
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, object?>? request = null) =>
+        InvokeAsync(message, sessionId, ownerId: null, cancellationToken, request);
 
     /// <summary>Runs one owner-scoped turn and returns its terminal result.</summary>
     public async Task<ChatTurnResult> InvokeAsync(
         string message,
         string? sessionId,
         string? ownerId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, object?>? request = null)
     {
         ChatTurnResult? result = null;
-        await foreach (var item in StreamAsync(message, sessionId, ownerId, cancellationToken).ConfigureAwait(false))
+        await foreach (var item in StreamAsync(message, sessionId, ownerId, cancellationToken, request).ConfigureAwait(false))
         {
             if (item.Kind == ChatEventKind.Message && item.Result is not null)
             {
@@ -294,7 +300,7 @@ public sealed class Chat
         }
     }
 
-    /// <summary>Synchronously runs one turn; blocks the caller on <see cref="InvokeAsync(string, string?, CancellationToken)"/>.</summary>
+    /// <summary>Synchronously runs one turn; blocks the caller on <see cref="InvokeAsync(string, string?, CancellationToken, IReadOnlyDictionary{string, object?}?)"/>.</summary>
     public ChatTurnResult Invoke(string message, string? sessionId = null) =>
         InvokeAsync(message, sessionId).GetAwaiter().GetResult();
 

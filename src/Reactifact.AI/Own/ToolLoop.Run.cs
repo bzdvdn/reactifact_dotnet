@@ -74,7 +74,10 @@ public static partial class ToolLoop
 
         if (pendingDecision is not null && state.PendingCall is { } pending)
         {
-            progress?.Invoke($"Resuming tool '{pending.Name}'…", ProgressKind.Tool,
+            progress?.Invoke(
+                FormatProgress(options.ResumingToolMessage, pending.Name, pending.ArgumentsJson)
+                    ?? $"Resuming tool '{pending.Name}'…",
+                ProgressKind.Tool,
                 new Dictionary<string, object?> { ["tool"] = pending.Name, ["resuming"] = true });
             var calls = new List<LLMToolCall> { pending };
             calls.AddRange(state.PendingRemaining);
@@ -139,7 +142,9 @@ public static partial class ToolLoop
                 MaxOutputTokens = options.MaxOutputTokens,
                 ResponseFormat = options.ResponseFormat,
             };
-            progress?.Invoke("Thinking…", ProgressKind.Agent,
+            progress?.Invoke(
+                string.IsNullOrWhiteSpace(options.ThinkingMessage) ? "Thinking…" : options.ThinkingMessage,
+                ProgressKind.Agent,
                 new Dictionary<string, object?> { ["model"] = request.Model ?? options.Model ?? "default" });
             var response = await CompleteAsync(provider, request, options.Stream, round, Emit, cancellationToken)
                 .ConfigureAwait(false);
@@ -421,7 +426,9 @@ public static partial class ToolLoop
                 {
                     logger.LogInformation("tool approval requested tool={Tool} group={Group} destructive={Destructive}",
                         tool.Name, tool.Group, tool.Destructive);
-                    progress?.Invoke($"Waiting for approval: {call.Name}",
+                    progress?.Invoke(
+                        FormatProgress(options.WaitingForApprovalMessage, call.Name, call.ArgumentsJson)
+                            ?? $"Waiting for approval: {call.Name}",
                         ProgressKind.Status,
                         new Dictionary<string, object?>
                         {
@@ -469,7 +476,11 @@ public static partial class ToolLoop
             logger.LogDebug("tool call started round={Round} tool={Tool} group={Group}",
                 round, tool.Name, tool.Group);
             emit(new ToolCallStartedEvent(round, call, tool.Name));
-            progress?.Invoke($"Running tool '{tool.Name}'…", ProgressKind.Tool,
+            progress?.Invoke(
+                FormatProgress(tool.Progress, tool.Name, call.ArgumentsJson)
+                    ?? FormatProgress(options.RunningToolMessage, tool.Name, call.ArgumentsJson)
+                    ?? $"Running tool '{tool.Name}'…",
+                ProgressKind.Tool,
                 new Dictionary<string, object?>
                 {
                     ["tool"] = tool.Name,
@@ -480,7 +491,8 @@ public static partial class ToolLoop
             var observation = await ExecuteToolWithRetryAsync(tool, call, resources, options, cancellationToken)
                 .ConfigureAwait(false);
             observation = Sanitize(observation, tool, options);
-            if (options.MaxObservationChars is { } maxChars && observation.ModelOutput.Length > maxChars)
+            if ((tool.MaxObservationChars ?? options.MaxObservationChars) is { } maxChars &&
+                observation.ModelOutput.Length > maxChars)
             {
                 observation = observation with { ModelOutput = observation.ModelOutput[..maxChars] + "…" };
             }
@@ -541,4 +553,38 @@ public static partial class ToolLoop
         return null;
     }
 
+
+    private static string? FormatProgress(string? template, string toolName, string? argumentsJson)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            return null;
+        }
+        var result = template.Replace("{tool}", toolName, StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(argumentsJson))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(argumentsJson);
+                if (document.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in document.RootElement.EnumerateObject())
+                    {
+                        var value = property.Value.ValueKind switch
+                        {
+                            JsonValueKind.String => property.Value.GetString() ?? "",
+                            JsonValueKind.Null or JsonValueKind.Undefined => "",
+                            _ => property.Value.ToString(),
+                        };
+                        result = result.Replace("{" + property.Name + "}", value, StringComparison.Ordinal);
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Malformed arguments keep only {tool} substitutions.
+            }
+        }
+        return result;
+    }
 }

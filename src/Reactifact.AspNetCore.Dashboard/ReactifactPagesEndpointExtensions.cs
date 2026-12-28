@@ -27,14 +27,49 @@ public static class ReactifactPagesEndpointExtensions
         Func<HttpContext, string?>? ownerResolver = null,
         bool allowUnownedTraces = false,
         string? dashboardId = null,
-        bool? requireAuthorization = null)
+        bool? requireAuthorization = null,
+        TraceReadOptions? readOptions = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(store);
         var normalized = NormalizePrefix(prefix);
         var group = endpoints.MapGroup(normalized);
         MapTracePages(group, store, normalized, title, templateDirectory, traceColumns,
-            ownerResolver, allowUnownedTraces, dashboardId);
+            ownerResolver, allowUnownedTraces, dashboardId, readOptions);
+        EndpointSecurity.Apply(endpoints, group, requireAuthorization);
+        return group;
+    }
+
+    /// <summary>
+    /// Maps only the trace/session/HITL HTML pages, assets and UI JSON API
+    /// (<c>/traces</c>, <c>/sessions</c>, <c>/api/ui/*</c>) without the
+    /// compatibility <c>/api/traces</c> JSON aliases. <paramref name="basePath"/>
+    /// controls URLs embedded in the rendered pages (useful when the host strips
+    /// <c>URL_PREFIX</c> with <c>UsePathBase</c> and maps routes at the root).
+    /// </summary>
+    public static RouteGroupBuilder MapReactifactTraceUi(
+        this IEndpointRouteBuilder endpoints,
+        ITraceStore store,
+        string? basePath = null,
+        string title = "Reactifact traces",
+        string? templateDirectory = null,
+        IReadOnlyList<TraceColumn>? traceColumns = null,
+        Func<HttpContext, string?>? ownerResolver = null,
+        bool allowUnownedTraces = false,
+        string? dashboardId = null,
+        bool? requireAuthorization = null,
+        string routePrefix = "",
+        bool compatAliases = false,
+        TraceReadOptions? readOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(store);
+        var normalizedRoute = NormalizePrefix(routePrefix);
+        var group = endpoints.MapGroup(normalizedRoute);
+        var effectiveBase = basePath is null ? normalizedRoute : NormalizePrefix(basePath);
+        _ = title;
+        UiTraceEndpointMapper.Map(group, store, effectiveBase, templateDirectory, traceColumns,
+            ownerResolver, allowUnownedTraces, dashboardId, compatAliases, readOptions);
         EndpointSecurity.Apply(endpoints, group, requireAuthorization);
         return group;
     }
@@ -71,11 +106,12 @@ public static class ReactifactPagesEndpointExtensions
         IReadOnlyList<TraceColumn>? traceColumns = null,
         Func<HttpContext, string?>? ownerResolver = null,
         bool allowUnownedTraces = false,
-        string? dashboardId = null)
+        string? dashboardId = null,
+        TraceReadOptions? readOptions = null)
     {
         _ = title;
         var routes = UiTraceEndpointMapper.Map(group, store, basePath, templateDirectory, traceColumns,
-            ownerResolver, allowUnownedTraces, dashboardId);
+            ownerResolver, allowUnownedTraces, dashboardId, false, readOptions);
         routes.MapGet("/api/traces", async (CancellationToken cancellationToken) =>
         {
             IReadOnlyList<RunTrace> traces = store is null

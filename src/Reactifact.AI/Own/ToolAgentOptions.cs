@@ -78,4 +78,16 @@ public sealed class ToolAgentOptions
 
     /// <summary>Optional quota key forwarded to the tool loop.</summary>
     public string? QuotaKey { get; init; }
+
+    /// <summary>Optional progress message emitted before each model call.</summary>
+    public string? ThinkingMessage { get; init; }
+
+    /// <summary>Optional progress template emitted while a tool executes.</summary>
+    public string? RunningToolMessage { get; init; }
+
+    /// <summary>Optional progress template emitted when a paused tool call resumes.</summary>
+    public string? ResumingToolMessage { get; init; }
+
+    /// <summary>Optional progress template emitted while waiting for tool approval.</summary>
+    public string? WaitingForApprovalMessage { get; init; }
 }

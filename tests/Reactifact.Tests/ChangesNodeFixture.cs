@@ -15,6 +15,10 @@ public static class ChangesNodeFixture
         new(new ChangeNote(seed.Data.Text), $"note:{seed.Id}", new ProvenanceLink(Relations.DerivedFrom, seed.Id));
 
     [Node]
+    public static ArtifactDraft<ChangeNote> DraftStep(Artifact<ChangeSeed> seed) =>
+        Artifact.Create(new ChangeNote(seed.Data.Text), $"draft:{seed.Id}");
+
+    [Node]
     public static Updated<ChangeAnswer> UpdateStep(Artifact<ChangeAnswer> answer) =>
         new(answer.Id, new ChangeAnswer(answer.Data.Text.ToUpperInvariant()));
 

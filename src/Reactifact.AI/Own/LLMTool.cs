@@ -37,6 +37,18 @@ public sealed class LLMTool
     /// <summary>Optional guidance describing when to use the tool.</summary>
     public string WhenToUse { get; init; } = "";
 
+    /// <summary>Tool schema version (metadata; defaults to <c>1</c>).</summary>
+    public string SchemaVersion { get; init; } = "1";
+
+    /// <summary>Optional per-tool cap on the observation text returned to the model.</summary>
+    public int? MaxObservationChars { get; init; }
+
+    /// <summary>
+    /// Optional progress template shown while the tool runs. Supports <c>{tool}</c>
+    /// and call-argument placeholders such as <c>{query}</c>.
+    /// </summary>
+    public string Progress { get; init; } = "";
+
     /// <summary>True when the tool mutates external state.</summary>
     public bool Mutating { get; init; }
 

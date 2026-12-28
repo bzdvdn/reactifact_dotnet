@@ -19,7 +19,11 @@ public static class ReactifactTelemetry
 
     private sealed record ActiveNodeInfo(string Node, int Generation);
 
+    private sealed record ActiveOperationInfo(string Id, int Depth);
+
     private static readonly AsyncLocal<ActiveNodeInfo?> ActiveNode = new();
+
+    private static readonly AsyncLocal<ActiveOperationInfo?> ActiveOperation = new();
 
     /// <summary>
     /// Records one tool invocation into the active run trace, when tool code
@@ -94,6 +98,83 @@ public static class ReactifactTelemetry
             AvailableTools = availableTools ?? [],
             ToolCalls = toolCalls ?? [],
             Reasoning = reasoning,
+        });
+    }
+
+    /// <summary>
+    /// Starts a traced knowledge operation (embedding/index/retrieval) inside
+    /// the active node span. Returns null outside a traced node; callers use
+    /// <c>using var scope = ...</c> and optionally <see cref="OperationScope.Finish"/>.
+    /// </summary>
+    public static OperationScope? StartOperation(
+        string kind,
+        string name,
+        IReadOnlyDictionary<string, object?>? attributes = null)
+    {
+        var collector = ActiveCollector.Value;
+        var node = ActiveNode.Value;
+        if (collector is null || node is null)
+        {
+            return null;
+        }
+        var parent = ActiveOperation.Value;
+        var id = collector.NextOperationId();
+        var depth = parent is null ? 0 : parent.Depth + 1;
+        ActiveOperation.Value = new ActiveOperationInfo(id, depth);
+        return new OperationScope(
+            collector,
+            node.Node,
+            node.Generation,
+            kind,
+            name,
+            id,
+            parent?.Id,
+            depth,
+            DateTimeOffset.UtcNow,
+            attributes,
+            () => ActiveOperation.Value = parent);
+    }
+
+    /// <summary>
+    /// Records one completed knowledge operation against the active node span
+    /// (Python <c>RunTracer.record_operation</c>). Nested inside an active
+    /// <see cref="StartOperation"/> scope it receives that scope as parent.
+    /// </summary>
+    public static void RecordOperation(
+        string kind,
+        string name,
+        double latencyMs,
+        bool ok = true,
+        string? error = null,
+        IReadOnlyDictionary<string, object?>? attributes = null)
+    {
+        var collector = ActiveCollector.Value;
+        var node = ActiveNode.Value;
+        if (collector is null || node is null)
+        {
+            return;
+        }
+        var parent = ActiveOperation.Value;
+        var id = collector.NextOperationId();
+        var depth = parent is null ? 0 : parent.Depth + 1;
+        collector.AddOperation(new TraceOperation
+        {
+            Agent = node.Node,
+            Step = node.Node,
+            Node = node.Node,
+            Generation = node.Generation,
+            Kind = kind,
+            Name = name,
+            Id = id,
+            ParentId = parent?.Id ?? "",
+            Depth = depth,
+            LatencyMs = Math.Round(Math.Max(0.0, latencyMs), 1),
+            Ok = ok,
+            Error = error,
+            Attributes = attributes is null
+                ? new Dictionary<string, object?>(StringComparer.Ordinal)
+                : new Dictionary<string, object?>(attributes, StringComparer.Ordinal),
+            StartedAt = DateTimeOffset.UtcNow.AddMilliseconds(-Math.Max(0.0, latencyMs)),
         });
     }
 

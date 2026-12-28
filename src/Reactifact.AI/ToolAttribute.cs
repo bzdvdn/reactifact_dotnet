@@ -36,6 +36,18 @@ public sealed class ToolAttribute : Attribute
     /// <summary>Optional guidance describing when to use the tool.</summary>
     public string WhenToUse { get; set; } = "";
 
+    /// <summary>Tool schema version (metadata; defaults to <c>1</c>).</summary>
+    public string SchemaVersion { get; set; } = "1";
+
+    /// <summary>Optional per-tool cap on the observation text returned to the model; zero uses the loop default.</summary>
+    public int MaxObservationChars { get; set; }
+
+    /// <summary>
+    /// Optional progress template shown while the tool runs (e.g. <c>"Ищу в базе знаний…"</c>).
+    /// Supports <c>{tool}</c> and call-argument placeholders such as <c>{query}</c>.
+    /// </summary>
+    public string Progress { get; set; } = "";
+
     /// <summary>True when the tool mutates external state.</summary>
     public bool Mutating { get; set; }
 }

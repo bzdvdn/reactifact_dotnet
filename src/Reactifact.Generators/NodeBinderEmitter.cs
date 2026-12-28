@@ -75,9 +75,7 @@ internal static class NodeBinderEmitter
                 continue;
             }
             parameter.InputVariable ??= $"inputKey_{inputIndex}";
-            var requireInput = parameter.FromInput ||
-                               (!parameter.AllowsNull &&
-                                parameter.Kind is "Artifact" or "AnyArtifact" or "ManyArtifacts");
+            var requireInput = parameter.FromInput;
             var mode = requireInput ? "RequireInputKey" : "ResolveInputKey";
             var suffix = requireInput ? ", nodeName" : "";
             builder.AppendLine($"            var inputKey_{inputIndex} = global::Reactifact.NodeMethodRegistry.{mode}(inputs, \"{parameter.InputName}\"{suffix});");
@@ -205,7 +203,7 @@ internal static class NodeBinderEmitter
         builder.AppendLine("                }");
         builder.AppendLine("                else");
         builder.AppendLine("                {");
-        EmitServiceResolution(builder, parameter, index, indent: "                    ");
+        EmitImplicitOrServiceResolution(builder, parameter, index, indent: "                    ");
         builder.AppendLine("                }");
     }
 
@@ -247,6 +245,60 @@ internal static class NodeBinderEmitter
         }
     }
 
+    private static void EmitImplicitOrServiceResolution(
+        StringBuilder builder,
+        ParameterModel parameter,
+        int index,
+        string indent = "                ")
+    {
+        if (!parameter.ForceImplicit)
+        {
+            builder.AppendLine($"{indent}var service_{index} = ctx.Resources.GetService(typeof({parameter.TypeDisplay}));");
+            builder.AppendLine($"{indent}if (service_{index} is {parameter.TypeDisplay} value_{index})");
+            builder.AppendLine($"{indent}{{");
+            builder.AppendLine($"{indent}    arg_{index} = value_{index};");
+            builder.AppendLine($"{indent}}}");
+            builder.AppendLine($"{indent}else");
+            builder.AppendLine($"{indent}{{");
+        }
+        var inner = indent + (parameter.ForceImplicit ? "" : "    ");
+        var unscoped = parameter.Unscoped ? "true" : "false";
+        var element = parameter.ArtifactElementDisplay ?? "object";
+        var missing = parameter.AllowsNull || parameter.HasNullDefault
+            ? $"{inner}arg_{index} = default;"
+            : $"{inner}throw new global::Reactifact.MissingInputException(nodeName, \"{parameter.ParameterName}\", typeof({element}));";
+        switch (parameter.Kind)
+        {
+            case "Artifact":
+                builder.AppendLine($"{inner}var implicit_{index} = ctx.TryResolveImplicit<{element}>(unscoped: {unscoped});");
+                builder.AppendLine($"{inner}if (implicit_{index} is not null) arg_{index} = implicit_{index};");
+                builder.AppendLine($"{inner}else {{ {missing.Trim()} }}");
+                break;
+            case "AnyArtifact":
+                builder.AppendLine($"{inner}var implicit_{index} = ctx.TryResolveImplicitAny(unscoped: {unscoped});");
+                builder.AppendLine($"{inner}if (implicit_{index} is not null) arg_{index} = implicit_{index};");
+                builder.AppendLine($"{inner}else {{ {missing.Trim()} }}");
+                break;
+            case "Payload":
+                builder.AppendLine($"{inner}var implicit_{index} = ctx.TryResolveImplicit<{element}>(unscoped: {unscoped});");
+                builder.AppendLine($"{inner}if (implicit_{index} is not null) arg_{index} = implicit_{index}.Data;");
+                builder.AppendLine($"{inner}else {{ {missing.Trim()} }}");
+                break;
+            case "ManyArtifacts":
+                builder.AppendLine($"{inner}arg_{index} = ctx.ResolveImplicitMany<{element}>(unscoped: {unscoped});");
+                break;
+            case "ManyPayloads":
+                builder.AppendLine($"{inner}arg_{index} = ctx.ResolveImplicitMany<{element}>(unscoped: {unscoped}).Select(static item => item.Data).ToArray();");
+                break;
+            default:
+                throw new InvalidOperationException($"unsupported implicit parameter kind '{parameter.Kind}'");
+        }
+        if (!parameter.ForceImplicit)
+        {
+            builder.AppendLine($"{indent}}}");
+        }
+    }
+
     private static void EmitServiceResolution(
         StringBuilder builder,
         ParameterModel parameter,
@@ -274,6 +326,10 @@ internal static class NodeBinderEmitter
         if (model.Conversion == ConversionKind.Linked)
         {
             return $"{resultVariable} is null ? global::Reactifact.NodeOutput<{model.OutputTypeDisplay}>.None : global::Reactifact.NodeOutput.Create<{model.OutputTypeDisplay}>({resultVariable}.Data, {resultVariable}.Id, global::System.Linq.Enumerable.ToArray({resultVariable}.Links))";
+        }
+        if (model.Conversion == ConversionKind.ArtifactDraft)
+        {
+            return $"{resultVariable} is null ? global::Reactifact.NodeOutput<{model.OutputTypeDisplay}>.None : global::Reactifact.NodeOutput.Create<{model.OutputTypeDisplay}>({resultVariable}.Data, {resultVariable}.Id)";
         }
         if (model.Conversion == ConversionKind.Updated)
         {

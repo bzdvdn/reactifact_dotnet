@@ -9,14 +9,15 @@ internal static class UiTraceColumns
     public static IReadOnlyDictionary<string, string> Extract(
         IReadOnlyList<TraceColumn> columns,
         RunTrace trace,
-        IReadOnlyList<RunTrace> allTraces)
+        IReadOnlyList<RunTrace> allTraces,
+        int maxSpansPerTrace = 0)
     {
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var column in columns)
         {
             fields[column.Label] = column.Source == TraceColumnSource.Timeline
-                ? ExtractTimeline(trace, column)
-                : ExtractArtifact(column, trace, allTraces);
+                ? ExtractTimeline(trace, column, maxSpansPerTrace)
+                : ExtractArtifact(column, trace, allTraces, maxSpansPerTrace);
         }
         return fields;
     }
@@ -24,14 +25,18 @@ internal static class UiTraceColumns
     private static string ExtractArtifact(
         TraceColumn column,
         RunTrace trace,
-        IReadOnlyList<RunTrace> allTraces)
+        IReadOnlyList<RunTrace> allTraces,
+        int maxSpansPerTrace)
     {
         var traces = ResolveTraces(column, trace, allTraces);
         var candidates = new List<ArtifactRef>();
         var seen = new HashSet<(string Id, int Version, string? Data)>();
         foreach (var candidateTrace in traces)
         {
-            foreach (var span in candidateTrace.Spans)
+            var scanned = maxSpansPerTrace > 0
+                ? candidateTrace.Spans.Take(maxSpansPerTrace)
+                : candidateTrace.Spans;
+            foreach (var span in scanned)
             {
                 if (column.Agent is not null &&
                     !string.Equals(span.Node, column.Agent, StringComparison.Ordinal))
@@ -143,28 +148,32 @@ internal static class UiTraceColumns
         return [trace];
     }
 
-    private static string ExtractTimeline(RunTrace trace, TraceColumn column)
+    private static string ExtractTimeline(RunTrace trace, TraceColumn column, int maxSpansPerTrace)
     {
         return column.Field switch
         {
-            "user_message" => FindText(trace, externalReads: true) ?? column.Default,
-            "assistant_message" => FindText(trace, externalReads: false) ?? column.Default,
-            "hitl_question" => FindQuestion(trace) ?? column.Default,
-            "hitl_answer" => FindAnswer(trace) ?? column.Default,
+            "user_message" => FindText(trace, externalReads: true, maxSpansPerTrace) ?? column.Default,
+            "assistant_message" => FindText(trace, externalReads: false, maxSpansPerTrace) ?? column.Default,
+            "hitl_question" => FindQuestion(trace, maxSpansPerTrace) ?? column.Default,
+            "hitl_answer" => FindAnswer(trace, maxSpansPerTrace) ?? column.Default,
             _ => column.Default,
         };
     }
 
-    private static string? FindText(RunTrace trace, bool externalReads)
+    private static IEnumerable<NodeSpan> ScannedSpans(RunTrace trace, int maxSpansPerTrace) =>
+        maxSpansPerTrace > 0 ? trace.Spans.Take(maxSpansPerTrace) : trace.Spans;
+
+    private static string? FindText(RunTrace trace, bool externalReads, int maxSpansPerTrace)
     {
-        var written = trace.Spans.SelectMany(span => span.WriteRefs.Select(reference => reference.Id)
+        var spans = ScannedSpans(trace, maxSpansPerTrace).ToArray();
+        var written = spans.SelectMany(span => span.WriteRefs.Select(reference => reference.Id)
                 .Concat(span.Writes))
             .ToHashSet(StringComparer.Ordinal);
         var refs = externalReads
-            ? trace.Spans.SelectMany(span => span.Reads)
+            ? spans.SelectMany(span => span.Reads)
                 .Where(reference => !written.Contains(reference.Id) &&
                                     !reference.Id.StartsWith("pendingquestion:", StringComparison.OrdinalIgnoreCase))
-            : trace.Spans.SelectMany(span => span.WriteRefs)
+            : spans.SelectMany(span => span.WriteRefs)
                 .Where(reference => !reference.Id.StartsWith("pendingquestion:", StringComparison.OrdinalIgnoreCase) &&
                                     !reference.Id.StartsWith("human:", StringComparison.OrdinalIgnoreCase));
         foreach (var reference in refs)
@@ -185,11 +194,11 @@ internal static class UiTraceColumns
         return null;
     }
 
-    private static string? FindQuestion(RunTrace trace)
+    private static string? FindQuestion(RunTrace trace, int maxSpansPerTrace)
     {
         var questionType = ArtifactTypes.IdOf(typeof(PendingQuestion));
         var questions = new List<string>();
-        foreach (var span in trace.Spans)
+        foreach (var span in ScannedSpans(trace, maxSpansPerTrace))
         {
             foreach (var reference in span.WriteRefs.Concat(span.Reads))
             {
@@ -213,9 +222,9 @@ internal static class UiTraceColumns
         return questions.Count > 0 ? string.Join("; ", questions) : null;
     }
 
-    private static string? FindAnswer(RunTrace trace)
+    private static string? FindAnswer(RunTrace trace, int maxSpansPerTrace)
     {
-        foreach (var span in trace.Spans)
+        foreach (var span in ScannedSpans(trace, maxSpansPerTrace))
         {
             foreach (var reference in span.WriteRefs.Concat(span.Reads))
             {

@@ -281,6 +281,7 @@ public sealed class McpServer
                             parameters.TryGetProperty("arguments", out var arguments)
             ? arguments.GetRawText()
             : "{}";
+        var effectiveInfo = EffectiveRequestInfo(requestInfo);
         var startedAt = DateTimeOffset.UtcNow;
         var stopwatch = Stopwatch.StartNew();
         object? result = null;
@@ -289,10 +290,13 @@ public sealed class McpServer
         var canceled = false;
         try
         {
-            result = await tool.Handler(
-                argumentsJson,
-                new ToolInvocationContext(_resources, "mcp-call"),
-                cancellationToken).ConfigureAwait(false);
+            using (McpRequestContext.Bind(effectiveInfo))
+            {
+                result = await tool.Handler(
+                    argumentsJson,
+                    new ToolInvocationContext(_resources, "mcp-call"),
+                    cancellationToken).ConfigureAwait(false);
+            }
             text = result switch
             {
                 null => "",
@@ -320,7 +324,7 @@ public sealed class McpServer
                 caught,
                 startedAt,
                 stopwatch.Elapsed,
-                EffectiveRequestInfo(requestInfo)).ConfigureAwait(false);
+                effectiveInfo).ConfigureAwait(false);
         }
         if (canceled)
         {

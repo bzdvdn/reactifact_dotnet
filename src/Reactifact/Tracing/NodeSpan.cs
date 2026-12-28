@@ -33,6 +33,9 @@ public sealed record NodeSpan
     /// <summary>Artifacts read by the node, resolved from the generation snapshot.</summary>
     public IReadOnlyList<ArtifactRef> Reads { get; init; } = [];
 
+    /// <summary>Knowledge operations (embedding/index/retrieval) executed inside this span.</summary>
+    public IReadOnlyList<TraceOperation> Operations { get; init; } = [];
+
     /// <summary>Artifact ids created, updated or deleted by the committed patch.</summary>
     public IReadOnlyList<string> Writes { get; init; } = [];
 

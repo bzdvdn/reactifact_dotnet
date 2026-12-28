@@ -28,6 +28,15 @@ type Reactifact.AI.ApprovalInterpretation : System.Object | System.IEquatable<Re
   method static System.Boolean op_Inequality(Reactifact.AI.ApprovalInterpretation, Reactifact.AI.ApprovalInterpretation)
 type Reactifact.AI.ApprovalInterpreter : System.Object
   method static Reactifact.AI.ApprovalInterpretation Interpret(System.String, System.String)
+type Reactifact.AI.CachingLLMProvider : System.Object | Reactifact.AI.ILLMProvider
+  ctor (Reactifact.AI.ILLMProvider, Reactifact.ILLMResponseCache)
+  prop Reactifact.ILLMResponseCache Cache { get; }
+  prop System.Int32 CacheHits { get; }
+  prop System.Int32 CacheMisses { get; }
+  prop Reactifact.AI.ILLMProvider Inner { get; }
+  method static System.String CacheKey(Reactifact.AI.LLMRequest)
+  method System.Threading.Tasks.ValueTask<Reactifact.AI.LLMResponse> CompleteAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
+  method System.Collections.Generic.IAsyncEnumerable<Reactifact.AI.LLMStreamEvent> StreamAsync(Reactifact.AI.LLMRequest, System.Threading.CancellationToken)
 type Reactifact.AI.ClarificationRequestedEvent : Reactifact.AI.ToolLoopEvent | System.IEquatable<Reactifact.AI.ClarificationRequestedEvent>, System.IEquatable<Reactifact.AI.ToolLoopEvent>
   ctor (System.Int32, System.String)
   prop System.String Kind { get; }
@@ -202,6 +211,10 @@ type Reactifact.AI.IToolPolicy : void
   method abstract System.Threading.Tasks.ValueTask<Reactifact.AI.ToolPolicyDecision> EvaluateAsync(Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.Threading.CancellationToken)
 type Reactifact.AI.ITranscriberProvider : void
   method abstract System.Threading.Tasks.ValueTask<System.String> TranscribeAsync(System.Byte[], System.String, System.String, System.String, System.String, System.String, System.String, System.Threading.CancellationToken)
+type Reactifact.AI.InMemoryLLMResponseCache : System.Object | Reactifact.ILLMResponseCache
+  ctor ()
+  method System.Void Set(System.String, System.String)
+  method System.Boolean TryGet(System.String, System.String&)
 type Reactifact.AI.InMemoryObservationStore : System.Object | Reactifact.AI.IObservationStore
   ctor ()
   prop System.Int32 Count { get; }
@@ -227,6 +240,8 @@ type Reactifact.AI.JudgeResult : System.Object | System.IEquatable<Reactifact.AI
   method virtual System.String ToString()
   method static System.Boolean op_Equality(Reactifact.AI.JudgeResult, Reactifact.AI.JudgeResult)
   method static System.Boolean op_Inequality(Reactifact.AI.JudgeResult, Reactifact.AI.JudgeResult)
+type Reactifact.AI.LLMCacheExtensions : System.Object
+  method static Reactifact.AI.ILLMProvider WithCaching(Reactifact.AI.ILLMProvider, Reactifact.ILLMResponseCache)
 type Reactifact.AI.LLMChat : System.Object
   method static System.Threading.Tasks.Task<System.String> AskAsync(Reactifact.AI.ILLMProvider, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>, System.String, System.String, System.Threading.CancellationToken)
 type Reactifact.AI.LLMHttpOptions : System.Object
@@ -407,10 +422,13 @@ type Reactifact.AI.LLMTool : System.Object
   prop System.String Group { get; set; }
   prop System.Func<System.String, Reactifact.AI.ToolInvocationContext, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Object>> Handler { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> Keywords { get; set; }
+  prop System.Nullable<System.Int32> MaxObservationChars { get; set; }
   prop System.Boolean Mutating { get; set; }
   prop System.String Name { get; set; }
   prop System.String ParametersSchema { get; set; }
+  prop System.String Progress { get; set; }
   prop System.Boolean RequiresApproval { get; set; }
+  prop System.String SchemaVersion { get; set; }
   prop System.Collections.Generic.IReadOnlyList<System.String> Tags { get; set; }
   prop System.String Title { get; set; }
   prop System.String WhenToUse { get; set; }
@@ -452,7 +470,7 @@ type Reactifact.AI.LLMToolCatalog : System.Object
   method System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> VisibleTools()
 type Reactifact.AI.LLMTools : System.Object
   method static System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool> FromObject(System.Object, Reactifact.RuntimeResources)
-  method static Reactifact.AI.LLMTool Function(System.Delegate, System.String, System.String, System.String, System.Boolean, System.Boolean)
+  method static Reactifact.AI.LLMTool Function(System.Delegate, System.String, System.String, System.String, System.Boolean, System.Boolean, System.String)
 type Reactifact.AI.LLMTracingExtensions : System.Object
   method static Reactifact.AI.ILLMProvider WithTracing(Reactifact.AI.ILLMProvider)
 type Reactifact.AI.LLMUsage : System.Object | System.IEquatable<Reactifact.AI.LLMUsage>
@@ -689,10 +707,14 @@ type Reactifact.AI.ToolAgentOptions : System.Object
   prop System.Func<Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.String> QuestionText { get; set; }
   prop System.String QuotaKey { get; set; }
   prop System.Func<System.String, System.String> ResumeAnnounce { get; set; }
+  prop System.String ResumingToolMessage { get; set; }
+  prop System.String RunningToolMessage { get; set; }
   prop System.Boolean Stream { get; set; }
   prop System.String SystemPrompt { get; set; }
   prop System.Nullable<System.Double> Temperature { get; set; }
+  prop System.String ThinkingMessage { get; set; }
   prop Reactifact.AI.IToolPolicy ToolPolicy { get; set; }
+  prop System.String WaitingForApprovalMessage { get; set; }
 type Reactifact.AI.ToolAgentReply : System.Object | System.IEquatable<Reactifact.AI.ToolAgentReply>
   ctor (Reactifact.AI.ToolLoopStatus, System.String, System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMMessage>, System.Int32, System.Int32)
   prop System.Nullable<Reactifact.AI.ToolLoopBudgetSource> BudgetSource { get; set; }
@@ -740,9 +762,12 @@ type Reactifact.AI.ToolAttribute : System.Attribute
   prop System.Boolean Destructive { get; set; }
   prop System.String Group { get; set; }
   prop System.String[] Keywords { get; set; }
+  prop System.Int32 MaxObservationChars { get; set; }
   prop System.Boolean Mutating { get; set; }
   prop System.String Name { get; set; }
+  prop System.String Progress { get; set; }
   prop System.Boolean RequiresApproval { get; set; }
+  prop System.String SchemaVersion { get; set; }
   prop System.String[] Tags { get; set; }
   prop System.String Title { get; set; }
   prop System.String WhenToUse { get; set; }
@@ -867,14 +892,18 @@ type Reactifact.AI.ToolLoopOptions : System.Object
   prop System.String QuotaKey { get; set; }
   prop System.Func<Reactifact.AI.LLMTool, Reactifact.AI.LLMToolCall, System.String, System.String> RedactToolOutput { get; set; }
   prop System.Nullable<System.Text.Json.JsonElement> ResponseFormat { get; set; }
+  prop System.String ResumingToolMessage { get; set; }
   prop System.Boolean RetryToolErrors { get; set; }
+  prop System.String RunningToolMessage { get; set; }
   prop System.Boolean Stream { get; set; }
   prop System.String SystemPrompt { get; set; }
   prop System.Nullable<System.Double> Temperature { get; set; }
+  prop System.String ThinkingMessage { get; set; }
   prop Reactifact.AI.IToolPolicy ToolPolicy { get; set; }
   prop System.Int32 ToolRetryAttempts { get; set; }
   prop System.TimeSpan ToolRetryDelay { get; set; }
   prop System.Func<Reactifact.AI.ToolSelectionContext, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.AI.LLMTool>>> ToolSelector { get; set; }
+  prop System.String WaitingForApprovalMessage { get; set; }
 type Reactifact.AI.ToolLoopResult : System.Object
   ctor ()
   prop System.Nullable<Reactifact.AI.ToolLoopBudgetSource> BudgetSource { get; set; }

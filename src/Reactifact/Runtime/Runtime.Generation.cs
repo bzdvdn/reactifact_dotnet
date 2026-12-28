@@ -111,7 +111,8 @@ internal sealed partial class Runtime
                 EventArtifactType = ArtifactTypes.IdOf(trigger.ArtifactType),
                 EventArtifactId = trigger.ArtifactId,
                 Contract = ToContract(node),
-                Reads = ToReads(execution.Item.Inputs, context),
+                Reads = ToReads(execution.Item.Inputs, execution.Context?.ImplicitReads, context),
+                Operations = state.Trace?.TakeOperations(node.Name, state.Iterations) ?? [],
                 Writes = nodeWrites ?? Array.Empty<string>(),
                 WriteRefs = ToWriteRefs(nodeWrites, patches[i], context),
                 Relations = ToRelations(patches[i], context),
@@ -188,8 +189,12 @@ internal sealed partial class Runtime
     private static TraceEvent ToTraceEvent(ArtifactEvent evt) =>
         new(evt.Type, ArtifactTypes.IdOf(evt.ArtifactType), evt.ArtifactId);
 
-    private static IReadOnlyList<ArtifactRef> ToReads(ResolvedInputs inputs, Context context)
+    private static IReadOnlyList<ArtifactRef> ToReads(
+        ResolvedInputs inputs,
+        IReadOnlyList<IArtifact>? implicitReads,
+        Context context)
     {
+        _ = context;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var refs = new List<ArtifactRef>();
         foreach (var artifact in inputs.Map.Values.SelectMany(list => list))
@@ -197,6 +202,16 @@ internal sealed partial class Runtime
             if (seen.Add(artifact.Id))
             {
                 refs.Add(ToRef(artifact, "read"));
+            }
+        }
+        if (implicitReads is not null)
+        {
+            foreach (var artifact in implicitReads)
+            {
+                if (seen.Add(artifact.Id))
+                {
+                    refs.Add(ToRef(artifact, "read"));
+                }
             }
         }
         return refs;
@@ -364,6 +379,7 @@ internal sealed partial class Runtime
     private static NodeContractTrace ToContract(CompiledNode node)
     {
         var consumes = node.Bindings
+            .Where(binding => binding.Value.IsTrigger)
             .SelectMany(binding => binding.Value.State.AnyOfPorts is { } ports
                 ? ports.Select(port => port.ArtifactType)
                 : [binding.Value.State.ArtifactType])

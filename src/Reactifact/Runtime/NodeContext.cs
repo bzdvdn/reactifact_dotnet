@@ -16,6 +16,7 @@ public class NodeContext
     private readonly int _generation;
     private readonly IReadOnlyContext _context;
     private readonly TimeProvider _time;
+    private readonly List<IArtifact> _implicitReads = [];
 
     internal NodeContext(
         Context context,
@@ -58,6 +59,7 @@ public class NodeContext
         Effects = source.Effects;
         CancellationToken = source.CancellationToken;
         _resources = source._resources;
+        _implicitReads = source._implicitReads;
         _bindingNames = source._bindingNames;
         _reportProgress = source._reportProgress;
         _flowName = source._flowName;
@@ -110,6 +112,167 @@ public class NodeContext
             Data = data,
             Timestamp = _time.GetUtcNow(),
         });
+    }
+
+    internal IReadOnlyList<IArtifact> ImplicitReads => _implicitReads;
+
+    /// <summary>
+    /// Resolves an implicit typed artifact dependency from the current context
+    /// snapshot (Python implicit typed-input injection). The triggering
+    /// artifact is preferred when its payload matches <typeparamref name="T"/>,
+    /// otherwise the latest matching artifact in the node's scope is used.
+    /// Returns null when no matching artifact exists.
+    /// </summary>
+    public Artifact<T>? TryResolveImplicit<T>(bool unscoped = false)
+    {
+        var artifact = ResolveImplicitArtifact(typeof(T), unscoped);
+        if (artifact is null)
+        {
+            return null;
+        }
+        if (artifact is Artifact<T> typed)
+        {
+            return typed;
+        }
+        throw new InvalidOperationException(
+            $"node '{NodeName}': implicit input is {artifact.DataType.Name}, not {typeof(T).Name}");
+    }
+
+    /// <summary>Resolves all implicit typed artifacts of <typeparamref name="T"/> in the node scope.</summary>
+    public IReadOnlyList<Artifact<T>> ResolveImplicitMany<T>(bool unscoped = false)
+    {
+        var artifacts = ResolveImplicitArtifacts(typeof(T), unscoped);
+        var result = new List<Artifact<T>>(artifacts.Count);
+        foreach (var artifact in artifacts)
+        {
+            if (artifact is Artifact<T> typed)
+            {
+                result.Add(typed);
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    $"node '{NodeName}': implicit input is {artifact.DataType.Name}, not {typeof(T).Name}");
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Resolves an implicit artifact of any payload type in the node scope.</summary>
+    public IArtifact? TryResolveImplicitAny(bool unscoped = false)
+    {
+        var (scope, value, scoped) = ResolveImplicitScope(unscoped);
+        var triggerArtifact = TriggerArtifact();
+        if (triggerArtifact is not null && MatchesImplicitScope(scope, value, scoped, triggerArtifact))
+        {
+            RecordImplicitRead(triggerArtifact);
+            return triggerArtifact;
+        }
+        var all = _context.ListAll();
+        for (var i = all.Count - 1; i >= 0; i--)
+        {
+            if (MatchesImplicitScope(scope, value, scoped, all[i]))
+            {
+                RecordImplicitRead(all[i]);
+                return all[i];
+            }
+        }
+        return null;
+    }
+
+    internal IArtifact? ResolveImplicitArtifact(Type payloadType, bool unscoped)
+    {
+        ArgumentNullException.ThrowIfNull(payloadType);
+        var (scope, value, scoped) = ResolveImplicitScope(unscoped);
+        var triggerArtifact = TriggerArtifact();
+        if (triggerArtifact is not null
+            && triggerArtifact.Data is not null
+            && payloadType.IsInstanceOfType(triggerArtifact.Data)
+            && MatchesImplicitScope(scope, value, scoped, triggerArtifact))
+        {
+            RecordImplicitRead(triggerArtifact);
+            return triggerArtifact;
+        }
+        var candidates = _context.List(payloadType);
+        for (var i = candidates.Count - 1; i >= 0; i--)
+        {
+            if (MatchesImplicitScope(scope, value, scoped, candidates[i]))
+            {
+                RecordImplicitRead(candidates[i]);
+                return candidates[i];
+            }
+        }
+        return null;
+    }
+
+    internal IReadOnlyList<IArtifact> ResolveImplicitArtifacts(Type payloadType, bool unscoped)
+    {
+        ArgumentNullException.ThrowIfNull(payloadType);
+        var (scope, value, scoped) = ResolveImplicitScope(unscoped);
+        var result = new List<IArtifact>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in _context.List(payloadType))
+        {
+            if (MatchesImplicitScope(scope, value, scoped, candidate) && seen.Add(candidate.Id))
+            {
+                result.Add(candidate);
+                RecordImplicitRead(candidate);
+            }
+        }
+        var triggerArtifact = TriggerArtifact();
+        if (triggerArtifact is not null
+            && triggerArtifact.Data is not null
+            && payloadType.IsInstanceOfType(triggerArtifact.Data)
+            && MatchesImplicitScope(scope, value, scoped, triggerArtifact)
+            && seen.Add(triggerArtifact.Id))
+        {
+            result.Add(triggerArtifact);
+            RecordImplicitRead(triggerArtifact);
+        }
+        return result;
+    }
+
+    private (Scope? Scope, object? Value, bool Scoped) ResolveImplicitScope(bool unscoped)
+    {
+        if (unscoped || _node.Scope is not { } scope)
+        {
+            return (null, null, false);
+        }
+        var triggerArtifact = TriggerArtifact();
+        if (triggerArtifact is null)
+        {
+            return (scope, null, false);
+        }
+        return (scope, ScopeValues.Value(scope, triggerArtifact), true);
+    }
+
+    private IArtifact? TriggerArtifact()
+    {
+        if (_trigger is null)
+        {
+            return null;
+        }
+        return _trigger.Type == EventType.ArtifactDeleted
+            ? _context.LastDeleted(_trigger.ArtifactId)
+            : _context.Get(_trigger.ArtifactId);
+    }
+
+    private static bool MatchesImplicitScope(
+        Scope? scope,
+        object? value,
+        bool scoped,
+        IArtifact artifact) =>
+        !scoped || scope is null || ScopeValues.Matches(scope, artifact, value);
+
+    private void RecordImplicitRead(IArtifact artifact)
+    {
+        lock (_implicitReads)
+        {
+            if (!_implicitReads.Any(existing => string.Equals(existing.Id, artifact.Id, StringComparison.Ordinal)))
+            {
+                _implicitReads.Add(artifact);
+            }
+        }
     }
 
     /// <summary>Resolves a registered collaborator service, or null when it is not registered.</summary>

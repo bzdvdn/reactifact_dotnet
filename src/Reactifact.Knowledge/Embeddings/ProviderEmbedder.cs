@@ -39,6 +39,15 @@ public sealed class ProviderEmbedder : IKnowledgeEmbedder
         Signature = dimensions is not null ? $"{baseSignature}:dimensions={dimensions}" : baseSignature;
     }
 
+    /// <summary>The wrapped core embedder.</summary>
+    public IEmbedder Provider => _provider;
+
+    /// <summary>Batch size sent to the provider.</summary>
+    public int BatchSize => _batchSize;
+
+    /// <summary>Maximum concurrent provider calls.</summary>
+    public int MaxConcurrency => _maxConcurrency;
+
     /// <summary>Optional expected vector dimension guard.</summary>
     public int? Dimensions { get; }
 

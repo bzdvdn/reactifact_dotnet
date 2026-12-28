@@ -9,8 +9,10 @@ type Reactifact.Knowledge.AutoExtractor : System.Object | Reactifact.Knowledge.I
   method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
 type Reactifact.Knowledge.CachingEmbedder : System.Object | Reactifact.Knowledge.IKnowledgeEmbedder
   ctor (Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IEmbeddingCache)
+  prop Reactifact.Knowledge.IEmbeddingCache Cache { get; }
   prop System.Int32 CacheHits { get; }
   prop System.Int32 CacheMisses { get; }
+  prop Reactifact.Knowledge.IKnowledgeEmbedder Delegate { get; }
   prop System.String Signature { get; }
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> EmbedAsync(Reactifact.Knowledge.Chunk, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>> EmbedBatchAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>, System.Threading.CancellationToken)
@@ -465,6 +467,13 @@ type Reactifact.Knowledge.KnowledgeException : System.Exception | System.Runtime
   ctor (System.String, System.Exception)
 type Reactifact.Knowledge.KnowledgeJobRunner : System.Object
   method static System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestReport>> RunSpecsAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.IngestSpec>, Reactifact.Knowledge.IPipelineRegistry, Reactifact.Knowledge.IJobLedger, System.String, System.Nullable<System.TimeSpan>, System.Nullable<System.TimeSpan>, System.Threading.CancellationToken, System.Int32, System.Nullable<System.TimeSpan>)
+type Reactifact.Knowledge.KnowledgeObservation : System.Object
+  method static System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> EmbedAsync(Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.Chunk, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>> EmbedBatchAsync(Reactifact.Knowledge.IKnowledgeEmbedder, System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> KeywordSearchAsync(Reactifact.Knowledge.IKeywordIndexer, System.String, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask ReconcileAsync(Reactifact.Knowledge.IIndexer, System.String, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.SearchHit>> SearchAsync(Reactifact.Knowledge.IIndexer, System.Collections.Generic.IReadOnlyList<System.Single>, Reactifact.Knowledge.IndexQuery, System.Threading.CancellationToken)
+  method static System.Threading.Tasks.ValueTask UpsertAsync(Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.Chunk, System.Collections.Generic.IReadOnlyList<System.Single>, System.String, System.String, System.Threading.CancellationToken)
 type Reactifact.Knowledge.KnowledgePipeline : System.Object
   ctor (Reactifact.Knowledge.IConnector, Reactifact.Knowledge.IKnowledgeEmbedder, Reactifact.Knowledge.IIndexer, Reactifact.Knowledge.IExtractor, Reactifact.Knowledge.IChunker, Reactifact.Knowledge.IDocumentArchive, System.String, System.Collections.Generic.IReadOnlyList<System.String>, System.Int32, Reactifact.Knowledge.OffloadPolicy, System.Boolean, Reactifact.ICaptureStore)
   prop System.Boolean CaptureEnabled { get; }
@@ -576,7 +585,10 @@ type Reactifact.Knowledge.PptxExtractor : System.Object | Reactifact.Knowledge.I
   method System.Threading.Tasks.ValueTask<Reactifact.Knowledge.Document> ExtractAsync(Reactifact.Knowledge.RawDocument, System.Threading.CancellationToken)
 type Reactifact.Knowledge.ProviderEmbedder : System.Object | Reactifact.Knowledge.IKnowledgeEmbedder
   ctor (Reactifact.AI.IEmbedder, System.String, System.Nullable<System.Int32>, System.Int32, System.Int32)
+  prop System.Int32 BatchSize { get; }
   prop System.Nullable<System.Int32> Dimensions { get; }
+  prop System.Int32 MaxConcurrency { get; }
+  prop Reactifact.AI.IEmbedder Provider { get; }
   prop System.String Signature { get; }
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Single>> EmbedAsync(Reactifact.Knowledge.Chunk, System.Threading.CancellationToken)
   method System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.Single>>> EmbedBatchAsync(System.Collections.Generic.IReadOnlyList<Reactifact.Knowledge.Chunk>, System.Threading.CancellationToken)

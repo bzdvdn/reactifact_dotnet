@@ -8,31 +8,39 @@ internal sealed partial class UiTraceService
 {
     public async Task<IReadOnlyList<RunTrace>> AllTracesAsync(CancellationToken cancellationToken = default)
     {
-        var byId = new Dictionary<string, RunTrace>(StringComparer.Ordinal);
-        IEnumerable<RunTrace> source;
-        if (_query is not null && TraceAccessScope.OwnerId is { } owner)
+        await _readGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var page = await _query.QueryAsync(new TraceQuery
+            var byId = new Dictionary<string, RunTrace>(StringComparer.Ordinal);
+            IEnumerable<RunTrace> source;
+            if (_query is not null && TraceAccessScope.OwnerId is { } owner)
             {
-                OwnerId = owner,
-                IncludeUnowned = true,
-                Limit = int.MaxValue,
-                NewestFirst = false,
-            }, cancellationToken).ConfigureAwait(false);
-            source = page.Items;
-        }
-        else
-        {
-            source = await _store.ListAsync(cancellationToken).ConfigureAwait(false);
-        }
-        foreach (var trace in source)
-        {
-            if (!_deleted.ContainsKey(trace.Id) && TraceAccessScope.CanSee(trace))
-            {
-                byId[trace.Id] = trace;
+                var page = await _query.QueryAsync(new TraceQuery
+                {
+                    OwnerId = owner,
+                    IncludeUnowned = true,
+                    Limit = int.MaxValue,
+                    NewestFirst = false,
+                }, cancellationToken).ConfigureAwait(false);
+                source = page.Items;
             }
+            else
+            {
+                source = await _store.ListAsync(cancellationToken).ConfigureAwait(false);
+            }
+            foreach (var trace in source)
+            {
+                if (!_deleted.ContainsKey(trace.Id) && TraceAccessScope.CanSee(trace))
+                {
+                    byId[trace.Id] = trace;
+                }
+            }
+            return byId.Values.ToArray();
         }
-        return byId.Values.ToArray();
+        finally
+        {
+            _readGate.Release();
+        }
     }
 
     public async Task<RunTrace?> FindAsync(string id, CancellationToken cancellationToken = default)
@@ -41,8 +49,16 @@ internal sealed partial class UiTraceService
         {
             return null;
         }
-        var trace = await _store.GetAsync(id, cancellationToken).ConfigureAwait(false);
-        return trace is not null && TraceAccessScope.CanSee(trace) ? trace : null;
+        await _readGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var trace = await _store.GetAsync(id, cancellationToken).ConfigureAwait(false);
+            return trace is not null && TraceAccessScope.CanSee(trace) ? trace : null;
+        }
+        finally
+        {
+            _readGate.Release();
+        }
     }
 
     public async Task<object> ListTracesAsync(
@@ -68,7 +84,7 @@ internal sealed partial class UiTraceService
         {
             var summary = UiTraceProjection.Summary(
                 trace, await AnnotationsAsync(trace.Id, cancellationToken).ConfigureAwait(false));
-            summary["fields"] = UiTraceColumns.Extract(_columns, trace, allTraces);
+            summary["fields"] = UiTraceColumns.Extract(_columns, trace, allTraces, _readOptions.ColumnScanLimit);
             page.Add(summary);
         }
         var prompt = ordered.Sum(trace => trace.LlmCalls.Sum(call => call.PromptTokens ?? 0));
@@ -101,9 +117,12 @@ internal sealed partial class UiTraceService
             return null;
         }
         var annotations = await AnnotationsAsync(id, cancellationToken).ConfigureAwait(false);
-        var data = UiTraceProjection.Trace(trace, annotations, spanLimit, spanOffset);
+        var effectiveLimit = spanLimit is null || spanLimit < 0
+            ? _readOptions.MaxDetailSpans
+            : Math.Min(spanLimit.Value, _readOptions.MaxDetailSpans);
+        var data = UiTraceProjection.Trace(trace, annotations, effectiveLimit, spanOffset);
         data["fields"] = UiTraceColumns.Extract(
-            _columns, trace, await AllTracesAsync(cancellationToken).ConfigureAwait(false));
+            _columns, trace, await AllTracesAsync(cancellationToken).ConfigureAwait(false), _readOptions.ColumnScanLimit);
         return data;
     }
 
@@ -152,7 +171,8 @@ internal sealed partial class UiTraceService
             .GroupBy(trace => trace.SessionId, StringComparer.Ordinal)
             .Select(group =>
             {
-                var runs = group.ToArray();
+                var runs = group.OrderByDescending(trace => trace.StartedAt)
+                    .Take(_readOptions.MaxSessionRuns).ToArray();
                 return new Dictionary<string, object?>
                 {
                     ["session_id"] = group.Key,
@@ -469,16 +489,21 @@ internal sealed partial class UiTraceService
         {
             return null;
         }
-        const int spanLimit = 200;
+        var spanLimit = _readOptions.MaxMermaidSpans;
         var spans = trace.Spans.Take(spanLimit).ToArray();
+        var boundedTrace = trace with { Spans = spans };
         var hasRelations = spans.Any(span => span.Relations.Count > 0);
-        var sequenceSource = sequence ? SequenceMermaid(trace, spans) : "";
+        var (provenance, graphTruncated) = TraceMermaid.TraceProvenanceGraph(
+            boundedTrace,
+            maxNodes: _readOptions.MaxMermaidNodes,
+            maxEdges: _readOptions.MaxMermaidEdges,
+            clickable: true);
         return new Dictionary<string, object?>
         {
-            ["mermaid"] = sequenceSource,
-            ["provenance"] = ProvenanceMermaid(trace, spans),
+            ["mermaid"] = sequence ? TraceMermaid.TraceToMermaid(boundedTrace) : "",
+            ["provenance"] = provenance,
             ["truncated"] = trace.Spans.Count > spanLimit,
-            ["graph_truncated"] = false,
+            ["graph_truncated"] = graphTruncated,
             ["has_relations"] = hasRelations,
             ["span_total"] = trace.Spans.Count,
             ["span_limit"] = spanLimit,

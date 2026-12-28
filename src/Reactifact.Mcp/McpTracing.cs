@@ -50,6 +50,23 @@ public sealed record McpRequestInfo
     /// <summary>Transport session id, when available.</summary>
     public string SessionId { get; init; } = "";
 
+    /// <summary>Authenticated caller user id, when known (never copied to trace metadata as a secret).</summary>
+    public string UserId { get; init; } = "";
+
+    /// <summary>
+    /// Raw caller bearer token for per-user lookups inside tools. Never
+    /// recorded in trace metadata or arguments.
+    /// </summary>
+    public string Token { get; init; } = "";
+
+    /// <summary>Verified caller claims (for example JWT payload), when available.</summary>
+    public IReadOnlyDictionary<string, object?> Claims { get; init; } =
+        new Dictionary<string, object?>(StringComparer.Ordinal);
+
+    /// <summary>Transport headers, when captured by the host.</summary>
+    public IReadOnlyDictionary<string, string> Headers { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
     /// <summary>Non-empty request metadata fields keyed with the <c>mcp_</c> prefix.</summary>
     public IReadOnlyDictionary<string, string> ToMetadata()
     {
@@ -61,6 +78,7 @@ public sealed record McpRequestInfo
         Add("mcp_client_name", ClientName);
         Add("mcp_client_version", ClientVersion);
         Add("mcp_session_id", SessionId);
+        Add("mcp_user_id", UserId);
         return values;
 
         void Add(string key, string value)
@@ -138,6 +156,9 @@ public sealed class McpTraceConfig
 
     /// <summary>Trace flow name (default <c>mcp</c>).</summary>
     public string FlowName { get; init; } = "mcp";
+
+    /// <summary>Optional best-effort trace exporters invoked after a call trace is built.</summary>
+    public IReadOnlyList<ITraceExporter> Exporters { get; init; } = [];
 }
 
 /// <summary>Default trace-table columns for server-side MCP calls.</summary>
@@ -189,6 +210,17 @@ internal sealed class McpTracer(McpTraceConfig config, ILogger? logger)
             else
             {
                 await Task.Run(() => store.Save(trace)).ConfigureAwait(false);
+            }
+            foreach (var exporter in config.Exporters)
+            {
+                try
+                {
+                    await exporter.ExportAsync(trace, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "MCP trace export failed for tool {Tool}", toolName);
+                }
             }
         }
         catch (Exception ex)

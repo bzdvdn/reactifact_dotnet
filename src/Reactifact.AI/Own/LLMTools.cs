@@ -13,7 +13,8 @@ public static class LLMTools
         string? description = null,
         string? group = null,
         bool destructive = false,
-        bool requiresApproval = false)
+        bool requiresApproval = false,
+        string? progress = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
         var method = handler.Method;
@@ -29,6 +30,7 @@ public static class LLMTools
             Group = group,
             Destructive = destructive,
             RequiresApproval = requiresApproval,
+            Progress = progress ?? "",
             Handler = async (argumentsJson, context, cancellationToken) =>
             {
                 var positional = ParseArguments(argumentsJson, parameters, injected, context.Resources, cancellationToken);
@@ -90,6 +92,9 @@ public static class LLMTools
                 Title = attribute.Title,
                 Keywords = attribute.Keywords ?? [],
                 WhenToUse = attribute.WhenToUse,
+                SchemaVersion = string.IsNullOrWhiteSpace(attribute.SchemaVersion) ? "1" : attribute.SchemaVersion,
+                MaxObservationChars = attribute.MaxObservationChars > 0 ? attribute.MaxObservationChars : null,
+                Progress = attribute.Progress ?? "",
                 Mutating = attribute.Mutating,
                 Handler = async (argumentsJson, context, cancellationToken) =>
                 {
@@ -123,8 +128,24 @@ public static class LLMTools
             var parameter = parameters[i];
             if (injected.Contains(parameter))
             {
-                positional[i] = resources.GetService(parameter.ParameterType)
-                                ?? throw new MissingResourceException(parameter.ParameterType);
+                var resolved = resources.GetService(parameter.ParameterType);
+                if (resolved is null)
+                {
+                    if (parameter.HasDefaultValue)
+                    {
+                        resolved = JsonValueReader.ConvertDefault(parameter);
+                    }
+                    else if (!parameter.ParameterType.IsValueType ||
+                             Nullable.GetUnderlyingType(parameter.ParameterType) is not null)
+                    {
+                        resolved = null;
+                    }
+                    else
+                    {
+                        throw new MissingResourceException(parameter.ParameterType);
+                    }
+                }
+                positional[i] = resolved;
                 continue;
             }
             if (parameter.ParameterType == typeof(CancellationToken))

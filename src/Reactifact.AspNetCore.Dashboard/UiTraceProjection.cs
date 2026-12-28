@@ -68,7 +68,7 @@ internal static class UiTraceProjection
         data["invocation_scope"] = "";
         data["idempotency_key"] = "";
         data["llm_calls"] = trace.LlmCalls.Select(call => LlmCall(call, null)).ToArray();
-        data["operations"] = Array.Empty<object>();
+        data["operations"] = trace.Spans.SelectMany(span => span.Operations).Select(Operation).ToArray();
         return data;
     }
 
@@ -95,10 +95,11 @@ internal static class UiTraceProjection
             }).ToArray();
         var reads = span.Reads.Select(reference => Artifact(reference, "read")).ToArray();
         var contract = span.Contract;
-        var consumes = contract?.Consumes.Select(ShortType).Where(type => type.Length > 0)
-                           .Distinct(StringComparer.Ordinal).ToArray()
-                       ?? reads.Select(read => read["data_type"]?.ToString() ?? "")
-                           .Where(type => type.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        var consumes = contract is not null
+            ? contract.Consumes.Select(ShortType).Where(type => type.Length > 0)
+                .Distinct(StringComparer.Ordinal).ToArray()
+            : new[] { ShortType(span.EventArtifactType ?? span.Trigger?.ArtifactType) }
+                .Where(type => type.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         var produces = contract?.Produces is { Length: > 0 } output && output.Length > 0
             ? new[] { span.Node }
             : new[] { span.Node };
@@ -129,7 +130,7 @@ internal static class UiTraceProjection
                 },
             },
             ["tools"] = toolCalls,
-            ["operations"] = Array.Empty<object>(),
+            ["operations"] = span.Operations.Select(Operation).ToArray(),
             ["reads"] = reads,
             ["writes"] = writes,
             ["relations"] = span.Relations.Select(relation => new Dictionary<string, object?>
@@ -153,6 +154,23 @@ internal static class UiTraceProjection
         };
         return data;
     }
+
+    public static Dictionary<string, object?> Operation(TraceOperation operation) =>
+        new(StringComparer.Ordinal)
+        {
+            ["id"] = operation.Id,
+            ["parent_id"] = operation.ParentId,
+            ["depth"] = operation.Depth,
+            ["kind"] = operation.Kind,
+            ["name"] = operation.Name,
+            ["agent"] = operation.Agent,
+            ["step"] = operation.Step,
+            ["latency_ms"] = operation.LatencyMs,
+            ["ok"] = operation.Ok,
+            ["error"] = operation.Error,
+            ["attributes"] = operation.Attributes,
+            ["started_at"] = operation.StartedAt,
+        };
 
     public static Dictionary<string, object?> LlmCall(LlmCallSpan call, NodeSpan? span)
     {

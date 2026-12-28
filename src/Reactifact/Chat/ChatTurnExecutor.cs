@@ -20,7 +20,8 @@ internal sealed class ChatTurnExecutor(Application application, ChatConfig optio
         string message,
         string? ownerId,
         IProgress<ProgressEvent>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, object?>? request = null)
     {
         try
         {
@@ -53,6 +54,7 @@ internal sealed class ChatTurnExecutor(Application application, ChatConfig optio
                 {
                     SessionId = sessionId,
                     OwnerId = ownerId ?? _application.ResourceContext.OwnerId,
+                    Request = MergeRequest(_application.ResourceContext.Request, request),
                 });
             var result = await runApplication
                 .RunAsync(context, budget: null, progress: progress, cancellationToken: cancellationToken)
@@ -102,6 +104,14 @@ internal sealed class ChatTurnExecutor(Application application, ChatConfig optio
 
     public ChatEvent? MapProgress(string sessionId, ProgressEvent progress)
     {
+        if (_options.ProgressFilter is { } filter && !filter(progress))
+        {
+            return null;
+        }
+        if (_options.StatusKinds is { } statusKinds && !statusKinds.Contains(progress.Kind))
+        {
+            return null;
+        }
         ChatEventKind kind;
         if (progress.Kind == ProgressKind.Tool)
         {
@@ -134,6 +144,22 @@ internal sealed class ChatTurnExecutor(Application application, ChatConfig optio
             Data = progress.Data ?? new Dictionary<string, object?>(),
             SourceKind = KindName(progress.Kind),
         };
+    }
+
+    private static IReadOnlyDictionary<string, object?> MergeRequest(
+        IReadOnlyDictionary<string, object?> baseRequest,
+        IReadOnlyDictionary<string, object?>? turnRequest)
+    {
+        if (turnRequest is null || turnRequest.Count == 0)
+        {
+            return baseRequest;
+        }
+        var merged = new Dictionary<string, object?>(baseRequest, StringComparer.Ordinal);
+        foreach (var pair in turnRequest)
+        {
+            merged[pair.Key] = pair.Value;
+        }
+        return merged;
     }
 
     private async Task ApplyMemoryAsync(Context context, ChatMemory memory, CancellationToken cancellationToken)

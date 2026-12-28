@@ -29,6 +29,24 @@ public class ChangesCollaboratorTests
     }
 
     [Fact]
+    public async Task Nodes_Can_Return_ArtifactDraft_With_Explicit_Id_And_Auto_Provenance()
+    {
+        var flow = new Flow("artifact-draft");
+        var seed = flow.Input<ChangeSeed>();
+        var draft = flow.Node<ChangeNote>("draft", ChangesNodeFixture.DraftStep, Inputs.Of(("seed", seed)));
+        flow.Output(draft);
+
+        var result = await flow.BuildApplication().RunAsync(new ChangeSeed("hello"));
+
+        var seedArtifact = result.Context.Latest<ChangeSeed>()!;
+        var note = result.Context.Require<ChangeNote>($"draft:{seedArtifact.Id}");
+        Assert.Equal("hello", note.Data.Text);
+        Assert.Contains(result.Context.Relations(sourceId: note.Id),
+            relation => relation.RelationName == Relations.DerivedFrom &&
+                        relation.TargetId == seedArtifact.Id);
+    }
+
+    [Fact]
     public async Task Node_Takes_Injected_Changes_And_Creates_Multiple_Artifacts_With_Links()
     {
         var flow = new Flow("changes");

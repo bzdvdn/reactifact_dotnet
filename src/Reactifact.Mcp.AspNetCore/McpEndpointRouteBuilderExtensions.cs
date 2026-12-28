@@ -39,6 +39,11 @@ public static class McpEndpointRouteBuilderExtensions
             group.RequireAuthorization();
         }
         group.MapPost("/", (Delegate)((HttpContext context) => HandleAsync(context, server, options)));
+        // Streamable HTTP lifecycle: a stateless server does not offer a
+        // standalone GET SSE stream, while DELETE is accepted idempotently for
+        // clients that close their session.
+        group.MapGet("/", () => Results.StatusCode(StatusCodes.Status405MethodNotAllowed));
+        group.MapDelete("/", () => Results.NoContent());
         return group;
     }
 

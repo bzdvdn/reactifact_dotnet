@@ -21,6 +21,9 @@ public sealed record RunConfig
     /// <summary>Optional store that receives finished traces; failures are ignored.</summary>
     public ITraceStore? TraceStore { get; init; }
 
+    /// <summary>Optional best-effort exporters (for example Langfuse/OTLP) invoked after trace collection.</summary>
+    public IReadOnlyList<ITraceExporter> TraceExporters { get; init; } = [];
+
     /// <summary>Optional live progress sink; callbacks are best-effort and never fail the run.</summary>
     public IProgress<ProgressEvent>? Progress { get; init; }
 
@@ -36,6 +39,9 @@ public sealed record RunConfig
     /// and disposes the created resources when the run finishes.
     /// </summary>
     public Func<ResourceContext, RuntimeResources>? ResourcesFactory { get; init; }
+
+    /// <summary>Maximum knowledge operations recorded per node span (0 disables the cap).</summary>
+    public int MaxOperationsPerSpan { get; init; } = 50;
 
     /// <summary>Optional outbox dispatcher; without it committed actions stay pending.</summary>
     public IOutboxDispatcher? Dispatcher { get; init; }
@@ -69,5 +75,10 @@ public sealed record RunConfig
         {
             throw new ArgumentOutOfRangeException(nameof(TraceSaveTimeout), "TraceSaveTimeout must be >= zero");
         }
+        if (MaxOperationsPerSpan < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxOperationsPerSpan), "MaxOperationsPerSpan must be >= zero");
+        }
+        ArgumentNullException.ThrowIfNull(TraceExporters);
     }
 }

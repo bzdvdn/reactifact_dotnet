@@ -873,7 +873,7 @@ function spanMatches(s,f){
   if(QUICK_FILTER==='writes'&&!(s.writes||[]).length)return false;
   if(CHIP_FILTER){
     const k=CHIP_FILTER.kind,v=CHIP_FILTER.value,c=s.contract||{};
-    if(k==='consume'&&!(s.event_artifact_type===v||(s.reads||[]).some(a=>a.data_type===v)||(c.consumes||[]).includes(v)))return false;
+    if(k==='consume'&&!(shortTypeName(s.event_artifact_type)===shortTypeName(v)||(c.consumes||[]).some(t=>shortTypeName(t)===shortTypeName(v))))return false;
     if(k==='produce'&&!((s.produces||[]).some(p=>p.name===v)||(c.produces||[]).includes(v)))return false;
     if(k==='step'&&!((s.produces||[]).some(p=>p.name===v)))return false;
     if(k==='write'&&!writeTypes(s).includes(v))return false;
@@ -1094,17 +1094,16 @@ function consumeView(contract,list){
   const actual=[];
   for(const s of list){
     for(const r of (s.reads||[])){
-      if(r.data_type){fullByShort[shortTypeName(r.data_type)]=r.data_type;if(!actual.includes(r.data_type))actual.push(r.data_type);}
+      if(r.data_type)fullByShort[shortTypeName(r.data_type)]=r.data_type;
     }
-  }
-  for(const s of list){
     if(s.event_artifact_type){
       const full=fullByShort[shortTypeName(s.event_artifact_type)]||s.event_artifact_type;
       if(!actual.includes(full))actual.push(full);
     }
   }
-  const declared=(contract.consumes||[]).filter(t=>!fullByShort[shortTypeName(t)]);
-  return {consumes:uniq([...declared,...actual]),actual};
+  const declared=uniq((contract.consumes||[]).map(t=>fullByShort[shortTypeName(t)]||t));
+  // The contract lists only declared trigger inputs; read-only artifacts live in span.reads.
+  return {consumes:declared.length?declared:actual,actual};
 }
 function agentHtml(agent,list){
   const contract=contractOf(agent,list);AGENT_CONTRACTS[agent]=contract;
@@ -1143,7 +1142,7 @@ function spanHtml(s){
     : '<span class="trigger">event '+escapeHtml(s.event_type||'')+'</span>';
   const ranBlock=ran.length?'<span class="ran-steps"><span class="cf-label">step</span>'+ranChips+'</span>':'';
   const outBlock='<span class="ran-out"><span class="cf-label">→</span>'+outputChips(s,3,true)+'</span>';
-  const reads=(s.reads||[]).length?('<div class="io"><h3>Reads / inputs</h3>'+artsBlock(s.reads)+'</div>'):'';
+  const reads=(s.reads||[]).length?('<div class="io"><h3>Reads</h3>'+artsBlock(s.reads)+'</div>'):'';
   const writes=(s.writes||[]).length?('<div class="io"><h3>Outputs / writes</h3>'+artsBlock(s.writes)+'</div>'):'';
   const io=(reads||writes)?'<div class="io-grid">'+writes+reads+'</div>':'';
   const llm=(s.llm_calls||[]).map(llmHtml).join('');

@@ -83,21 +83,26 @@ internal static class NodeMethodBinder
         {
             return InputPlan(parameter, matched, defaultValue, parameter.HasDefaultValue, allowsNull);
         }
-        if (fromService is null && !allowsNull && !parameter.HasDefaultValue &&
-            IsArtifactInputType(parameter.ParameterType))
+        if (fromService is null &&
+            (parameter.GetCustomAttribute<FromContextAttribute>() is not null ||
+             parameter.GetCustomAttribute<UnscopedAttribute>() is not null))
         {
-            throw new InvalidOperationException(
-                $"node '{nodeName}': parameter '{parameter.Name}' of '{method.Name}' expects an input binding " +
-                $"named '{parameter.Name}', but Inputs.Of(...) has no such key; add it or mark the parameter [FromService]");
+            return ImplicitPlan(parameter, defaultValue, parameter.HasDefaultValue, allowsNull, forceImplicit: true);
         }
-        return new ParameterPlan(
-            ParameterKind.Service,
-            parameter,
-            null,
-            null,
-            defaultValue,
-            parameter.HasDefaultValue,
-            allowsNull);
+        if (fromService is not null)
+        {
+            return new ParameterPlan(
+                ParameterKind.Service,
+                parameter,
+                null,
+                null,
+                defaultValue,
+                parameter.HasDefaultValue,
+                allowsNull);
+        }
+        // Unbound parameter: Python-style resolution order — registered service
+        // first, then implicit typed artifact from the context snapshot.
+        return ImplicitPlan(parameter, defaultValue, parameter.HasDefaultValue, allowsNull, forceImplicit: false);
     }
 
     private static bool TrySpecialPlan<TOut>(ParameterInfo parameter, out ParameterPlan plan)
@@ -170,6 +175,46 @@ internal static class NodeMethodBinder
         }
         plan = default!;
         return false;
+    }
+
+    private static ParameterPlan ImplicitPlan(
+        ParameterInfo parameter,
+        object? defaultValue,
+        bool hasDefault,
+        bool allowsNull,
+        bool forceImplicit)
+    {
+        var type = parameter.ParameterType;
+        var unscoped = parameter.GetCustomAttribute<UnscopedAttribute>() is not null;
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Artifact<>))
+        {
+            return new ParameterPlan(ParameterKind.Artifact, parameter, null,
+                type.GetGenericArguments()[0], defaultValue, hasDefault, allowsNull,
+                Implicit: true, Unscoped: unscoped, ForceImplicit: forceImplicit);
+        }
+        if (type == typeof(IArtifact))
+        {
+            return new ParameterPlan(ParameterKind.AnyArtifact, parameter, null,
+                null, defaultValue, hasDefault, allowsNull,
+                Implicit: true, Unscoped: unscoped, ForceImplicit: forceImplicit);
+        }
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
+        {
+            var element = type.GetGenericArguments()[0];
+            if (element.IsGenericType && element.GetGenericTypeDefinition() == typeof(Artifact<>))
+            {
+                return new ParameterPlan(ParameterKind.ManyArtifacts, parameter, null,
+                    element, defaultValue, hasDefault, allowsNull,
+                    Implicit: true, Unscoped: unscoped, ForceImplicit: forceImplicit);
+            }
+            return new ParameterPlan(ParameterKind.ManyPayloads, parameter, null,
+                element, defaultValue, hasDefault, allowsNull,
+                Implicit: true, Unscoped: unscoped, ForceImplicit: forceImplicit);
+        }
+        var payloadType = Nullable.GetUnderlyingType(type) ?? type;
+        return new ParameterPlan(ParameterKind.Payload, parameter, null,
+            payloadType, defaultValue, hasDefault, allowsNull,
+            Implicit: true, Unscoped: unscoped, ForceImplicit: forceImplicit);
     }
 
     private static ParameterPlan InputPlan(
@@ -257,6 +302,11 @@ internal static class NodeMethodBinder
         {
             return new ReturnInfo<TOut>(wrapper, ValueKind.Linked);
         }
+        if (inner.IsGenericType && inner.GetGenericTypeDefinition() == typeof(ArtifactDraft<>) &&
+            inner.GetGenericArguments()[0] == typeof(TOut))
+        {
+            return new ReturnInfo<TOut>(wrapper, ValueKind.ArtifactDraft);
+        }
         if (inner.IsGenericType && inner.GetGenericTypeDefinition() == typeof(Updated<>) &&
             inner.GetGenericArguments()[0] == typeof(TOut))
         {
@@ -304,7 +354,10 @@ internal static class NodeMethodBinder
         Type? ArtifactElementType,
         object? DefaultValue,
         bool HasDefault,
-        bool AllowsNull);
+        bool AllowsNull,
+        bool Implicit = false,
+        bool Unscoped = false,
+        bool ForceImplicit = false);
 
     private sealed record ReturnInfo<TOut>(ReturnKind Kind, ValueKind InnerKind);
 
@@ -323,6 +376,7 @@ internal static class NodeMethodBinder
         NodeOutput,
         NodeOutputBase,
         Linked,
+        ArtifactDraft,
         Updated,
     }
 
@@ -359,6 +413,7 @@ internal static class NodeMethodBinder
                     ParameterKind.Trigger => context.Trigger,
                     ParameterKind.StringProgress => stringProgress ??= context.AsProgress(),
                     ParameterKind.Service => ResolveService(plan, context),
+                    _ when plan.Implicit => ResolveImplicitOrService(plan, context),
                     _ => ResolveInput(plan, context),
                 };
             }
@@ -449,6 +504,17 @@ internal static class NodeMethodBinder
                     }
                     throw new InvalidOperationException(
                         $"node '{nodeName}': method returned {Describe(value)} instead of Linked<{typeof(TOut).Name}>");
+                case ValueKind.ArtifactDraft:
+                    if (value is null)
+                    {
+                        return NodeOutput<TOut>.None;
+                    }
+                    if (value is ArtifactDraft<TOut> draft)
+                    {
+                        return NodeOutput.Create(draft.Data, draft.Id);
+                    }
+                    throw new InvalidOperationException(
+                        $"node '{nodeName}': method returned {Describe(value)} instead of ArtifactDraft<{typeof(TOut).Name}>");
                 case ValueKind.Updated:
                     if (value is null)
                     {
@@ -482,6 +548,108 @@ internal static class NodeMethodBinder
 
         private static string Describe(object? value) =>
             value is null ? "null" : value.GetType().Name;
+
+        private object? ResolveImplicitOrService(ParameterPlan plan, NodeContext<TOut> context)
+        {
+            var parameterType = plan.Parameter.ParameterType;
+            if (!plan.ForceImplicit)
+            {
+                var service = context.Resources.GetService(parameterType);
+                if (service is not null)
+                {
+                    return service;
+                }
+            }
+            switch (plan.Kind)
+            {
+                case ParameterKind.Artifact:
+                    {
+                        var artifact = context.ResolveImplicitArtifact(plan.ArtifactElementType!, plan.Unscoped);
+                        if (artifact is null)
+                        {
+                            return MissingImplicit(plan, plan.ArtifactElementType!);
+                        }
+                        if (parameterType.IsInstanceOfType(artifact))
+                        {
+                            return artifact;
+                        }
+                        throw new InvalidOperationException(
+                            $"node '{nodeName}': implicit input for parameter '{plan.Parameter.Name}' is " +
+                            $"{artifact.DataType.Name}, not {plan.ArtifactElementType!.Name}");
+                    }
+                case ParameterKind.AnyArtifact:
+                    {
+                        var artifact = context.TryResolveImplicitAny(plan.Unscoped);
+                        return artifact ?? MissingImplicit(plan, typeof(IArtifact));
+                    }
+                case ParameterKind.Payload:
+                    {
+                        var artifact = context.ResolveImplicitArtifact(plan.ArtifactElementType!, plan.Unscoped);
+                        if (artifact is null)
+                        {
+                            return MissingImplicit(plan, plan.ArtifactElementType!);
+                        }
+                        var expected = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
+                        if (artifact.Data is not null && expected.IsInstanceOfType(artifact.Data))
+                        {
+                            return artifact.Data;
+                        }
+                        throw new InvalidOperationException(
+                            $"node '{nodeName}': implicit input for parameter '{plan.Parameter.Name}' resolves to " +
+                            $"{artifact.DataType.Name}, not {expected.Name}");
+                    }
+                case ParameterKind.ManyArtifacts:
+                    {
+                        var payloadType = plan.ArtifactElementType!.IsGenericType
+                            ? plan.ArtifactElementType.GetGenericArguments()[0]
+                            : plan.ArtifactElementType;
+                        var items = context.ResolveImplicitArtifacts(payloadType, plan.Unscoped);
+                        var array = Array.CreateInstance(plan.ArtifactElementType!, items.Count);
+                        for (var i = 0; i < items.Count; i++)
+                        {
+                            if (!plan.ArtifactElementType!.IsInstanceOfType(items[i]))
+                            {
+                                throw new InvalidOperationException(
+                                    $"node '{nodeName}': implicit input item {i} is {items[i].DataType.Name}, " +
+                                    $"not {payloadType.Name}");
+                            }
+                            array.SetValue(items[i], i);
+                        }
+                        return array;
+                    }
+                case ParameterKind.ManyPayloads:
+                    {
+                        var items = context.ResolveImplicitArtifacts(plan.ArtifactElementType!, plan.Unscoped);
+                        var array = Array.CreateInstance(plan.ArtifactElementType!, items.Count);
+                        for (var i = 0; i < items.Count; i++)
+                        {
+                            if (items[i].Data is null || !plan.ArtifactElementType!.IsInstanceOfType(items[i].Data))
+                            {
+                                throw new InvalidOperationException(
+                                    $"node '{nodeName}': implicit input item {i} is {items[i].DataType.Name}, " +
+                                    $"not {plan.ArtifactElementType!.Name}");
+                            }
+                            array.SetValue(items[i].Data, i);
+                        }
+                        return array;
+                    }
+                default:
+                    throw new InvalidOperationException($"unsupported implicit input kind {plan.Kind}");
+            }
+        }
+
+        private object? MissingImplicit(ParameterPlan plan, Type expected)
+        {
+            if (plan.HasDefault)
+            {
+                return plan.DefaultValue;
+            }
+            if (plan.AllowsNull)
+            {
+                return null;
+            }
+            throw new MissingInputException(nodeName, plan.Parameter.Name ?? expected.Name, expected);
+        }
 
         private object? ResolveService(ParameterPlan plan, NodeContext context)
         {

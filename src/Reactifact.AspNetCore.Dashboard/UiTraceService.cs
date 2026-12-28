@@ -14,19 +14,26 @@ internal sealed partial class UiTraceService
     private readonly ITraceReviewStore? _review;
     private readonly IAsyncTraceDeletionStore? _deletion;
     private readonly IReadOnlyList<TraceColumn> _columns;
+    private readonly TraceReadOptions _readOptions;
+    private readonly SemaphoreSlim _readGate;
     private readonly object _gate = new();
     private readonly Dictionary<string, string> _tagColors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Dictionary<string, object?>>> _annotations =
         new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _deleted = new(StringComparer.Ordinal);
 
-    public UiTraceService(ITraceStore store, IReadOnlyList<TraceColumn>? columns = null)
+    public UiTraceService(
+        ITraceStore store,
+        IReadOnlyList<TraceColumn>? columns = null,
+        TraceReadOptions? readOptions = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _query = store as ITraceQueryStore;
         _review = store as ITraceReviewStore;
         _deletion = store as IAsyncTraceDeletionStore;
         _columns = columns ?? [];
+        _readOptions = (readOptions ?? new TraceReadOptions()).Normalize();
+        _readGate = new SemaphoreSlim(_readOptions.MaxConcurrentReads, _readOptions.MaxConcurrentReads);
     }
 
     private sealed class QuestionState

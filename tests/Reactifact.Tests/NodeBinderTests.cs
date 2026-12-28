@@ -118,29 +118,42 @@ public class NodeBinderTests
     }
 
     [Fact]
-    public void Generated_Artifact_Parameter_Requires_Input_Binding_At_Flow_Build()
+    public async Task Generated_Artifact_Parameter_Resolves_Implicitly_From_Context()
     {
-        var flow = new Flow("missing-generated-input");
-        _ = flow.Input<GeneratedSeed>();
+        var flow = new Flow("implicit-generated-input");
+        var seed = flow.Input<GeneratedSeed>();
+        var step = flow.Node<GeneratedAnswer>(
+            "answer",
+            GeneratedArtifactFixture.Read,
+            Inputs.Of(("trigger", seed)));
+        flow.Output(step);
+        var app = flow.BuildApplication(new RunConfig { Traces = true });
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            flow.Node<GeneratedAnswer>("answer", GeneratedArtifactFixture.Read));
+        var result = await app.RunAsync(new GeneratedSeed("hello"));
 
-        Assert.Contains("no input binding named 'seed'", error.Message);
+        Assert.Equal("hello", result.Require<GeneratedAnswer>().Data.Text);
+        var span = Assert.Single(result.Trace!.Spans);
+        Assert.Contains(span.Reads, reference =>
+            reference.Type == ArtifactTypes.IdOf(typeof(GeneratedSeed)));
     }
 
     private static Answer PrivateArtifactStep(Artifact<Seed> seed) => new(seed.Data.Text);
 
     [Fact]
-    public void Reflection_Artifact_Parameter_Requires_Input_Binding_At_Flow_Build()
+    public async Task Reflection_Artifact_Parameter_Resolves_Implicitly_From_Context()
     {
-        var flow = new Flow("missing-reflection-input");
-        _ = flow.Input<Seed>();
+        var flow = new Flow("implicit-reflection-input");
+        var seed = flow.Input<Seed>();
+        var step = flow.Node<Answer>(
+            "answer",
+            (Delegate)(Func<Artifact<Seed>, Answer>)PrivateArtifactStep,
+            Inputs.Of(("trigger", seed)));
+        flow.Output(step);
+        var app = flow.BuildApplication();
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            flow.Node<Answer>("answer", (Delegate)(Func<Artifact<Seed>, Answer>)PrivateArtifactStep));
+        var result = await app.RunAsync(new Seed("world"));
 
-        Assert.Contains("expects an input binding named 'seed'", error.Message);
+        Assert.Equal("world", result.Require<Answer>().Data.Text);
     }
 
     [Fact]

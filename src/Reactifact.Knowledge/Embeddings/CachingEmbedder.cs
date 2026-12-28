@@ -19,6 +19,12 @@ public sealed class CachingEmbedder : IKnowledgeEmbedder
     /// <inheritdoc />
     public string Signature { get; }
 
+    /// <summary>The wrapped embedder.</summary>
+    public IKnowledgeEmbedder Delegate => _delegate;
+
+    /// <summary>The embedding cache backing this embedder.</summary>
+    public IEmbeddingCache Cache => _cache;
+
     /// <summary>Number of cache hits.</summary>
     public int CacheHits => Volatile.Read(ref _hits);
 

@@ -1,3 +1,7 @@
+type Reactifact.Sqlite.SqliteLLMResponseCache : System.Object | Reactifact.ILLMResponseCache
+  ctor (System.String)
+  method System.Void Set(System.String, System.String)
+  method System.Boolean TryGet(System.String, System.String&)
 type Reactifact.Sqlite.SqliteSessionStore : System.Object | Reactifact.IAsyncConcurrentSessionStore, Reactifact.IAsyncSessionStore, Reactifact.IConcurrentSessionStore, Reactifact.ISessionLockProvider, Reactifact.ISessionOwnerStore, Reactifact.ISessionStore
   ctor (System.String, System.Nullable<System.Int32>)
   prop System.Nullable<System.Int32> CompactEvery { get; }

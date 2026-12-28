@@ -18,10 +18,13 @@ internal static class UiTraceEndpointMapper
         IReadOnlyList<TraceColumn>? columns = null,
         Func<HttpContext, string?>? ownerResolver = null,
         bool allowUnownedTraces = false,
-        string? dashboardId = null)
+        string? dashboardId = null,
+        bool compatAliases = false,
+        TraceReadOptions? readOptions = null)
     {
         var safeStore = store ?? new InMemoryTraceStore(1000);
-        var service = new UiTraceService(safeStore, columns);
+        var service = new UiTraceService(safeStore, columns, readOptions);
+        var effectiveReadOptions = (readOptions ?? new TraceReadOptions()).Normalize();
         var baseUrl = (basePath ?? "").TrimEnd('/');
         var routes = group is RouteGroupBuilder parent ? parent.MapGroup("") : group;
         if (routes is RouteGroupBuilder routeGroup)
@@ -89,12 +92,12 @@ internal static class UiTraceEndpointMapper
         });
         routes.MapGet("/api/ui/traces/export", async (HttpContext context) =>
         {
-            return await ExportAsync(service, context.Request.Query, columns, context.RequestAborted)
+            return await ExportAsync(service, context.Request.Query, columns, effectiveReadOptions, context.RequestAborted)
                 .ConfigureAwait(false);
         });
         routes.MapGet("/api/ui/traces/{id}", async (string id, HttpContext context) =>
         {
-            var limit = ParseNullableInt(context.Request.Query["span_limit"]) ?? 500;
+            var limit = ParseNullableInt(context.Request.Query["span_limit"]);
             var offset = ParseInt(context.Request.Query["span_offset"], 0);
             var trace = await service.GetTraceAsync(id, limit, offset, context.RequestAborted).ConfigureAwait(false);
             return trace is null ? Results.NotFound() : Json(trace);
@@ -357,6 +360,38 @@ internal static class UiTraceEndpointMapper
                 context.RequestAborted).ConfigureAwait(false);
             return Json(result);
         });
+        if (compatAliases)
+        {
+            routes.MapGet("/api/traces", async (HttpContext context) =>
+            {
+                return Json(await service.ListTracesAsync(context.Request.Query, context.RequestAborted)
+                    .ConfigureAwait(false));
+            });
+            routes.MapGet("/api/traces/export", async (HttpContext context) =>
+            {
+                return await ExportAsync(service, context.Request.Query, columns, effectiveReadOptions, context.RequestAborted)
+                    .ConfigureAwait(false);
+            });
+            routes.MapGet("/api/traces/{id}", async (string id, HttpContext context) =>
+            {
+                var limit = ParseNullableInt(context.Request.Query["span_limit"]);
+                var offset = ParseInt(context.Request.Query["span_offset"], 0);
+                var trace = await service.GetTraceAsync(id, limit, offset, context.RequestAborted)
+                    .ConfigureAwait(false);
+                return trace is null ? Results.NotFound() : Json(trace);
+            });
+            routes.MapDelete("/api/traces/{id}", async (string id, HttpContext context) =>
+                await service.DeleteTraceAsync(id, context.RequestAborted).ConfigureAwait(false)
+                    ? Json(new Dictionary<string, object?> { ["deleted"] = 1 })
+                    : Results.NotFound());
+            routes.MapDelete("/api/sessions/{id}", async (string id, HttpContext context) =>
+            {
+                var count = await service.DeleteSessionAsync(id, context.RequestAborted).ConfigureAwait(false);
+                return count == 0
+                    ? Results.NotFound()
+                    : Json(new Dictionary<string, object?> { ["deleted"] = count });
+            });
+        }
         return routes;
     }
 
@@ -368,6 +403,7 @@ internal static class UiTraceEndpointMapper
         UiTraceService service,
         IQueryCollection query,
         IReadOnlyList<TraceColumn>? columns,
+        TraceReadOptions readOptions,
         CancellationToken cancellationToken)
     {
         var ids = query["ids"].Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
@@ -395,7 +431,7 @@ internal static class UiTraceEndpointMapper
             var item = UiTraceProjection.Trace(trace, annotations);
             item["fields"] = columns is null
                 ? new Dictionary<string, string>()
-                : UiTraceColumns.Extract(columns, trace, allTraces);
+                : UiTraceColumns.Extract(columns, trace, allTraces, readOptions.ColumnScanLimit);
             items.Add(item);
         }
         if (string.Equals(query["format"].FirstOrDefault(), "jsonl", StringComparison.OrdinalIgnoreCase))

@@ -88,6 +88,10 @@ public static class ToolAgentFlowExtensions
             Budget = options.Budget,
             Pricer = options.Pricer,
             QuotaKey = options.QuotaKey,
+            ThinkingMessage = options.ThinkingMessage ?? "Thinking…",
+            RunningToolMessage = options.RunningToolMessage ?? "Running tool '{tool}'…",
+            ResumingToolMessage = options.ResumingToolMessage ?? "Resuming tool '{tool}'…",
+            WaitingForApprovalMessage = options.WaitingForApprovalMessage ?? "Waiting for approval: {tool}",
         };
         var gate = options.Hitl
             ? options.ApprovalGate

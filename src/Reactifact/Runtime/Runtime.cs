@@ -69,7 +69,7 @@ internal sealed partial class Runtime(
         using var runLogScope = LogContext.Bind(contextFields);
         using var runActivity = ReactifactTelemetry.Source.StartActivity("reactifact.run");
         runActivity?.SetTag(ReactifactTelemetry.FlowTag, pipeline.Name);
-        var collector = config.Traces ? new TraceCollector(pipeline.Name, context.TimeProvider.GetUtcNow(), runId) : null;
+        var collector = config.Traces ? new TraceCollector(pipeline.Name, context.TimeProvider.GetUtcNow(), runId, config.MaxOperationsPerSpan) : null;
         var effectiveResources = resources ?? config.Resources ?? new RuntimeResources(config.Services);
         var usage = new UsageTracker();
         using var runScope = effectiveResources.BeginRun(budget, usage);
@@ -169,6 +169,12 @@ internal sealed partial class Runtime(
                 {
                     using var saveTimeout = new CancellationTokenSource(config.TraceSaveTimeout);
                     await TrySaveTraceAsync(store, trace, runLogger, saveTimeout.Token).ConfigureAwait(false);
+                }
+                if (config.TraceExporters.Count > 0)
+                {
+                    using var exportTimeout = new CancellationTokenSource(config.TraceSaveTimeout);
+                    await TryExportTraceAsync(
+                        config.TraceExporters, trace, runLogger, exportTimeout.Token).ConfigureAwait(false);
                 }
             }
             var hash = stats.Trace?.Hash ?? ContextHashing.ContextHash(context);
@@ -317,6 +323,30 @@ internal sealed partial class Runtime(
             // Observability is best-effort and must never break the run,
             // but persistence failures must stay visible to operators.
             logger.LogWarning(ex, "trace store save failed trace_id={TraceId}", trace.Id);
+        }
+    }
+
+    private static async ValueTask TryExportTraceAsync(
+        IReadOnlyList<ITraceExporter> exporters,
+        RunTrace trace,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        foreach (var exporter in exporters)
+        {
+            try
+            {
+                await exporter.ExportAsync(trace, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning("trace export timed out trace_id={TraceId}", trace.Id);
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "trace export failed trace_id={TraceId}", trace.Id);
+            }
         }
     }
 

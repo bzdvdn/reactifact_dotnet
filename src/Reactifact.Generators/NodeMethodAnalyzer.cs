@@ -127,6 +127,15 @@ internal static class NodeMethodAnalyzer
             }
             return new ReturnModel(wrapper, ReturnKind.Payload, output, ConversionKind.Linked);
         }
+        if (IsNamed(inner, "Reactifact", "ArtifactDraft", 1))
+        {
+            var output = ((INamedTypeSymbol)inner).TypeArguments[0];
+            if (!IsAccessible(output))
+            {
+                return null;
+            }
+            return new ReturnModel(wrapper, ReturnKind.Payload, output, ConversionKind.ArtifactDraft);
+        }
         if (IsNamed(inner, "Reactifact", "Updated", 1))
         {
             var output = ((INamedTypeSymbol)inner).TypeArguments[0];
@@ -166,6 +175,8 @@ internal static class NodeMethodAnalyzer
         var hasNullDefault = parameter.HasExplicitDefaultValue && parameter.ExplicitDefaultValue is null;
         var fromInput = parameter.GetAttributes().Any(a => IsAttribute(a, "Reactifact", "FromInputAttribute"));
         var fromService = parameter.GetAttributes().Any(a => IsAttribute(a, "Reactifact", "FromServiceAttribute"));
+        var unscoped = parameter.GetAttributes().Any(a => IsAttribute(a, "Reactifact", "UnscopedAttribute"));
+        var fromContext = unscoped || parameter.GetAttributes().Any(a => IsAttribute(a, "Reactifact", "FromContextAttribute"));
         string? forcedInputName = null;
         if (fromInput)
         {
@@ -176,7 +187,7 @@ internal static class NodeMethodAnalyzer
             }
             forcedInputName = attrName;
         }
-        if (fromInput && fromService)
+        if ((fromInput && fromService) || (fromService && fromContext))
         {
             return null;
         }
@@ -201,7 +212,7 @@ internal static class NodeMethodAnalyzer
             if (IsNamed(type, "Reactifact", "Artifact", 1))
             {
                 var artifactType = ((INamedTypeSymbol)type).TypeArguments[0].ToDisplayString(DisplayFormat);
-                return new ParameterModel(name, typeDisplay, "Artifact", forcedInputName ?? name, fromInput, false, hasNullDefault || allowsNull, artifactType, artifactType);
+                return new ParameterModel(name, typeDisplay, "Artifact", forcedInputName ?? name, fromInput, false, hasNullDefault || allowsNull, artifactType, artifactType, unscoped, fromContext);
             }
             if (IsNamed(type, "System.Collections.Generic", "IReadOnlyList", 1))
             {
@@ -209,14 +220,14 @@ internal static class NodeMethodAnalyzer
                 if (IsNamed(element, "Reactifact", "Artifact", 1))
                 {
                     var artifactType = ((INamedTypeSymbol)element).TypeArguments[0].ToDisplayString(DisplayFormat);
-                    return new ParameterModel(name, typeDisplay, "ManyArtifacts", forcedInputName ?? name, fromInput, false, false, artifactType, artifactType);
+                    return new ParameterModel(name, typeDisplay, "ManyArtifacts", forcedInputName ?? name, fromInput, false, false, artifactType, artifactType, unscoped, fromContext);
                 }
                 var elementDisplay = element.ToDisplayString(DisplayFormat);
-                return new ParameterModel(name, typeDisplay, "ManyPayloads", forcedInputName ?? name, fromInput, false, false, elementDisplay, elementDisplay);
+                return new ParameterModel(name, typeDisplay, "ManyPayloads", forcedInputName ?? name, fromInput, false, false, elementDisplay, elementDisplay, unscoped, fromContext);
             }
             if (IsNamed(type, "Reactifact", "IArtifact", 0))
             {
-                return new ParameterModel(name, typeDisplay, "AnyArtifact", forcedInputName ?? name, fromInput, false, hasNullDefault || allowsNull, null, null);
+                return new ParameterModel(name, typeDisplay, "AnyArtifact", forcedInputName ?? name, fromInput, false, hasNullDefault || allowsNull, null, null, unscoped, fromContext);
             }
             var dataType = IsNamed(type, "System", "Nullable", 1)
                 ? ((INamedTypeSymbol)type).TypeArguments[0]
@@ -226,7 +237,7 @@ internal static class NodeMethodAnalyzer
                 return null;
             }
             var dataDisplay = dataType.ToDisplayString(DisplayFormat);
-            return new ParameterModel(name, typeDisplay, "Payload", forcedInputName ?? name, fromInput, false, hasNullDefault || allowsNull, dataDisplay, dataDisplay);
+            return new ParameterModel(name, typeDisplay, "Payload", forcedInputName ?? name, fromInput, false, hasNullDefault || allowsNull, dataDisplay, dataDisplay, unscoped, fromContext);
         }
         if (fromService && (type.IsValueType && !IsNullableValueType(type)))
         {

@@ -92,4 +92,16 @@ public sealed class ToolLoopOptions
 
     /// <summary>Optional quota key (defaults to the runtime resources quota key).</summary>
     public string? QuotaKey { get; init; }
+
+    /// <summary>Progress message emitted before each model call (default <c>Thinking…</c>).</summary>
+    public string ThinkingMessage { get; init; } = "Thinking…";
+
+    /// <summary>Progress template emitted while a tool executes (default <c>Running tool '{tool}'…</c>).</summary>
+    public string RunningToolMessage { get; init; } = "Running tool '{tool}'…";
+
+    /// <summary>Progress template emitted when a paused tool call resumes (default <c>Resuming tool '{tool}'…</c>).</summary>
+    public string ResumingToolMessage { get; init; } = "Resuming tool '{tool}'…";
+
+    /// <summary>Progress template emitted while waiting for tool approval (default <c>Waiting for approval: {tool}</c>).</summary>
+    public string WaitingForApprovalMessage { get; init; } = "Waiting for approval: {tool}";
 }

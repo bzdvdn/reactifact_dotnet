@@ -1,16 +1,25 @@
 namespace Reactifact;
 
 /// <summary>Collects generation and span records during one turn.</summary>
-internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt, string? runId = null)
+internal sealed class TraceCollector(
+    string flowName,
+    DateTimeOffset startedAt,
+    string? runId = null,
+    int maxOperationsPerSpan = 50)
 {
     private readonly string _runId = runId ?? "run:" + Guid.NewGuid().ToString("N")[..16];
     private readonly List<GenerationTrace> _generations = [];
     private readonly List<NodeSpan> _spans = [];
     private readonly List<ToolCallSpan> _toolCalls = [];
     private readonly List<LlmCallSpan> _llmCalls = [];
+    private readonly List<TraceOperation> _operations = [];
     private readonly List<TraceDecision> _decisions = [];
     private int _toolSequence;
     private int _llmSequence;
+    private int _operationSequence;
+    private int _operationAddSequence;
+    private bool _truncated;
+    private readonly int _maxOperationsPerSpan = maxOperationsPerSpan;
 
     public void AddGeneration(GenerationTrace generation) => _generations.Add(generation);
 
@@ -21,6 +30,41 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt, 
 
     public void AddLlmCall(LlmCallSpan span) =>
         _llmCalls.Add(span with { Sequence = Interlocked.Increment(ref _llmSequence) });
+
+    internal string NextOperationId() => $"op:{Interlocked.Increment(ref _operationSequence)}";
+
+    public void AddOperation(TraceOperation operation)
+    {
+        lock (_operations)
+        {
+            _operations.Add(operation with { Sequence = Interlocked.Increment(ref _operationAddSequence) });
+        }
+    }
+
+    internal IReadOnlyList<TraceOperation> TakeOperations(string node, int generation)
+    {
+        List<TraceOperation> matching;
+        lock (_operations)
+        {
+            matching = _operations
+                .Where(operation => string.Equals(operation.Node, node, StringComparison.Ordinal)
+                                    && operation.Generation == generation)
+                .OrderBy(operation => operation.Sequence)
+                .ToList();
+            if (matching.Count == 0)
+            {
+                return [];
+            }
+            var sequences = matching.Select(operation => operation.Sequence).ToHashSet();
+            _operations.RemoveAll(operation => sequences.Contains(operation.Sequence));
+        }
+        if (_maxOperationsPerSpan > 0 && matching.Count > _maxOperationsPerSpan)
+        {
+            _truncated = true;
+            matching = matching.Take(_maxOperationsPerSpan).ToList();
+        }
+        return matching;
+    }
 
     public void AddDecision(TraceDecision decision) => _decisions.Add(decision);
 
@@ -62,6 +106,7 @@ internal sealed class TraceCollector(string flowName, DateTimeOffset startedAt, 
             AskedQuestionIds = asked,
             ResumedQuestionIds = resumed,
             ResumedQuestionId = resumed.FirstOrDefault() ?? "",
+            TraceTruncated = _truncated,
         };
     }
 }
